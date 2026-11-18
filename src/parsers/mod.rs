@@ -108,3 +108,63 @@ pub(crate) fn run_guarded<T, E: std::fmt::Display>(
         Err(_) => Err(panic_msg.to_string()),
     }
 }
+
+/// Invariantes estruturais de uma árvore de objetos: topo sem pai, IDs únicos, cada filho sob um
+/// pai já visto, contagem dentro do orçamento e evidências só de objetos conhecidos.
+/// Usada pela validação da resposta do worker, pelos testes de propriedade e pelo fuzzing.
+pub fn check_tree(out: &Collected, budget: &Budget) -> Result<(), String> {
+    let Some(root) = out.subjects.first() else {
+        return Err("nenhum objeto".into());
+    };
+    if root.parent_id.is_some() {
+        return Err("objeto de topo com pai".into());
+    }
+    if out.subjects.len() > budget.max_entries.saturating_add(1) {
+        return Err("objetos acima do orçamento de entradas".into());
+    }
+    let mut ids = std::collections::HashSet::new();
+    for s in &out.subjects {
+        if let Some(parent) = &s.parent_id
+            && (!ids.contains(parent.as_str()) || !s.subject_id.starts_with(&format!("{parent}/")))
+        {
+            return Err(format!("{} fora da árvore", s.subject_id));
+        }
+        if !ids.insert(s.subject_id.as_str()) {
+            return Err(format!("ID repetido: {}", s.subject_id));
+        }
+        if s.read_status != ReadStatus::Complete && s.gaps.is_empty() {
+            return Err(format!("{} incompleto sem lacuna", s.subject_id));
+        }
+    }
+    if let Some(e) = out
+        .evidence
+        .iter()
+        .find(|e| !ids.contains(e.subject_id.as_str()))
+    {
+        return Err(format!(
+            "evidência {} de objeto desconhecido",
+            e.evidence_id
+        ));
+    }
+    Ok(())
+}
+
+/// `check_tree` mais o que o parser local garante: hash em objeto completo e leitura dentro dos
+/// orçamentos de parsing e expansão.
+pub fn check_parser_invariants(out: &Collected, budget: &Budget) -> Result<(), String> {
+    check_tree(out, budget)?;
+    let mut expanded = 0u64;
+    for s in out.subjects.iter().skip(1) {
+        if s.read_status == ReadStatus::Complete && s.sha256.is_none() {
+            return Err(format!("{} completo sem hash", s.subject_id));
+        }
+        if s.bytes_read > budget.max_parse_bytes {
+            return Err(format!("{} leu além do orçamento de parsing", s.subject_id));
+        }
+        expanded = expanded.saturating_add(s.bytes_read);
+    }
+    if expanded > budget.max_expanded_bytes {
+        return Err(format!("expansão {expanded} acima do orçamento"));
+    }
+    Ok(())
+}

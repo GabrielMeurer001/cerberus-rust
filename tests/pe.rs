@@ -2,67 +2,15 @@
 //! Fixtures: PE mínimo sintético montado aqui (seção zerada, nada executável) e o próprio
 //! binário benigno do Cerberus gerado pelo cargo. Nenhum arquivo de terceiros.
 
+mod common;
+
 use cerberus::domain::contract::ReadStatus;
 use cerberus::parsers::pe::{PeBudget, analyze};
+use common::{COFF, SECTION, minimal_pe64, own_binary, put16, put32};
 
 const BUDGET: PeBudget = PeBudget {
     max_imports: 10_000,
 };
-const COFF: usize = 0x44;
-const OPT: usize = COFF + 20;
-const SECTION: usize = OPT + 0xF0;
-
-fn put16(b: &mut [u8], at: usize, v: u16) {
-    b[at..at + 2].copy_from_slice(&v.to_le_bytes());
-}
-fn put32(b: &mut [u8], at: usize, v: u32) {
-    b[at..at + 4].copy_from_slice(&v.to_le_bytes());
-}
-fn put64(b: &mut [u8], at: usize, v: u64) {
-    b[at..at + 8].copy_from_slice(&v.to_le_bytes());
-}
-
-/// PE32+ com uma seção `.text` zerada, sem imports e sem tabela de certificados.
-fn minimal_pe64() -> Vec<u8> {
-    let mut b = vec![0u8; 0x400];
-    b[0..2].copy_from_slice(b"MZ");
-    put32(&mut b, 0x3C, 0x40);
-    b[0x40..0x44].copy_from_slice(b"PE\0\0");
-    put16(&mut b, COFF, 0x8664);
-    put16(&mut b, COFF + 2, 1);
-    put16(&mut b, COFF + 16, 0xF0);
-    put16(&mut b, COFF + 18, 0x0022);
-    put16(&mut b, OPT, 0x20B);
-    put32(&mut b, OPT + 4, 0x200);
-    put32(&mut b, OPT + 16, 0x1000);
-    put32(&mut b, OPT + 20, 0x1000);
-    put64(&mut b, OPT + 24, 0x1_4000_0000);
-    put32(&mut b, OPT + 32, 0x1000);
-    put32(&mut b, OPT + 36, 0x200);
-    put16(&mut b, OPT + 40, 6);
-    put16(&mut b, OPT + 48, 6);
-    put32(&mut b, OPT + 56, 0x2000);
-    put32(&mut b, OPT + 60, 0x200);
-    put16(&mut b, OPT + 68, 3);
-    for (i, v) in [0x10_0000u64, 0x1000, 0x10_0000, 0x1000]
-        .into_iter()
-        .enumerate()
-    {
-        put64(&mut b, OPT + 72 + i * 8, v);
-    }
-    put32(&mut b, OPT + 108, 16);
-    b[SECTION..SECTION + 5].copy_from_slice(b".text");
-    put32(&mut b, SECTION + 8, 0x200);
-    put32(&mut b, SECTION + 12, 0x1000);
-    put32(&mut b, SECTION + 16, 0x200);
-    put32(&mut b, SECTION + 20, 0x200);
-    put32(&mut b, SECTION + 36, 0x6000_0020);
-    b
-}
-
-fn own_binary() -> Vec<u8> {
-    std::fs::read(env!("CARGO_BIN_EXE_cerberus")).expect("binário do cerberus gerado pelo cargo")
-}
 
 #[test]
 fn t_pe_01_pe_valido_reconhecido() {

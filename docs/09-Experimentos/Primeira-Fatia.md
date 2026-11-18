@@ -61,4 +61,6 @@ updated: 2026-11-18
 
 **Atualização (2026-11-18).** A contenção de disco e rede foi entregue pelo [ADR-009](../08-ADRs/ADR-009-Contencao-do-Worker.md): worker em AppContainer sem capacidades, comprovado por `T-WRK-03` com controle negativo. `SEC-01` passa de `BLOCKED` para `NOT TESTED` porque falta fuzzing. Custo: p50 de cerca de 34 ms por arquivo no corpus de sistema.
 
-**Próximo passo.** Fuzzing do parser e do protocolo do worker para fechar `SEC-01`. Em paralelo, montar `corpus/local/` com mods e instaladores próprios, que alimentam `DET-02` na F2.
+**Atualização (fuzzing).** O [EXP-03](Fuzzing.md) rodou 1,2 milhão de execuções no parser e 3,3 milhões na validação da resposta do worker, sem falhas. `SEC-01` passa na matriz registrada e a análise de arquivos desconhecidos fica liberada para uso local pela CLI.
+
+**Próximo passo.** Montar `corpus/local/` com mods e instaladores próprios, que alimentam `DET-02` na F2.

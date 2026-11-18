@@ -1,0 +1,31 @@
+[package]
+name = "cerberus-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+# Driver do libFuzzer. MIT/Apache-2.0/NCSA. Só neste crate; não entra no binário do produto.
+libfuzzer-sys = "0.4"
+cerberus = { path = ".." }
+
+# Crate isolado do pacote principal: `cargo test` na raiz não compila os alvos de fuzzing.
+[workspace]
+members = ["."]
+
+[[bin]]
+name = "parse_object"
+path = "fuzz_targets/parse_object.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "worker_response"
+path = "fuzz_targets/worker_response.rs"
+test = false
+doc = false
+bench = false

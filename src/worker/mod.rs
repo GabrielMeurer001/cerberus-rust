@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::domain::budget::{Budget, Collected, Expansion};
 use crate::domain::contract::{ReadStatus, Subject, WorkerStats};
-use crate::parsers::{analyze_object, classify_format};
+use crate::parsers::{analyze_object, check_tree, classify_format};
 
 mod sandbox;
 use sandbox::Sandboxed;
@@ -100,9 +100,7 @@ pub fn analyze_in_worker(
         exit_code: outcome.exit_code,
     };
     let response = match outcome.result {
-        Ok(stdout) => serde_json::from_slice::<Collected>(&stdout)
-            .map_err(|e| format!("resposta do worker inválida: {e}"))
-            .and_then(|response| validate(&subject, response, budget)),
+        Ok(stdout) => parse_response(&subject, &stdout, budget),
         Err(failure) => Err(failure),
     };
     match response {
@@ -231,6 +229,13 @@ fn run_worker(exe: &Path, subject: &Subject, name: &str, bytes: &[u8], budget: &
 }
 
 /// Confere a resposta do worker contra o pedido. O núcleo mantém identidade e hash do topo.
+/// Interpreta e valida a saída do worker. Pública para fuzzing da fronteira (alvo `worker_response`).
+pub fn parse_response(sent: &Subject, stdout: &[u8], budget: &Budget) -> Result<Collected, String> {
+    serde_json::from_slice::<Collected>(stdout)
+        .map_err(|e| format!("resposta do worker inválida: {e}"))
+        .and_then(|response| validate(sent, response, budget))
+}
+
 fn validate(sent: &Subject, mut response: Collected, budget: &Budget) -> Result<Collected, String> {
     let fail = |why: &str| Err(format!("resposta do worker violou o contrato: {why}"));
     let Some(root) = response.subjects.first_mut() else {
@@ -274,6 +279,9 @@ fn validate(sent: &Subject, mut response: Collected, budget: &Budget) -> Result<
     {
         return fail("evidência de objeto desconhecido");
     }
+    // Também recusa objeto incompleto sem lacuna: lacuna oculta não entra no relatório.
+    check_tree(&response, budget)
+        .map_err(|why| format!("resposta do worker violou o contrato: {why}"))?;
     Ok(response)
 }
 

@@ -1,82 +1,19 @@
 //! Área ZIP — enumeração de ZIP em memória. Catálogo: docs/06-Qualidade/Catalogo-de-Testes.md
 //! Fixtures: ZIPs montados aqui com conteúdo de texto inerte e o próprio binário do Cerberus.
 
-use std::io::{Cursor, Write};
+mod common;
 
-use cerberus::domain::budget::{Budget, Collected, Expansion};
+use cerberus::domain::budget::Budget;
+use cerberus::domain::budget::Collected;
 use cerberus::domain::contract::{Format, ReadStatus, Subject};
-use cerberus::parsers::analyze_object;
+use common::{DEFLATED, STORED, own_binary, patch, patch_header_u16, run, zip_of};
 use sha2::{Digest, Sha256};
-use zip::write::SimpleFileOptions;
-use zip::{CompressionMethod, ZipWriter};
-
-const STORED: CompressionMethod = CompressionMethod::Stored;
-const DEFLATED: CompressionMethod = CompressionMethod::Deflated;
-
-fn zip_of(entries: &[(&str, &[u8], CompressionMethod)]) -> Vec<u8> {
-    let mut w = ZipWriter::new(Cursor::new(Vec::new()));
-    for (name, content, method) in entries {
-        if name.ends_with('/') {
-            w.add_directory(*name, SimpleFileOptions::default())
-                .unwrap();
-            continue;
-        }
-        w.start_file(
-            *name,
-            SimpleFileOptions::default().compression_method(*method),
-        )
-        .unwrap();
-        w.write_all(content).unwrap();
-    }
-    w.finish().unwrap().into_inner()
-}
-
-/// Substitui todas as ocorrências de `from` (mesmo tamanho) por `to`.
-fn patch(bytes: &mut [u8], from: &[u8], to: &[u8]) {
-    assert_eq!(from.len(), to.len());
-    let mut i = 0;
-    while i + from.len() <= bytes.len() {
-        if &bytes[i..i + from.len()] == from {
-            bytes[i..i + from.len()].copy_from_slice(to);
-        }
-        i += 1;
-    }
-}
-
-/// Altera um campo u16 nos cabeçalhos local (`PK\x03\x04`) e central (`PK\x01\x02`) de um ZIP
-/// de uma entrada. `local`/`central` são offsets do campo após a assinatura.
-fn patch_header_u16(bytes: &mut [u8], local: usize, central: usize, f: impl Fn(u16) -> u16) {
-    for (sig, offset) in [(b"PK\x03\x04", local), (b"PK\x01\x02", central)] {
-        let at = bytes.windows(4).position(|w| w == sig).unwrap() + offset;
-        let v = u16::from_le_bytes([bytes[at], bytes[at + 1]]);
-        bytes[at..at + 2].copy_from_slice(&f(v).to_le_bytes());
-    }
-}
-
-fn run(bytes: &[u8], budget: Budget) -> Collected {
-    let mut out = Collected::default();
-    let root = Subject::new("s0", None, "t.zip");
-    analyze_object(
-        root,
-        "t.zip",
-        bytes,
-        0,
-        &budget,
-        &mut Expansion::default(),
-        &mut out,
-    );
-    out
-}
 
 fn children<'a>(out: &'a Collected, parent: &str) -> Vec<&'a Subject> {
     out.subjects
         .iter()
         .filter(|s| s.parent_id.as_deref() == Some(parent))
         .collect()
-}
-
-fn own_binary() -> Vec<u8> {
-    std::fs::read(env!("CARGO_BIN_EXE_cerberus")).unwrap()
 }
 
 #[test]
