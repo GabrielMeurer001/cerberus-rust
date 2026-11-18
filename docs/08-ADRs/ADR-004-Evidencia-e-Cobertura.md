@@ -50,3 +50,5 @@ updated: 2026-11-18
 **Custo medido** (Windows de referência, 3 regras simples, corpus de sistema): p50 de cerca de 34 ms para 62 ms por arquivo; pico de memória do worker de 13,7 MiB para 122 MiB; binário de release com 20 MiB. Dependência `yara-x` 1.23 (BSD-3-Clause) só com os módulos usados; `rsa` fixado em `0.10.0-rc.19` no lockfile, porque a versão final 0.10.0 colocou `Pkcs1v15Sign` atrás de uma feature e quebra a compilação do yara-x.
 
 **Evidência.** `T-YARA-01`, `T-YARA-02`, `T-POL-01`, `T-POL-02`, `T-CLI-04`, `T-FUZ-02` (motor e indicador forjados), mais 254 mil execuções do fuzzer da resposta do worker sem falha. Sem regras, os corpora sintético e de sistema batem com a baseline do [EXP-01](../09-Experimentos/Primeira-Fatia.md). Com regras, as expectativas de avaliação do corpus de sistema (gravadas para "sem motores") deixam de valer e precisam ser regravadas por configuração.
+
+**Pacote base.** O primeiro pacote de regras, sua medição de falsos positivos e os ajustes feitos estão no [EXP-04](../09-Experimentos/Pacote-de-Regras.md).

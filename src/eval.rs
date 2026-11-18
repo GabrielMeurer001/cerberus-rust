@@ -329,11 +329,13 @@ fn sha256_file(path: &Path) -> std::io::Result<String> {
 
 /// Registra no manifesto local os arquivos de `root`, sem copiar nada: guarda caminho, rótulo,
 /// origem e SHA-256. Reexecutar acrescenta só o que é novo; IDs existentes não mudam.
+/// `max_depth` limita as subpastas percorridas (`Some(0)`: só a própria pasta).
 pub fn corpus_init(
     root: &Path,
     manifest_path: &Path,
     label: Label,
     origin: &str,
+    max_depth: Option<usize>,
 ) -> Result<CorpusInit, String> {
     let mut manifest = match std::fs::read(manifest_path) {
         Ok(bytes) => serde_json::from_slice::<Manifest>(&bytes)
@@ -354,11 +356,17 @@ pub fn corpus_init(
         .unwrap_or(0)
         + 1;
     let root = std::fs::canonicalize(root).map_err(|e| format!("{}: {e}", root.display()))?;
+    // shortcut: tira o prefixo `\\?\` que canonicalize põe em caminhos locais do Windows, para o
+    // manifesto ficar legível; caminhos UNC (`\\?\UNC\`) ficam como estão.
+    let root = match root.to_str().and_then(|p| p.strip_prefix(r"\\?\")) {
+        Some(plain) if !plain.starts_with("UNC") => PathBuf::from(plain),
+        _ => root,
+    };
 
     let mut report = CorpusInit::default();
-    let mut pending = vec![root];
+    let mut pending = vec![(root, 0usize)];
     let mut files = Vec::new();
-    while let Some(dir) = pending.pop() {
+    while let Some((dir, depth)) = pending.pop() {
         let Ok(entries) = std::fs::read_dir(&dir) else {
             report.skipped += 1;
             continue;
@@ -371,7 +379,11 @@ pub fn corpus_init(
             // symlink_metadata não segue links: link ou junção pode apontar para fora da pasta.
             match entry.path().symlink_metadata() {
                 Ok(m) if m.file_type().is_symlink() => report.skipped += 1,
-                Ok(m) if m.is_dir() => pending.push(entry.path()),
+                Ok(m) if m.is_dir() => {
+                    if max_depth.is_none_or(|max| depth < max) {
+                        pending.push((entry.path(), depth + 1));
+                    }
+                }
                 Ok(m) if m.is_file() => files.push(entry.path()),
                 _ => report.skipped += 1,
             }

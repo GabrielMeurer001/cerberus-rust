@@ -22,6 +22,7 @@ Cada teste tem um propósito e cresce por casos. Antes de criar um ID, procure a
 | T-HASH-02 | N2 | Lista inválida (JSON, hash, veredito, conflito, nome, campo extra) recusa a configuração inteira. | DET-01, SEC-01 | listas sintéticas | 7 | active |
 | T-YARA-01 | N1 | Regras casam por objeto (arquivo e entradas de ZIP), com veredito pelos metadados, motor registrado e identificador derivado das fontes. | DET-01 | regras e conteúdos sintéticos | 5 | active |
 | T-YARA-02 | N2 | Regras inválidas recusam o conjunto inteiro e casamentos por objeto ficam limitados. | DET-01, SEC-01 | regras sintéticas | 4 | active |
+| T-YARA-03 | N2 | Pacote base `cerberus-base` casa a regra esperada em positivos sintéticos e nada em negativos parciais nem nos falsos positivos já medidos. | DET-01, DET-02 | `rules/cerberus-base.yar`, textos e PEs sintéticos | 20 | active |
 | T-CLI-01 | N3 | `cerberus scan` produz JSON válido com identidade, formato e status por arquivo. | AR-01, DET-01 | geradas no teste | 6 | active |
 | T-CLI-02 | N3 | `cerberus eval` grava rodadas sem sobrescrever e `eval compare` sinaliza regressão pelo código de saída. | PERF-01 | `corpus/manifest.json` sintético | 5 | active |
 | T-CLI-03 | N3 | `scan --hashes` marca arquivo, entrada de ZIP e o ZIP; `corpus init` e `eval --hashes` contam falsos positivos; lista inválida sai com 2. | DET-01, DET-02 | arquivos e lista sintéticos em pasta temporária | 8 | active |
@@ -35,6 +36,6 @@ Cada teste tem um propósito e cresce por casos. Antes de criar um ID, procure a
 | T-WRK-02 | N4 | Falha, resposta inválida ou forjada do worker fica restrita ao item; hash do topo vem do núcleo e os itens seguintes continuam. | SEC-01, AR-01 | gatilhos de falha só em build de desenvolvimento; texto e ZIP vazio | 5 | active |
 | T-WRK-03 | N4 | Worker no AppContainer não lê o arquivo pelo caminho, não escreve na pasta do usuário e não conecta à rede local. | SEC-01 | gatilhos de falha só em build de desenvolvimento; porta local aberta pelo teste | 3 | active |
 | T-EVAL-01 | N5 | Comparação entre rodadas aponta exatamente os casos que mudaram, com regressão, melhoria, adicionados e removidos, sem confundir ruído de memória e latência com mudança. | PERF-01 | corpus sintético em pasta temporária | 8 | active |
-| T-EVAL-02 | N5 | `corpus init` registra arquivos por SHA-256 sem copiar, deduplica cópias e mantém IDs `C-LOC` estáveis. | DET-02 | pasta temporária com arquivos sintéticos | 3 | active |
+| T-EVAL-02 | N5 | `corpus init` registra arquivos por SHA-256 sem copiar, deduplica cópias, mantém IDs `C-LOC` estáveis e respeita `--depth`. | DET-02 | pasta temporária com arquivos sintéticos | 4 | active |
 | T-FUZ-01 | N2 | Parser mantém invariantes de árvore, lacuna, hash e orçamento sob mutação determinística de PE e ZIP. | SEC-01, DET-01 | PE e ZIPs montados no teste, 9.200 mutações | 5 | active |
 | T-FUZ-02 | N2 | Validação da resposta do worker recusa adulterações dirigidas (inclusive motor e indicador forjados) e só aceita árvore do pedido sob mutação do JSON. | SEC-01, AR-01 | resposta legítima montada no teste, 3.000 mutações | 9 | active |

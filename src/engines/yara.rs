@@ -107,14 +107,22 @@ impl ContentScanner for RuleScanner<'_> {
             .take(MAX_MATCHES_PER_OBJECT)
             .enumerate()
         {
-            let malicious = rule.metadata().any(|(key, value)| {
-                key == "cerberus" && matches!(value, yara_x::MetaValue::String("malicious"))
-            });
+            let meta_text = |wanted: &str| {
+                rule.metadata().find_map(|(key, value)| match value {
+                    yara_x::MetaValue::String(text) if key == wanted => Some(text),
+                    _ => None,
+                })
+            };
+            let malicious = meta_text("cerberus") == Some("malicious");
             let (indicator, kind) = if malicious {
                 (Indicator::MaliciousPattern, "maliciosa")
             } else {
                 (Indicator::SuspiciousPattern, "suspeita")
             };
+            // Metadados vêm das regras (configuração local); limitados antes de entrar no relatório.
+            let about: String = meta_text("description")
+                .map(|d| format!(": {}", d.chars().take(200).collect::<String>()))
+                .unwrap_or_default();
             out.evidence.push(Evidence {
                 evidence_id: format!("e-{}-yara-{n}", subject.subject_id),
                 subject_id: subject.subject_id.clone(),
@@ -122,7 +130,7 @@ impl ContentScanner for RuleScanner<'_> {
                 origin_version: self.engine_id.rsplit('@').next().unwrap_or("").to_string(),
                 category: EvidenceCategory::Observation,
                 description: format!(
-                    "regra {kind} {} casou ({})",
+                    "regra {kind} {} casou{about} ({})",
                     rule.identifier(),
                     self.engine_id
                 ),

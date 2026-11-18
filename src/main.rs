@@ -9,7 +9,7 @@ const USAGE: &str = "uso:
   cerberus scan [--hashes <lista.json>]... [--rules <regras.yar>]... <arquivo>...
   cerberus eval <manifesto.json> [--out <pasta>] [--hashes <lista.json>]... [--rules <regras.yar>]...   (padrão: runs/)
   cerberus eval compare <rodada-antes.json> <rodada-depois.json>
-  cerberus corpus init <pasta> [--label benign|malicious|synthetic] [--origin <texto>] [--out <manifesto.json>]
+  cerberus corpus init <pasta> [--label benign|malicious|synthetic] [--origin <texto>] [--out <manifesto.json>] [--depth <n>]
       (padrão: benign, corpus/local/manifest.json)
   cerberus sandbox-reset   (remove o perfil AppContainer do worker)";
 
@@ -135,7 +135,8 @@ fn main() -> ExitCode {
         }
         ["corpus", "init", rest @ ..] => {
             let run = || -> Result<eval::CorpusInit, String> {
-                let (positional, options) = split_options(rest, &["--label", "--origin", "--out"])?;
+                let (positional, options) =
+                    split_options(rest, &["--label", "--origin", "--out", "--depth"])?;
                 let [root] = positional.as_slice() else {
                     return Err(USAGE.to_string());
                 };
@@ -153,7 +154,14 @@ fn main() -> ExitCode {
                     .last()
                     .copied()
                     .unwrap_or("corpus/local/manifest.json");
-                eval::corpus_init(Path::new(root), Path::new(out), label, origin)
+                let depth = match values(&options, "--depth").last() {
+                    Some(d) => Some(
+                        d.parse::<usize>()
+                            .map_err(|_| format!("profundidade inválida: {d}"))?,
+                    ),
+                    None => None,
+                };
+                eval::corpus_init(Path::new(root), Path::new(out), label, origin, depth)
             };
             match run() {
                 Ok(r) => {

@@ -265,7 +265,7 @@ fn t_eval_02_corpus_init_registra_por_hash_sem_copiar() {
     ];
     for (name, before, added, duplicates, total) in cases {
         before();
-        let r = eval::corpus_init(&root, &manifest, Label::Benign, "teste sintético")
+        let r = eval::corpus_init(&root, &manifest, Label::Benign, "teste sintético", None)
             .unwrap_or_else(|e| panic!("T-EVAL-02/{name}: {e}"));
         assert_eq!(
             (r.added, r.duplicates),
@@ -289,5 +289,15 @@ fn t_eval_02_corpus_init_registra_por_hash_sem_copiar() {
         .unwrap()
         .count();
     assert_eq!(copied, 1, "T-EVAL-02: só o manifesto na pasta do corpus");
+
+    // Caso profundidade-zero-ignora-subpastas: só a própria pasta entra.
+    let shallow = dir.join("raso.json");
+    let r = eval::corpus_init(&root, &shallow, Label::Benign, "teste", Some(0)).unwrap();
+    let m: Manifest = serde_json::from_slice(&std::fs::read(&shallow).unwrap()).unwrap();
+    assert_eq!(r.added, 2, "T-EVAL-02/profundidade-zero-ignora-subpastas");
+    assert!(
+        m.cases.iter().all(|c| !c.path.contains("sub")),
+        "T-EVAL-02/profundidade-zero-ignora-subpastas: subpasta registrada"
+    );
     let _ = std::fs::remove_dir_all(dir);
 }
