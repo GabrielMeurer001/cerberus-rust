@@ -22,7 +22,7 @@ Cada teste tem um propósito e cresce por casos. Antes de criar um ID, procure a
 | T-HASH-02 | N2 | Lista inválida (JSON, hash, veredito, conflito, nome, campo extra) recusa a configuração inteira. | DET-01, SEC-01 | listas sintéticas | 7 | active |
 | T-YARA-01 | N1 | Regras casam por objeto (arquivo e entradas de ZIP), com veredito pelos metadados, motor registrado e identificador derivado das fontes. | DET-01 | regras e conteúdos sintéticos | 5 | active |
 | T-YARA-02 | N2 | Regras inválidas recusam o conjunto inteiro e casamentos por objeto ficam limitados. | DET-01, SEC-01 | regras sintéticas | 4 | active |
-| T-YARA-03 | N2 | Pacote base `cerberus-base` casa a regra esperada em positivos sintéticos e nada em negativos parciais nem nos falsos positivos já medidos. | DET-01, DET-02 | `rules/cerberus-base.yar`, textos e PEs sintéticos | 20 | active |
+| T-YARA-03 | N2 | Pacote base `cerberus-base` casa a regra esperada em positivos sintéticos e nada em negativos parciais nem nos falsos positivos já medidos. | DET-01, DET-02 | `rules/cerberus-base.yar`, textos e PEs sintéticos | 21 | active |
 | T-CLI-01 | N3 | `cerberus scan` produz JSON válido com identidade, formato e status por arquivo. | AR-01, DET-01 | geradas no teste | 6 | active |
 | T-CLI-02 | N3 | `cerberus eval` grava rodadas sem sobrescrever e `eval compare` sinaliza regressão pelo código de saída. | PERF-01 | `corpus/manifest.json` sintético | 5 | active |
 | T-CLI-03 | N3 | `scan --hashes` marca arquivo, entrada de ZIP e o ZIP; `corpus init` e `eval --hashes` contam falsos positivos; lista inválida sai com 2. | DET-01, DET-02 | arquivos e lista sintéticos em pasta temporária | 8 | active |

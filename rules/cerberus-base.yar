@@ -162,7 +162,10 @@ rule CRB_0009_pe_cifrado_com_poucos_imports
         false_positives = "protetores comerciais de software e DRM"
     condition:
         // Só seções executáveis: DLLs só de recursos têm dados comprimidos sem código (EXP-04).
+        // Assemblies .NET (cabeçalho CLR) não têm imports nativos e guardam recursos
+        // comprimidos em .text; contar imports não diz nada sobre eles (EXP-05).
         pe.is_pe
+        and pe.data_directories[pe.IMAGE_DIRECTORY_ENTRY_COM_DESCRIPTOR].virtual_address == 0
         and pe.number_of_imported_functions < 10
         and for any s in pe.sections : (
             s.characteristics & pe.SECTION_MEM_EXECUTE != 0

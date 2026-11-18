@@ -44,4 +44,4 @@ Com a lista de hashes vazia e as regras (plano mínimo completo), a rodada final
 - **Assinatura de executáveis não é verificada.** Um PE assinado por editor confiável ainda pode cair em CRB-0008 ou CRB-0009.
 - A rodada foi feita com o binário copiado para fora do repositório, por isso `git_commit` aparece como `unknown`. O código corresponde ao commit deste experimento.
 
-**Próximo passo.** Registrar o corpus local de mods e instaladores (`cerberus corpus init <pasta>`) e repetir a medição com `cerberus eval --rules rules/cerberus-base.yar --hashes <lista.json>`.
+**Próximo passo.** Feito no [EXP-05](Corpus-de-Mods.md): corpus local de mods, que mudou a CRB-0009 para ignorar assemblies .NET.

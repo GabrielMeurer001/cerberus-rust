@@ -215,7 +215,11 @@ fn t_yara_03_pacote_base_casa_so_onde_deve() {
     let mut resource_only = pe_with_section(b".rsr", &noise(32 * 1024));
     // Seção só de dados lidos (sem execução), como nas DLLs de recursos do Windows.
     common::put32(&mut resource_only, common::SECTION + 36, 0x4000_0040);
-    let cases: [Case; 20] = [
+    let mut dotnet = pe_with_section(b".tex", &noise(32 * 1024));
+    // Diretório 14 (cabeçalho CLR) preenchido: assembly .NET x64, que não tem imports nativos.
+    common::put32(&mut dotnet, common::OPT + 112 + 14 * 8, 0x1000);
+    common::put32(&mut dotnet, common::OPT + 112 + 14 * 8 + 4, 0x48);
+    let cases: [Case; 21] = [
         // Positivos: textos e PEs sintéticos com os traços de cada regra, sem funcionalidade.
         ("crb-0001-nota-de-resgate", b"YOUR FILES HAVE BEEN ENCRYPTED. Pay in Bitcoin to decrypt.".to_vec(), vec!["CRB_0001"]),
         ("crb-0002-powershell-codificado", b"powershell.exe -NoP -enc SQBFAFgAIAAoAE4AZQB3AC0ATwBiAGoAZQBjAHQAIABOAGUAdAAuAFcAZQBiAEMAbABpAGUAbgB0ACkA".to_vec(), vec!["CRB_0002"]),
@@ -239,6 +243,8 @@ fn t_yara_03_pacote_base_casa_so_onde_deve() {
         // Falsos positivos do EXP-04, reproduzidos com conteúdo sintético.
         ("recurso-comprimido-nao-executavel", resource_only, vec![]),
         ("config-que-so-nomeia-a-politica", br#"{"Settings":["DisableAntiSpyware","TamperProtection"]}"#.to_vec(), vec![]),
+        // Falso positivo do EXP-05 (corpus de mods): FrostySdk.dll, assembly .NET x64.
+        ("assembly-dotnet-com-recursos-comprimidos", dotnet, vec![]),
     ];
     for (name, bytes, expected) in cases {
         let out = analyze_with(&set, &bytes);
