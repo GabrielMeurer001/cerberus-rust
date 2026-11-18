@@ -266,6 +266,7 @@ pub fn analyze(
                     "nome de entrada repetido no ZIP: {}; extratores podem entregar outro conteúdo",
                     record.name
                 ),
+                indicator: None,
             });
         }
 

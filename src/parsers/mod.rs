@@ -46,6 +46,7 @@ pub fn classify_format(subject: &mut Subject, name: &str, prefix: &[u8], out: &m
                 "extensão sugere {expected:?}, conteúdo identificado como {:?}",
                 subject.format
             ),
+            indicator: None,
         });
     }
 }

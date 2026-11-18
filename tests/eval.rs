@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use cerberus::domain::budget::Budget;
 use cerberus::domain::contract::{Assessment, Format, ReadStatus};
 use cerberus::eval::{self, ChangeKind, CorpusCase, Expectation, Label, Manifest};
-use cerberus::scan::Isolation;
+use cerberus::scan::{Engines, Isolation};
 
 fn corpus_dir(test: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("cerberus-{test}-{}", std::process::id()));
@@ -133,12 +133,14 @@ fn t_eval_01_compare_aponta_exatamente_os_casos_que_mudaram() {
             &write_manifest(&dir, "antes.json", before),
             Budget::default(),
             &Isolation::InProcess,
+            &Engines::default(),
         )
         .unwrap_or_else(|e| panic!("T-EVAL-01/{name}: {e}"));
         let b = eval::run(
             &write_manifest(&dir, "depois.json", after),
             Budget::default(),
             &Isolation::InProcess,
+            &Engines::default(),
         )
         .unwrap_or_else(|e| panic!("T-EVAL-01/{name}: {e}"));
         let cmp = eval::compare(&a, &b);
@@ -177,6 +179,7 @@ fn t_eval_01_compare_aponta_exatamente_os_casos_que_mudaram() {
         &write_manifest(&dir, "base.json", base_cases()),
         Budget::default(),
         &Isolation::InProcess,
+        &Engines::default(),
     )
     .unwrap();
     let mut memory_only = base.clone();
@@ -232,5 +235,59 @@ fn t_eval_01_compare_aponta_exatamente_os_casos_que_mudaram() {
         );
         assert_eq!(!cmp.notes.is_empty(), note, "T-EVAL-01/{name}: nota");
     }
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn t_eval_02_corpus_init_registra_por_hash_sem_copiar() {
+    let dir = std::env::temp_dir().join(format!("cerberus-t-eval-02-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let root = dir.join("mods");
+    std::fs::create_dir_all(root.join("sub")).unwrap();
+    std::fs::write(root.join("a.txt"), b"conteudo a").unwrap();
+    std::fs::write(root.join("sub").join("b.bin"), b"conteudo b").unwrap();
+    std::fs::write(root.join("sub").join("copia-de-a.txt"), b"conteudo a").unwrap();
+    let manifest = dir.join("local").join("manifest.json");
+
+    // (caso, ação antes de rodar, novos, cópias, total de casos depois)
+    type Case<'a> = (&'a str, Box<dyn Fn()>, usize, usize, usize);
+    let root_c = root.clone();
+    let cases: [Case; 3] = [
+        ("primeira-execucao-deduplica", Box::new(|| {}), 2, 1, 2),
+        ("reexecucao-nao-duplica", Box::new(|| {}), 0, 3, 2),
+        (
+            "arquivo-novo-ganha-proximo-id",
+            Box::new(move || std::fs::write(root_c.join("c.txt"), b"conteudo c").unwrap()),
+            1,
+            3,
+            3,
+        ),
+    ];
+    for (name, before, added, duplicates, total) in cases {
+        before();
+        let r = eval::corpus_init(&root, &manifest, Label::Benign, "teste sintético")
+            .unwrap_or_else(|e| panic!("T-EVAL-02/{name}: {e}"));
+        assert_eq!(
+            (r.added, r.duplicates),
+            (added, duplicates),
+            "T-EVAL-02/{name}"
+        );
+        let m: Manifest = serde_json::from_slice(&std::fs::read(&manifest).unwrap()).unwrap();
+        assert_eq!(m.cases.len(), total, "T-EVAL-02/{name}: casos");
+        let ids: Vec<&str> = m.cases.iter().map(|c| c.id.as_str()).collect();
+        let expected: Vec<String> = (1..=total).map(|n| format!("C-LOC-{n:04}")).collect();
+        assert_eq!(ids, expected, "T-EVAL-02/{name}: IDs estáveis");
+        assert!(
+            m.cases
+                .iter()
+                .all(|c| c.sha256.is_some() && c.label == Label::Benign),
+            "T-EVAL-02/{name}: hash e rótulo"
+        );
+    }
+    // O manifesto aponta para os arquivos no lugar; nada é copiado para a pasta do corpus.
+    let copied = std::fs::read_dir(manifest.parent().unwrap())
+        .unwrap()
+        .count();
+    assert_eq!(copied, 1, "T-EVAL-02: só o manifesto na pasta do corpus");
     let _ = std::fs::remove_dir_all(dir);
 }

@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 /// Versão do esquema do relatório. Mudança de major exige suporte explícito ou erro recuperável.
-pub const SCHEMA_VERSION: &str = "0.3.0";
+pub const SCHEMA_VERSION: &str = "0.4.0";
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -40,6 +40,16 @@ pub enum Assessment {
 pub enum EvidenceCategory {
     Observation,
     Inference,
+}
+
+/// Sinal que a política interpreta (desde 0.4.0). Ausente em observações de contexto.
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Indicator {
+    /// Conteúdo idêntico a item conhecido como malicioso numa fonte curada.
+    KnownMalicious,
+    /// Conteúdo idêntico a item conhecido como benigno numa fonte curada; contexto, não veredito.
+    KnownBenign,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -129,6 +139,8 @@ pub struct Evidence {
     pub origin_version: String,
     pub category: EvidenceCategory,
     pub description: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub indicator: Option<Indicator>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]

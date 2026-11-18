@@ -12,7 +12,7 @@ use crate::TOOL_VERSION;
 use crate::domain::budget::Budget;
 use crate::domain::contract::{Assessment, Format, ReadStatus, SCHEMA_VERSION};
 use crate::domain::policy::POLICY_VERSION;
-use crate::scan::{Isolation, scan_paths_with};
+use crate::scan::{Engines, Isolation, scan_paths_with};
 
 pub const LEDGER_VERSION: &str = "0.2.0";
 /// PERF-01: piora relativa de p95 que conta como regressão.
@@ -187,6 +187,7 @@ pub fn run(
     manifest_path: &Path,
     budget: Budget,
     isolation: &Isolation,
+    engines: &Engines,
 ) -> Result<RunRecord, String> {
     let source = std::fs::read(manifest_path)
         .map_err(|e| format!("manifesto {}: {e}", manifest_path.display()))?;
@@ -202,7 +203,7 @@ pub fn run(
     for case in &manifest.cases {
         let path: PathBuf = base.join(&case.path);
         let clock = Instant::now();
-        let report = scan_paths_with(&[path.as_path()], budget, isolation);
+        let report = scan_paths_with(&[path.as_path()], budget, isolation, engines);
         let duration_us = clock.elapsed().as_micros() as u64;
         let root = &report.subjects[0];
         let actual = Observed {
@@ -305,6 +306,115 @@ pub fn save(record: &RunRecord, dir: &Path) -> Result<PathBuf, String> {
         }
     }
     Err(format!("{}: nomes de rodada esgotados", dir.display()))
+}
+
+/// Maior número de arquivos que `corpus_init` registra por execução.
+pub const MAX_CORPUS_FILES: usize = 100_000;
+
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct CorpusInit {
+    pub added: usize,
+    /// Arquivos com SHA-256 já presente no manifesto (cópias não contam como casos independentes).
+    pub duplicates: usize,
+    /// Links simbólicos, junções e entradas ilegíveis, não seguidos.
+    pub skipped: usize,
+}
+
+fn sha256_file(path: &Path) -> std::io::Result<String> {
+    let mut file = std::fs::File::open(path)?;
+    let mut hasher = Sha256::new();
+    std::io::copy(&mut file, &mut hasher)?;
+    Ok(format!("{:x}", hasher.finalize()))
+}
+
+/// Registra no manifesto local os arquivos de `root`, sem copiar nada: guarda caminho, rótulo,
+/// origem e SHA-256. Reexecutar acrescenta só o que é novo; IDs existentes não mudam.
+pub fn corpus_init(
+    root: &Path,
+    manifest_path: &Path,
+    label: Label,
+    origin: &str,
+) -> Result<CorpusInit, String> {
+    let mut manifest = match std::fs::read(manifest_path) {
+        Ok(bytes) => serde_json::from_slice::<Manifest>(&bytes)
+            .map_err(|e| format!("manifesto {}: inválido: {e}", manifest_path.display()))?,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Manifest { cases: Vec::new() },
+        Err(e) => return Err(format!("manifesto {}: {e}", manifest_path.display())),
+    };
+    let mut known: std::collections::HashSet<String> = manifest
+        .cases
+        .iter()
+        .filter_map(|c| c.sha256.clone())
+        .collect();
+    let mut next = manifest
+        .cases
+        .iter()
+        .filter_map(|c| c.id.strip_prefix("C-LOC-")?.parse::<usize>().ok())
+        .max()
+        .unwrap_or(0)
+        + 1;
+    let root = std::fs::canonicalize(root).map_err(|e| format!("{}: {e}", root.display()))?;
+
+    let mut report = CorpusInit::default();
+    let mut pending = vec![root];
+    let mut files = Vec::new();
+    while let Some(dir) = pending.pop() {
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            report.skipped += 1;
+            continue;
+        };
+        for entry in entries {
+            let Ok(entry) = entry else {
+                report.skipped += 1;
+                continue;
+            };
+            // symlink_metadata não segue links: link ou junção pode apontar para fora da pasta.
+            match entry.path().symlink_metadata() {
+                Ok(m) if m.file_type().is_symlink() => report.skipped += 1,
+                Ok(m) if m.is_dir() => pending.push(entry.path()),
+                Ok(m) if m.is_file() => files.push(entry.path()),
+                _ => report.skipped += 1,
+            }
+        }
+    }
+    files.sort();
+    for path in files {
+        if report.added >= MAX_CORPUS_FILES {
+            return Err(format!(
+                "mais de {MAX_CORPUS_FILES} arquivos novos; divida a pasta em partes"
+            ));
+        }
+        let Ok(sha) = sha256_file(&path) else {
+            report.skipped += 1;
+            continue;
+        };
+        if !known.insert(sha.clone()) {
+            report.duplicates += 1;
+            continue;
+        }
+        manifest.cases.push(CorpusCase {
+            id: format!("C-LOC-{next:04}"),
+            path: path.to_string_lossy().into_owned(),
+            label,
+            origin: origin.to_string(),
+            sha256: Some(sha),
+            expect: Expectation::default(),
+        });
+        next += 1;
+        report.added += 1;
+    }
+
+    if let Some(dir) = manifest_path.parent().filter(|d| !d.as_os_str().is_empty()) {
+        std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    }
+    let json = serde_json::to_string_pretty(&manifest).expect("Manifest sempre serializa");
+    std::fs::write(
+        manifest_path,
+        json + "
+",
+    )
+    .map_err(|e| format!("manifesto {}: {e}", manifest_path.display()))?;
+    Ok(report)
 }
 
 pub fn load(path: &Path) -> Result<RunRecord, String> {

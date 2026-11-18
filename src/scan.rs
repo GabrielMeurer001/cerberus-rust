@@ -10,7 +10,8 @@ use sha2::{Digest, Sha256};
 use crate::TOOL_VERSION;
 use crate::domain::budget::{Budget, Collected, Expansion};
 use crate::domain::contract::{Format, ReadStatus, SCHEMA_VERSION, ScanReport, Subject};
-use crate::domain::policy::{POLICY_VERSION, assess};
+use crate::domain::policy::{POLICY_VERSION, assess, propagate_threats};
+use crate::engines::hash::HashIndex;
 use crate::parsers::{analyze_object, classify_format};
 use crate::worker::analyze_in_worker;
 
@@ -23,11 +24,47 @@ pub enum Isolation {
     Worker(PathBuf),
 }
 
-pub fn scan_paths(paths: &[&Path], budget: Budget) -> ScanReport {
-    scan_paths_with(paths, budget, &Isolation::InProcess)
+/// Motores de detecção configurados para a sessão.
+#[derive(Default)]
+pub struct Engines {
+    pub hashes: HashIndex,
 }
 
-pub fn scan_paths_with(paths: &[&Path], budget: Budget, isolation: &Isolation) -> ScanReport {
+/// Maior lista de hashes aceita; acima disso a configuração é recusada.
+const MAX_HASH_LIST_BYTES: u64 = 512 * 1024 * 1024;
+
+/// Lê e valida listas de hashes locais. Qualquer falha recusa a configuração inteira.
+pub fn load_engines(hash_lists: &[&Path]) -> Result<Engines, String> {
+    let mut sources = Vec::with_capacity(hash_lists.len());
+    for path in hash_lists {
+        let label = path.display().to_string();
+        let len = std::fs::metadata(path)
+            .map_err(|e| format!("lista de hashes {label}: {}", e.kind()))?
+            .len();
+        if len > MAX_HASH_LIST_BYTES {
+            return Err(format!(
+                "lista de hashes {label}: {len} bytes acima do limite de {MAX_HASH_LIST_BYTES}"
+            ));
+        }
+        let bytes =
+            std::fs::read(path).map_err(|e| format!("lista de hashes {label}: {}", e.kind()))?;
+        sources.push((label, bytes));
+    }
+    Ok(Engines {
+        hashes: HashIndex::from_sources(&sources)?,
+    })
+}
+
+pub fn scan_paths(paths: &[&Path], budget: Budget) -> ScanReport {
+    scan_paths_with(paths, budget, &Isolation::InProcess, &Engines::default())
+}
+
+pub fn scan_paths_with(
+    paths: &[&Path],
+    budget: Budget,
+    isolation: &Isolation,
+    engines: &Engines,
+) -> ScanReport {
     let started = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_millis() as u64)
@@ -37,12 +74,23 @@ pub fn scan_paths_with(paths: &[&Path], budget: Budget, isolation: &Isolation) -
     for (index, path) in paths.iter().enumerate() {
         scan_file(path, &format!("s{index}"), &budget, isolation, &mut out);
     }
-    // Nenhum motor de detecção existe na F1; a política decide com base em leitura e cobertura.
-    let findings = out
+    // Motores rodam no núcleo sobre objetos já validados; a política decide em Rust.
+    out.evidence.extend(engines.hashes.apply(&out.subjects));
+    let hash_engines = engines.hashes.engine_ids();
+    let mut findings: Vec<_> = out
         .subjects
         .iter()
-        .map(|s| assess(s, &[], &out.evidence))
+        .map(|s| {
+            // O motor só se aplica a objetos com conteúdo lido (hash calculado).
+            let applied: &[String] = if s.sha256.is_some() {
+                &hash_engines
+            } else {
+                &[]
+            };
+            assess(s, applied, &out.evidence)
+        })
         .collect();
+    propagate_threats(&out.subjects, &mut findings);
     ScanReport {
         schema_version: SCHEMA_VERSION.to_string(),
         scan_id: format!("scan-{started}"),

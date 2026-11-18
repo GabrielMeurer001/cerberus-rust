@@ -1,6 +1,8 @@
 //! Área CLI — ponta a ponta. Catálogo: docs/06-Qualidade/Catalogo-de-Testes.md
 //! Fixtures sintéticas e inertes: só os magic bytes de cada formato, nada executável.
 
+mod common;
+
 use std::path::PathBuf;
 use std::process::Command;
 
@@ -201,5 +203,131 @@ fn t_cli_02_eval_grava_rodadas_e_compare_sinaliza_regressao() {
             "T-CLI-02: {run} gravada"
         );
     }
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn t_cli_03_hashes_e_corpus_local_pela_cli() {
+    let dir = workdir("t-cli-03");
+    let mods = dir.join("mods");
+    std::fs::create_dir_all(&mods).unwrap();
+    let tool = b"MZ ferramenta sintetica inerte".as_slice();
+    let readme = b"leia-me inerte".as_slice();
+    std::fs::write(mods.join("tool.exe"), tool).unwrap();
+    std::fs::write(mods.join("leia.txt"), readme).unwrap();
+    let zip = common::zip_of(&[("pasta/tool.exe", tool, common::STORED)]);
+    std::fs::write(mods.join("mod.zip"), &zip).unwrap();
+    let list = dir.join("lista.json");
+    let sha = |b: &[u8]| format!("{:x}", Sha256::digest(b));
+    std::fs::write(
+        &list,
+        format!(
+            r#"{{"name":"teste","version":"1","entries":[{{"sha256":"{}","verdict":"known_malicious"}},{{"sha256":"{}","verdict":"known_benign"}}]}}"#,
+            sha(tool),
+            sha(readme)
+        ),
+    )
+    .unwrap();
+    let bad_list = dir.join("ruim.json");
+    std::fs::write(
+        &bad_list,
+        br#"{"name":"x","version":"1","entries":[{"sha256":"abc","verdict":"known_malicious"}]}"#,
+    )
+    .unwrap();
+
+    let p = |name: &str| mods.join(name).to_string_lossy().into_owned();
+    let (code, out) = cerberus(&[
+        "scan",
+        "--hashes",
+        list.to_str().unwrap(),
+        &p("tool.exe"),
+        &p("mod.zip"),
+        &p("leia.txt"),
+    ]);
+    assert_eq!(code, Some(0), "T-CLI-03/scan-com-lista");
+    let report = ScanReport::from_json(&out).unwrap();
+    let by_id = |id: &str| {
+        let i = report
+            .subjects
+            .iter()
+            .position(|s| s.subject_id == id)
+            .unwrap();
+        report.findings[i].assessment
+    };
+    // (caso, objeto, avaliação esperada)
+    let expectations: [(&str, &str, Assessment); 4] = [
+        (
+            "arquivo-listado-e-ameaca",
+            "s0",
+            Assessment::ThreatIdentified,
+        ),
+        ("zip-que-entrega-ameaca", "s1", Assessment::ThreatIdentified),
+        (
+            "entrada-do-zip-listada",
+            "s1/0",
+            Assessment::ThreatIdentified,
+        ),
+        (
+            "conhecido-benigno-sem-plano-completo",
+            "s2",
+            Assessment::Inconclusive,
+        ),
+    ];
+    for (name, id, expected) in expectations {
+        assert_eq!(by_id(id), expected, "T-CLI-03/{name}");
+    }
+
+    let manifest = dir.join("local").join("manifest.json");
+    let runs = dir.join("runs");
+    let (init, _) = cerberus(&[
+        "corpus",
+        "init",
+        mods.to_str().unwrap(),
+        "--out",
+        manifest.to_str().unwrap(),
+    ]);
+    let (eval_code, run) = cerberus(&[
+        "eval",
+        manifest.to_str().unwrap(),
+        "--out",
+        runs.to_str().unwrap(),
+        "--hashes",
+        list.to_str().unwrap(),
+    ]);
+    // (caso, código obtido, esperado)
+    let codes: [(&str, Option<i32>, Option<i32>); 4] = [
+        ("corpus-init", init, Some(0)),
+        ("eval-com-lista", eval_code, Some(0)),
+        (
+            "lista-invalida-sai-2",
+            cerberus(&[
+                "scan",
+                "--hashes",
+                bad_list.to_str().unwrap(),
+                &p("leia.txt"),
+            ])
+            .0,
+            Some(2),
+        ),
+        (
+            "opcao-desconhecida-sai-2",
+            cerberus(&["scan", "--nada", "x", &p("leia.txt")]).0,
+            Some(2),
+        ),
+    ];
+    for (name, got, expected) in codes {
+        assert_eq!(got, expected, "T-CLI-03/{name}");
+    }
+    // Corpus rotulado benigno: ferramenta e zip sinalizados contam como falsos positivos.
+    let record: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(run.trim()).unwrap()).unwrap();
+    assert_eq!(
+        record["summary"]["cases"], 3,
+        "T-CLI-03/eval-com-lista: casos"
+    );
+    assert_eq!(
+        record["summary"]["false_positives"], 2,
+        "T-CLI-03/falsos-positivos-contados"
+    );
     let _ = std::fs::remove_dir_all(dir);
 }

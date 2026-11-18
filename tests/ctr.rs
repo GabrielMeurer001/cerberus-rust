@@ -41,6 +41,7 @@ fn t_ctr_01_round_trip_preserva_campos() {
         origin_version: "1".into(),
         category: EvidenceCategory::Observation,
         description: "observação sintética".into(),
+        indicator: None,
     };
     let mut with_pe = subject("s0", ReadStatus::Complete, Some("cd"));
     with_pe.pe = Some(PeInfo {

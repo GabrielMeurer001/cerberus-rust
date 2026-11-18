@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use cerberus::domain::budget::Budget;
 use cerberus::domain::contract::{ReadStatus, ScanReport};
-use cerberus::scan::{Isolation, scan_paths_with};
+use cerberus::scan::{Engines, Isolation, scan_paths_with};
 
 const EMPTY_ZIP: &[u8] = b"PK\x05\x06\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0";
 
@@ -30,7 +30,7 @@ fn scan(dir: &Path, files: &[(&str, &[u8])], budget: Budget) -> ScanReport {
         })
         .collect();
     let refs: Vec<&Path> = paths.iter().map(PathBuf::as_path).collect();
-    scan_paths_with(&refs, budget, &worker())
+    scan_paths_with(&refs, budget, &worker(), &Engines::default())
 }
 
 #[test]

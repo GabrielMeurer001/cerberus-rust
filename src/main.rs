@@ -2,13 +2,15 @@ use std::path::Path;
 use std::process::ExitCode;
 
 use cerberus::domain::budget::Budget;
-use cerberus::eval;
-use cerberus::scan::{Isolation, scan_paths_with};
+use cerberus::eval::{self, Label};
+use cerberus::scan::{Engines, Isolation, load_engines, scan_paths_with};
 
 const USAGE: &str = "uso:
-  cerberus scan <arquivo>...
-  cerberus eval <manifesto.json> [--out <pasta>]   (padrão: runs/)
+  cerberus scan [--hashes <lista.json>]... <arquivo>...
+  cerberus eval <manifesto.json> [--out <pasta>] [--hashes <lista.json>]...   (padrão: runs/)
   cerberus eval compare <rodada-antes.json> <rodada-depois.json>
+  cerberus corpus init <pasta> [--label benign|malicious|synthetic] [--origin <texto>] [--out <manifesto.json>]
+      (padrão: benign, corpus/local/manifest.json)
   cerberus sandbox-reset   (remove o perfil AppContainer do worker)";
 
 fn fail(message: &str) -> ExitCode {
@@ -23,6 +25,44 @@ fn isolation() -> Result<Isolation, String> {
         .map_err(|e| format!("não foi possível localizar o executável do worker: {e}"))
 }
 
+/// Argumentos posicionais e pares `--opção valor`.
+type Parsed<'a> = (Vec<&'a str>, Vec<(&'a str, &'a str)>);
+
+/// Separa `--opção valor` (repetíveis) dos argumentos posicionais.
+fn split_options<'a>(args: &[&'a str], allowed: &[&str]) -> Result<Parsed<'a>, String> {
+    let mut positional = Vec::new();
+    let mut options = Vec::new();
+    let mut it = args.iter();
+    while let Some(arg) = it.next() {
+        if arg.starts_with("--") {
+            if !allowed.contains(arg) {
+                return Err(format!("opção desconhecida: {arg}\n{USAGE}"));
+            }
+            let value = it.next().ok_or_else(|| format!("{arg} sem valor"))?;
+            options.push((*arg, *value));
+        } else {
+            positional.push(*arg);
+        }
+    }
+    Ok((positional, options))
+}
+
+fn values<'a>(options: &[(&str, &'a str)], name: &str) -> Vec<&'a str> {
+    options
+        .iter()
+        .filter(|(k, _)| *k == name)
+        .map(|(_, v)| *v)
+        .collect()
+}
+
+fn engines(options: &[(&str, &str)]) -> Result<Engines, String> {
+    let lists: Vec<&Path> = values(options, "--hashes")
+        .into_iter()
+        .map(Path::new)
+        .collect();
+    load_engines(&lists)
+}
+
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
@@ -32,17 +72,23 @@ fn main() -> ExitCode {
             Ok(()) => ExitCode::SUCCESS,
             Err(e) => fail(&e),
         },
-        ["scan", files @ ..] if !files.is_empty() => {
-            let isolation = match isolation() {
-                Ok(i) => i,
-                Err(e) => return fail(&e),
+        ["scan", rest @ ..] => {
+            let run = || -> Result<String, String> {
+                let (files, options) = split_options(rest, &["--hashes"])?;
+                if files.is_empty() {
+                    return Err(USAGE.to_string());
+                }
+                let engines = engines(&options)?;
+                let paths: Vec<&Path> = files.iter().map(Path::new).collect();
+                Ok(scan_paths_with(&paths, Budget::default(), &isolation()?, &engines).to_json())
             };
-            let paths: Vec<&Path> = files.iter().map(Path::new).collect();
-            println!(
-                "{}",
-                scan_paths_with(&paths, Budget::default(), &isolation).to_json()
-            );
-            ExitCode::SUCCESS
+            match run() {
+                Ok(json) => {
+                    println!("{json}");
+                    ExitCode::SUCCESS
+                }
+                Err(e) => fail(&e),
+            }
         }
         ["eval", "compare", before, after] => {
             let (a, b) = match (eval::load(Path::new(before)), eval::load(Path::new(after))) {
@@ -57,31 +103,67 @@ fn main() -> ExitCode {
                 ExitCode::SUCCESS
             }
         }
-        ["eval", manifest, rest @ ..] if *manifest != "compare" => {
-            let out = match rest {
-                [] => "runs",
-                ["--out", dir] => dir,
-                _ => return fail(USAGE),
+        ["eval", rest @ ..] => {
+            let run = || -> Result<(eval::RunRecord, std::path::PathBuf), String> {
+                let (positional, options) = split_options(rest, &["--out", "--hashes"])?;
+                let [manifest] = positional.as_slice() else {
+                    return Err(USAGE.to_string());
+                };
+                let out = values(&options, "--out").last().copied().unwrap_or("runs");
+                let record = eval::run(
+                    Path::new(manifest),
+                    Budget::default(),
+                    &isolation()?,
+                    &engines(&options)?,
+                )?;
+                let path = eval::save(&record, Path::new(out))?;
+                Ok((record, path))
             };
-            let isolation = match isolation() {
-                Ok(i) => i,
-                Err(e) => return fail(&e),
-            };
-            let record = match eval::run(Path::new(manifest), Budget::default(), &isolation) {
-                Ok(r) => r,
-                Err(e) => return fail(&e),
-            };
-            match eval::save(&record, Path::new(out)) {
-                Ok(path) => {
+            match run() {
+                Ok((record, path)) => {
                     let s = &record.summary;
                     eprintln!(
-                        "{}/{} casos batem com o esperado, cobertura {:.1}%, p95 {} µs",
+                        "{}/{} casos batem com o esperado, cobertura {:.1}%, falsos positivos {}, p95 {} µs",
                         s.matches,
                         s.cases,
                         s.coverage_rate * 100.0,
+                        s.false_positives,
                         s.p95_us
                     );
                     println!("{}", path.display());
+                    ExitCode::SUCCESS
+                }
+                Err(e) => fail(&e),
+            }
+        }
+        ["corpus", "init", rest @ ..] => {
+            let run = || -> Result<eval::CorpusInit, String> {
+                let (positional, options) = split_options(rest, &["--label", "--origin", "--out"])?;
+                let [root] = positional.as_slice() else {
+                    return Err(USAGE.to_string());
+                };
+                let label = values(&options, "--label")
+                    .last()
+                    .copied()
+                    .unwrap_or("benign");
+                let label: Label = serde_json::from_value(label.into())
+                    .map_err(|_| format!("rótulo inválido: {label}"))?;
+                let origin = values(&options, "--origin")
+                    .last()
+                    .copied()
+                    .unwrap_or("arquivo local do usuário");
+                let out = values(&options, "--out")
+                    .last()
+                    .copied()
+                    .unwrap_or("corpus/local/manifest.json");
+                eval::corpus_init(Path::new(root), Path::new(out), label, origin)
+            };
+            match run() {
+                Ok(r) => {
+                    eprintln!(
+                        "{} casos novos, {} cópias de hash já registrado, {} ignorados (links ou ilegíveis)",
+                        r.added, r.duplicates, r.skipped
+                    );
                     ExitCode::SUCCESS
                 }
                 Err(e) => fail(&e),
