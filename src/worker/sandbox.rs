@@ -61,7 +61,7 @@ mod imp {
 
     use windows_sys::Win32::Foundation::{
         CloseHandle, GENERIC_EXECUTE, GENERIC_READ, HANDLE, HANDLE_FLAG_INHERIT, LocalFree,
-        SetHandleInformation, WAIT_OBJECT_0,
+        SetHandleInformation, WAIT_ABANDONED, WAIT_OBJECT_0,
     };
     use windows_sys::Win32::Security::Authorization::{
         EXPLICIT_ACCESS_W, GRANT_ACCESS, GetNamedSecurityInfoW, NO_MULTIPLE_TRUSTEE,
@@ -85,12 +85,12 @@ mod imp {
     };
     use windows_sys::Win32::System::Pipes::CreatePipe;
     use windows_sys::Win32::System::Threading::{
-        CREATE_NO_WINDOW, CREATE_SUSPENDED, CREATE_UNICODE_ENVIRONMENT, CreateProcessW,
-        DeleteProcThreadAttributeList, EXTENDED_STARTUPINFO_PRESENT, GetExitCodeProcess,
-        InitializeProcThreadAttributeList, PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
-        PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES, PROCESS_INFORMATION, ResumeThread,
-        STARTF_USESTDHANDLES, STARTUPINFOEXW, TerminateProcess, UpdateProcThreadAttribute,
-        WaitForSingleObject,
+        CREATE_NO_WINDOW, CREATE_SUSPENDED, CREATE_UNICODE_ENVIRONMENT, CreateMutexW,
+        CreateProcessW, DeleteProcThreadAttributeList, EXTENDED_STARTUPINFO_PRESENT,
+        GetExitCodeProcess, InitializeProcThreadAttributeList, PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
+        PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES, PROCESS_INFORMATION, ReleaseMutex,
+        ResumeThread, STARTF_USESTDHANDLES, STARTUPINFOEXW, TerminateProcess,
+        UpdateProcThreadAttribute, WaitForSingleObject,
     };
 
     use super::Spawned;
@@ -149,10 +149,32 @@ mod imp {
 
     /// HRESULT_FROM_WIN32(ERROR_ALREADY_EXISTS).
     const ALREADY_EXISTS: i32 = 0x8007_00B7_u32 as i32;
+    /// Espera máxima pelo mutex do perfil; esgotada, o item vira lacuna em vez de travar o scan.
+    const PROFILE_LOCK_MS: u32 = 10_000;
 
     /// SID do perfil AppContainer, criando o perfil na primeira execução. O Windows exige o perfil
     /// para criar o diretório de objetos do contêiner; só o SID derivado não basta.
     fn app_container_sid() -> Result<Sid, String> {
+        // Chamadas simultâneas de processos distintos falham ao disputar o registro do perfil
+        // (E_UNEXPECTED, ERROR_KEY_DELETED, ERROR_BAD_ENVIRONMENT); o mutex da sessão serializa.
+        let lock_name = wide("Local\\Cerberus.ParserWorker.Profile");
+        // SAFETY: nome terminado em zero; atributos nulos e sem posse inicial.
+        let lock = Owned(unsafe { CreateMutexW(std::ptr::null(), 0, lock_name.as_ptr()) });
+        if lock.0.is_null() {
+            return Err(last_error("CreateMutexW"));
+        }
+        // SAFETY: handle de mutex válido. Abandono só indica dono encerrado; o perfil segue íntegro.
+        let waited = unsafe { WaitForSingleObject(lock.0, PROFILE_LOCK_MS) };
+        if waited != WAIT_OBJECT_0 && waited != WAIT_ABANDONED {
+            return Err(format!("mutex do perfil AppContainer: espera {waited:#x}"));
+        }
+        let result = create_or_open_profile();
+        // SAFETY: mutex adquirido acima por esta thread.
+        unsafe { ReleaseMutex(lock.0) };
+        result
+    }
+
+    fn create_or_open_profile() -> Result<Sid, String> {
         let name = wide(APP_CONTAINER);
         let display = wide("Cerberus parser worker");
         let mut sid: PSID = std::ptr::null_mut();

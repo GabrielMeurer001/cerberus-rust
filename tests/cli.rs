@@ -122,6 +122,30 @@ fn t_cli_01_scan_produz_json_por_arquivo() {
         );
     }
 
+    // Processos simultâneos preparam o mesmo perfil AppContainer; nenhum pode perder o isolamento.
+    let zip = paths[1].clone();
+    let runs: Vec<_> = (0..16)
+        .map(|_| {
+            Command::new(env!("CARGO_BIN_EXE_cerberus"))
+                .arg("scan")
+                .arg(&zip)
+                .stdout(std::process::Stdio::piped())
+                .spawn()
+                .unwrap()
+        })
+        .collect();
+    for run in runs {
+        let out = run.wait_with_output().unwrap();
+        let report = ScanReport::from_json(&String::from_utf8(out.stdout).unwrap()).unwrap();
+        let s = &report.subjects[0];
+        assert_eq!(
+            s.read_status,
+            ReadStatus::Complete,
+            "T-CLI-01/scans-simultaneos: lacunas {:?}",
+            s.gaps
+        );
+    }
+
     let usage = Command::new(env!("CARGO_BIN_EXE_cerberus"))
         .output()
         .unwrap();
