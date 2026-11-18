@@ -1,0 +1,45 @@
+---
+id: ACEITE
+title: Critérios de aceite e evidências
+status: vigente
+owner: qualidade
+updated: 2026-11-17
+---
+
+# Critérios de aceite e evidências
+
+[Portal](../00-Inicio/Home.md) · [Relatório inicial](Relatorio-de-Validacao-Inicial.md) · [Template de evidência](../99-Templates/Engenharia.md)
+
+**PASS** requer execução e artefato rastreável que satisfaçam a meta. **FAIL** indica violação observada. **BLOCKED** indica pré-requisito ausente que impede a execução. **NOT TESTED** indica teste definido e ainda não executado. Para condições invariantes, 100% ou zero valem para a matriz declarada. Os percentuais de performance, detecção e ML são **metas provisórias**, sujeitas ao baseline e aprovação antes do teste cego. Baseline inexistente consta como `—`, sem presumir zero. Resultados documentais executados ficam no relatório e têm escopo próprio.
+
+## Matriz operacional
+
+| ID e requisito | Métrica e unidade | Método | Baseline | Meta | Evidência prevista | Severidade | Status inicial |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| AR-01 · R-02/R-03 | casos compatíveis e válidos / total | Round-trip de CLI/consumidor, versões anterior/atual e versão major incompatível, inputs limitados, proveniência. | — | 100% da matriz | schema, fixtures JSON, relatório de testes | bloqueante | NOT TESTED |
+| AR-02 · R-03 | pico de fila (itens/bytes), cancelamento (ms), perdas silenciosas (n) | Consumidor lento, fila saturada, worker lento/falha, cancelamento, Windows referência. | — | limites configurados, zero perdas silenciosas; p95 do cancelamento ≤ 500 ms após comando, provisória | traces e amostras cruas de latência/RAM | bloqueante | NOT TESTED |
+| AR-04 · R-04 | divergências de replay (n), perdas de versão (n) | Refazer projeção após falha, lacunas, duplicatas e reordenação; comparar snapshot e revisão. | — | zero divergências em casos especificados, lacuna dispara resync | snapshots, cursor e diff canônico | bloqueante | NOT TESTED |
+| DB-01 · R-05 | regras de negócio na persistência (n), divergências de paridade (n) | Revisão de código/schema efetivo e cenários de paridade memória/adaptador. Importe legado e simule concorrência e rollback. | — | zero regras e zero divergências | DDL/queries/KV revisados, catálogo, matriz de paridade e log | bloqueante | NOT TESTED |
+| DB-02 · R-04/R-05 | commits reconhecidos perdidos, lotes parciais, erros de migração (n) | `EXP-02`: falhas, restore, reabertura, upgrade, conflito e disco cheio controlado. | — | zero em workload com garantia de durabilidade declarada | dataset sintético, checksums e eventos antes/depois | bloqueante | NOT TESTED |
+| DET-01 · R-02 | achados com proveniência (%), lacunas ocultas (n) | Matriz leitura/avaliação, incluindo ilegível, desconhecido, truncado e forte com leitura parcial. | — | 100% de proveniência e zero lacunas ocultas | JSON esperado/real e diff | bloqueante | NOT TESTED |
+| DET-02 · R-07 | FPR %, falsos alarmes por 10 mil benignos e IC 95% | Corpus benigno com rótulo independente, reporte por formato e estrato de uso. | — | FPR de alerta forte com limite superior de IC ≤ 0,1% (provisória). Reportar suspeitos separadamente. | manifesto, rotulagem, contagens e análise de FP | bloqueante para alegações de detecção | NOT TESTED |
+| DET-03 · R-07 | precision, recall, F1, FNR, cobertura e inconclusivas (%) | Avaliação por formato, família e status em corpus autorizado com rótulos independentes. Comparar baseline e reportar ICs e amostras insuficientes. | — | 100% dos estratos declarados com denominadores; metas de eficácia após baseline | matriz de confusão, contagens, relatório por formato/família | alta | BLOCKED |
+| ML-01 · R-07 | cruzamento entre splits (n), exemplos rastreáveis (%) | Auditoria de hashes, similaridade, famílias, fonte, temporalidade e esquema; feedback exige adjudicação. | — | zero grupos proibidos entre splits e 100% de proveniência | manifestos, relatório de leakage e regras de rotulagem | bloqueante para modelo | BLOCKED |
+| ML-02 · R-07 | ganho de recall em pontos percentuais, FPR %, AUPRC, calibração e abstenção | Comparação pareada sem ML e com ML, ao mesmo teto de FPR, em teste cego e coortes. | — | limite inferior de IC 95% do ganho de recall > 0 e `DET-02`; sem regressão material nas coortes pré-especificadas | previsões, ablação, ICs, curvas e análise das coortes | bloqueante para modelo | BLOCKED |
+| ML-03 · R-07/R-08 | reproduções equivalentes (%), latência p50/p95 (ms), pico de memória (MiB) | Reextrair/inferir com ambiente e manifesto fixos, CPU local, verificar digest/release e medir shadow mode. | — | reproduzibilidade conforme tolerância registrada antes do teste; overhead p95 ≤ 20% do scanner (provisória) | manifestos, modelo, traces e relatório de reprodução | alta | BLOCKED |
+| PERF-01 · R-08 | tempo total (s), latência p50/p95 (ms), arquivos/s, MiB/s, CPU-seg, RAM MiB, I/O MiB, atraso de delta (ms) | Mesma máquina/corpus, cache frio e quente, ≥ 5 rodadas por cenário. Métricas de grafo só com grafo. | — | estabelecer baseline em `EXP-01`; p95 e pico RAM não pioram > 15% contra baseline fixada sem justificativa medida, provisória | runs CSV/JSON, versão, hardware e configuração | alta | NOT TESTED |
+| SEC-01 · R-01/R-03 | acessos indevidos, execução de entrada e falhas do núcleo (n) | Workers restritos, fixtures inofensivas inválidas e fuzzing de parser/contrato. Verificar timeout, colisões de escopo, logs e sobrevivência do núcleo. | — | zero nos casos registrados, todos os limites aplicados | log da matriz Windows, fuzz seeds/configuração e resultados | bloqueante | NOT TESTED |
+| SEC-02 · R-06 | transmissões automáticas, campos pessoais indevidos (n) | Inspeção de tráfego, logs e exportação com dados sentinela e cenários offline. | — | zero para escopo do teste | captura de rede e relatório de redaction | bloqueante | NOT TESTED |
+| SEC-03 · R-06 | pacotes inválidos aceitos e ativações parciais (n) | Versões adulteradas, expiradas e incompatíveis, rollback indevido e interrupção usando pacotes inertes. | — | zero na matriz; manter versão autorizada íntegra ou estado degradado explícito | manifestos, logs de confiança e trilha pós-falha | bloqueante | BLOCKED |
+| WIN-01 · R-08 | estados e perdas classificados (%), execução elevada inesperada (n) | Teste em edições/builds alvo e leitor sem privilégio, com sensor ausente e perda simulada. | — | 100% dos estados/lacunas declarados e zero elevação inesperada | inventário de builds e relatório por API | alta | BLOCKED |
+| REL-01 · R-06/R-08 | controles obrigatórios com evidência (%) | Instalar e atualizar em Windows suportado, validar assinatura, offline, UX CLI/GUI, licenças, SBOM e alegações. | — | 100% dos gates do escopo público | inventário de release, logs e checklist assinado | bloqueante | BLOCKED |
+| DOC-01 · R-09 | links locais resolvidos, frontmatter válido e páginas alcançáveis (%) | Validar a partir de README/AGENTS; verificar Mermaid por renderização e conferir consistência dos IDs. | ver relatório | 100% | comandos e saída observada | bloqueante | ver relatório |
+| DOC-02 · R-09 | trilhas de agente com destino correto (%) | Partir de README/AGENTS e localizar escopo, decisão, contrato, risco, critério e evidência. | ver relatório | 100% da amostra | tabela de navegação percorrida | alta | ver relatório |
+| SK-01 · R-09 | skills descobertas, YAML e links válidos (%) | Validar nome/descrição, executar descoberta da CLI e inspecionar referências. | ver relatório | 100% das skills locais | saída de validação e lista descoberta | alta | ver relatório |
+| SK-02 · R-09 | cenários conformes / executados (%) | Rodar os [cenários](Cenarios-das-Skills.md) em sessões zeradas, com rubrica e saída registrada. | — | 100% dos requisitos bloqueantes e parecer da rubrica | prompts, versões, respostas e avaliação | alta | NOT TESTED |
+
+Para `DET-02`, com zero falsos positivos em 3.000 benignos independentes, o limite superior binomial exato unilateral de 95% é cerca de 0,10%. Com ocorrências ou correlação por fornecedora/família, use amostra maior e análise por grupos. Esse número orienta o dimensionamento do corpus. Uma suíte sintética menor valida a semântica do relatório.
+
+Precision = TP/(TP+FP), recall = TP/(TP+FN), FPR = FP/(FP+TN), FNR = FN/(FN+TP) e F1 é a média harmônica de precision e recall. Informe denominadores, estratos, ponto de operação, universo elegível e cobertura. Casos abstidos ficam explícitos. Separe resultado entre casos classificados e a avaliação de todo o universo, declarando como abstenções entram no protocolo. Metas provisórias são estabelecidas ou revistas a partir do corpus de desenvolvimento, antes do conjunto cego.
+
+Para `DB-01`, a revisão manual semântica é indispensável. Buscar tokens como `TRIGGER`, `CASE` e `CHECK` identifica itens a inspecionar. Teste políticas com a mesma entrada e saída nos adaptadores, inclua entrada inválida, dado histórico, concorrência com revisão esperada e regra atualizada. Uma pesquisa por palavra ou um teste de CRUD, isoladamente, cobre somente parte do gate.

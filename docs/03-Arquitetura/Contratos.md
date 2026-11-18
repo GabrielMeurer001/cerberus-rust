@@ -1,0 +1,42 @@
+---
+id: CTR
+title: Contratos conceituais
+status: provisorio
+owner: arquitetura
+updated: 2026-11-17
+---
+
+# Contratos conceituais
+
+[Portal](../00-Inicio/Home.md) · [Arquitetura](Arquitetura-Inicial.md) · [Evidência e cobertura](../08-ADRs/ADR-004-Evidencia-e-Cobertura.md)
+
+Contrato para a fatia inicial. Os nomes técnicos identificam campos candidatos. Fechar serialização e limites numéricos no experimento.
+
+| Contrato | Campos e invariantes |
+| --- | --- |
+| ScanRequest | schema_version, scan_id, seleção, perfil, budgets, versões esperadas. IDs estáveis para repetição intencional e escopo explícito. |
+| ScanSession | scan_id, estado técnico, política efetiva, início/fim UTC, progresso monotônico, quantidades por resultado e razão, revisão esperada. O Rust controla transições. |
+| Subject / VirtualObject | subject_id, parent_id, identidade observada, formato e versão de parser, localizador interno, faixa/offset validado e espaço de referência, tamanhos, read_status. Entradas repetidas em um ZIP mantêm IDs distintos via ordem/ID da entrada. Hash agrega conteúdo e não substitui identidade ou contexto. |
+| EngineReport | engine_id/version, attempts, status, bytes lidos/expandidos, duração, material examinado, evidências e lacunas. Validar comprimentos, tipos e limites antes de usar. |
+| Evidence | evidence_id, scan_id, subject_id, origem e versão, regra/modelo quando aplicável, horário, categoria observação/inferência, referência de bytes ou fonte e descrição segura. Uma inferência ML carrega score e versão de calibração se houver. |
+| Finding | finding_id, revisão, versão da política, avaliação, qualidade, severidade, escopo coberto e lacunas, referências de evidências, corroboração, motivo e orientação. Revisar cria outro registro auditável. |
+| Event / GraphDelta | schema_version, scan_id, idempotency_key, seq técnica, timestamp, atos/arestas e evidências de suporte. Snapshot fechado em watermark. Retomada desde último seq conhecido dentro da janela de replay. |
+
+## Sessão, leitura e classificação
+
+Estado da sessão representa execução. Use `created`, `running`, `completed`, `completed_with_errors`, `cancelled` e `failed`. Reinício marca execução interrompida e retoma de checkpoint explícito quando disponível, preservando o estado anterior. Só aceitar pausa após haver teste de retomada. Estados finais são imutáveis nessa revisão.
+
+Leitura informa `complete`, `partial`, `encrypted`, `unsupported`, `budget_exceeded`, `parser_error`, `io_error` ou `cancelled`. Informe o que foi examinado e o denominador conhecido. Se o índice sequer foi lido, total de filhos fica desconhecido. Sem confundir enumeração, bytes examinados, formatos elegíveis e objetos analisados. Cada pai mostra lacunas relevantes oriundas dos filhos.
+
+| Avaliação | Quando comunicar |
+| --- | --- |
+| Ameaça identificada | Evidência forte e específica sob a política revisada. Apresente a origem, a corroboração disponível e as lacunas restantes. |
+| Suspeito | Sinais relevantes ou conflitantes que justificam investigação, sem base suficiente para afirmação forte. |
+| Ausência de evidências detectadas | Plano mínimo de análise do objeto foi satisfeito. Descreva escopo e motores aplicados. |
+| Inconclusiva | Evidência insuficiente e cobertura insuficiente. Informe o motivo e preserve observações prévias. |
+
+## Compatibilidade e armazenamento
+
+Eventos distinguem UTC de duração monotônica. Nos sensores futuros, use identificador do provider ou PID acompanhado do início e contexto do host. Relações `contains`, `matched_rule` e `supports` carregam origem. `executed_as` exige observação correspondente. Um salto de versão major exige suporte explícito ou erro recuperável. Campos novos opcionais precisam de fixtures de versões anterior e atual. Caminhos de usuário e conteúdo sensível são localizados na apresentação ou protegidos por minimização.
+
+Em caso de dois escritores lógicos, a aplicação valida transição, tenta commit por revisão esperada e reavalia em caso de conflito. Identidades e proveniência são preservadas no replay. A implementação do contrato é sujeita a [DB-01 e AR-01](../06-Qualidade/Criterios-de-Aceite.md).

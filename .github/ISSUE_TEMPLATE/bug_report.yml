@@ -1,0 +1,33 @@
+name: Bug report
+description: Relatar falha de funcionamento sem expor arquivos maliciosos ou dados pessoais
+title: "[Bug] "
+labels: ["bug", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: "Para vulnerabilidades, consulte SECURITY.md. Não anexe malware, senhas, tokens ou logs com dados pessoais."
+  - type: textarea
+    id: description
+    attributes:
+      label: Descrição
+      description: O que aconteceu?
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Passos para reproduzir
+      description: Utilize arquivos sintéticos ou benignos.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Versão do Cerberus / Windows
+      placeholder: "Cerberus 0.x / Windows 11 build ..."
+  - type: textarea
+    id: expected
+    attributes:
+      label: Resultado esperado
+    validations:
+      required: true
