@@ -23,7 +23,7 @@ updated: 2026-11-18
 
 **Alternativas.** redb: Rust puro e sem C, mas índices e consultas mantidos à mão; fica para o `EXP-02`. Arquivos JSON por análise: simples, mas a busca por hash exigiria varrer tudo. Banco com colunas apenas, sem o JSON: perde campos que o esquema não projeta e torna a migração arriscada.
 
-**Consequências.** A dependência `rusqlite` compila o SQLite em C com o MSVC que o Rust já exige no Windows; o lockfile do fuzzing não muda. O `locator` traz caminhos do usuário para o banco, por isso o histórico é opcional e local, e o `SEC-02` revisa antes de virar padrão.
+**Consequências.** A dependência `rusqlite` compila o SQLite em C com o MSVC que o Rust já exige no Windows; o lockfile do fuzzing ganha os mesmos pacotes, porque os alvos dependem do crate inteiro, e o `rsa` continua fixado em `0.10.0-rc.19`. O `locator` traz caminhos do usuário para o banco, por isso o histórico é opcional e local, e o `SEC-02` revisa antes de virar padrão.
 
 **Verificação.** `T-HIST-01` roda a mesma tabela de casos nos dois adaptadores e compara o conteúdo final após reabrir o banco. `T-HIST-02` inspeciona o esquema efetivo e as recusas de abertura. Com eles, o `DB-01` passa no escopo da F3.2.
 

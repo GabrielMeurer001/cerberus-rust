@@ -42,7 +42,7 @@ Guardar cada relatório de `cerberus scan` num histórico local durável e consu
 
 O JSON canônico é a fonte da verdade; as colunas são projeção reconstruível. Sem `CHECK`, `DEFAULT`, trigger, view, coluna gerada, UPSERT nem ação referencial: as FKs só rejeitam. `PRAGMA foreign_keys=ON`, `journal_mode=WAL`, `synchronous=FULL`.
 
-**Dependência.** `rusqlite` com `bundled` (MIT; SQLite em domínio público). Compila C via `cc` com o MSVC que o Rust já exige no Windows. A alternativa sem C (redb) fica para o `EXP-02`, se necessário. O lockfile de `fuzz/` não muda, porque o fuzzing não usa o histórico.
+**Dependência.** `rusqlite` com `bundled` (MIT; SQLite em domínio público). Compila C via `cc` com o MSVC que o Rust já exige no Windows. A alternativa sem C (redb) fica para o `EXP-02`, se necessário. O lockfile de `fuzz/` ganha os mesmos pacotes, porque os alvos dependem do crate inteiro; o `rsa` fixado não muda.
 
 **Privacidade.** O `locator` traz caminhos do usuário. O histórico fica em arquivo local escolhido pelo usuário e nunca é transmitido; `SEC-02` revisa isso antes de o histórico virar padrão.
 
