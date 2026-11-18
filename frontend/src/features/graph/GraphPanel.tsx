@@ -22,26 +22,50 @@ export interface Inspection {
   evidenceId?: string
 }
 
-function edgePath(
+type Point = [number, number]
+
+function edgePoints(
   from: { x: number; y: number },
   to: { x: number; y: number },
   offsetIndex: number,
-) {
+): Point[] {
   const vertical = from.x === to.x
   if (vertical) {
     const x = from.x + width / 2
     const y1 = from.y + height
     const y2 = to.y
     const lane = from.x + width + 14 + (offsetIndex % 3) * 6
-    return `M ${x} ${y1} L ${lane} ${y1} L ${lane} ${y2} L ${x} ${y2}`
+    return [[x, y1], [lane, y1], [lane, y2], [x, y2]]
   }
   const x1 = from.x + width
   const y1 = from.y + height / 2
   const x2 = to.x
   const y2 = to.y + height / 2
   const midX = Math.round((x1 + x2) / 2) + ((offsetIndex % 3) - 1) * 8
-  return `M ${x1} ${y1} L ${midX} ${y1} L ${midX} ${y2} L ${x2} ${y2}`
+  return [[x1, y1], [midX, y1], [midX, y2], [x2, y2]]
 }
+
+const toPath = (points: Point[]) => 'M ' + points.map(point => point.join(' ')).join(' L ')
+
+/** Ancestrais e descendentes do nó, para acender a linhagem inteira. */
+export function lineage(id: string, edges: Pick<Relation, 'from' | 'to'>[]) {
+  const lit = new Set([id])
+  for (const forward of [true, false]) {
+    const reached = new Set([id])
+    let grew = true
+    while (grew) {
+      grew = false
+      for (const edge of edges) {
+        const [from, to] = forward ? [edge.from, edge.to] : [edge.to, edge.from]
+        if (reached.has(from) && !reached.has(to)) { reached.add(to); grew = true }
+      }
+    }
+    reached.forEach(node => lit.add(node))
+  }
+  return lit
+}
+
+const arrowSteps: Record<string, [number, number]> = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1] }
 
 export function Graph({ nodes, relations, focusSubject, inspect, animate = false }: {
   nodes: GraphNode[]; relations: Relation[]; focusSubject?: string; inspect: (item: Inspection) => void; animate?: boolean
@@ -49,12 +73,14 @@ export function Graph({ nodes, relations, focusSubject, inspect, animate = false
   const [kind, setKind] = useState<NodeKind | ''>('')
   const [subject, setSubject] = useState<{ value: string; focus?: string }>()
   const [selection, select] = useState('')
+  const [hovered, setHovered] = useState('')
   const [mode, setMode] = useState<'map' | 'list'>('map')
   const [expanded, setExpanded] = useState(false)
   const [manualZoom, setZoom] = useState<number>()
   const [defaultZoom, setDefaultZoom] = useState(1)
   const [page, setPage] = useState(0)
   const viewport = useRef<HTMLDivElement>(null)
+  const drawing = useRef<HTMLDivElement>(null)
   const drag = useRef<{ x: number; y: number; left: number; top: number } | null>(null)
   const nodeIndex = useMemo(() => new Map(nodes.map(node => [node.id, node])), [nodes])
   const subjectFilter = (subject && subject.focus === focusSubject ? subject.value : focusSubject) ?? ''
@@ -88,18 +114,10 @@ export function Graph({ nodes, relations, focusSubject, inspect, animate = false
   const zoom = manualZoom ?? defaultZoom
   const showViewport = mode === 'map' && nodes.length > 0
 
-  const activeNodeId = selection || (focusSubject && positions.has(focusSubject) ? focusSubject : '')
-  const activeNeighborhood = useMemo(() => {
-    if (!activeNodeId) return null
-    const related = new Set<string>([activeNodeId])
-    for (const edge of edges) {
-      if (edge.from === activeNodeId || edge.to === activeNodeId) {
-        related.add(edge.from)
-        related.add(edge.to)
-      }
-    }
-    return related
-  }, [activeNodeId, edges])
+  const pinnedNodeId = selection || (focusSubject && positions.has(focusSubject) ? focusSubject : '')
+  const activeNodeId = pinnedNodeId || (positions.has(hovered) ? hovered : '')
+  // shortcut: recalcula a cada render; barato até o teto de 80 nós visíveis.
+  const activeNeighborhood = activeNodeId ? lineage(activeNodeId, edges) : null
 
   useEffect(() => {
     if (!showViewport) return
@@ -122,7 +140,51 @@ export function Graph({ nodes, relations, focusSubject, inspect, animate = false
 
   function choose(node: GraphNode) {
     select(node.id)
+    pulse(node.id)
     inspect({ subjectId: node.subjectId, evidenceId: node.evidenceId })
+  }
+
+  /** Pacote pixel percorre as relações do nó; só transform, só com movimento completo. */
+  function pulse(nodeId: string) {
+    const box = drawing.current
+    const app = box?.closest<HTMLElement>('.app')
+    if (!box || !app || app.dataset.motion !== 'full' || app.dataset.hidden === 'true') return
+    edges.forEach((edge, index) => {
+      if (edge.from !== nodeId && edge.to !== nodeId) return
+      const points = edgePoints(positions.get(edge.from)!, positions.get(edge.to)!, index)
+      const lengths = points.slice(1).map((point, i) => Math.abs(point[0] - points[i][0]) + Math.abs(point[1] - points[i][1]))
+      const total = lengths.reduce((sum, value) => sum + value, 0) || 1
+      let walked = 0
+      const frames = points.map(([x, y], i) => {
+        if (i) walked += lengths[i - 1]
+        return { transform: `translate(${x - 3}px, ${y - 3}px)`, offset: walked / total }
+      })
+      const dot = document.createElement('span')
+      dot.className = 'graph-packet'
+      dot.dataset.relation = edge.label
+      box.appendChild(dot)
+      if (typeof dot.animate !== 'function') { dot.remove(); return }
+      dot.animate(frames, { duration: 160, easing: 'steps(8, end)' }).onfinish = () => dot.remove()
+    })
+  }
+
+  function moveFocus(node: GraphNode, key: string) {
+    const step = arrowSteps[key]
+    const from = positions.get(node.id)
+    if (!step || !from) return false
+    const [dx, dy] = step
+    let best: GraphNode | undefined
+    let bestScore = Infinity
+    for (const other of visible) {
+      const to = positions.get(other.id)!
+      if (other.id === node.id) continue
+      if (dx && Math.sign(to.x - from.x) !== dx) continue
+      if (dy && (to.x !== from.x || Math.sign(to.y - from.y) !== dy)) continue
+      const score = Math.abs(to.x - from.x) * 10 + Math.abs(to.y - from.y)
+      if (score < bestScore) { best = other; bestScore = score }
+    }
+    if (best) viewport.current?.querySelector<HTMLButtonElement>(`[data-node-id="${CSS.escape(best.id)}"]`)?.focus()
+    return true
   }
 
   function fit() {
@@ -209,7 +271,7 @@ export function Graph({ nodes, relations, focusSubject, inspect, animate = false
           onPointerCancel={endPan}
         >
           <div style={{ width: drawingWidth * zoom, height: drawingHeight * zoom }}>
-            <div className="graph-drawing" style={{ width: drawingWidth, height: drawingHeight, transform: 'scale(' + zoom + ')' }}>
+            <div ref={drawing} className="graph-drawing" style={{ width: drawingWidth, height: drawingHeight, transform: 'scale(' + zoom + ')' }}>
               {kinds.map((key, index) => <span className="graph-column" key={key} style={{ left: 20 + index * column }}>{nodeLabels[key]}</span>)}
               <svg className="graph-edges-svg" width={drawingWidth} height={drawingHeight} aria-hidden="true">
                 <defs>
@@ -226,7 +288,7 @@ export function Graph({ nodes, relations, focusSubject, inspect, animate = false
                 {edges.map((edge, idx) => {
                   const from = positions.get(edge.from)!
                   const to = positions.get(edge.to)!
-                  const highlighted = !activeNeighborhood || edge.from === activeNodeId || edge.to === activeNodeId
+                  const highlighted = !activeNeighborhood || (activeNeighborhood.has(edge.from) && activeNeighborhood.has(edge.to))
                   const marker = edge.label === 'observado em' ? 'url(#arrow-observed)' : edge.label === 'sustenta' ? 'url(#arrow-supports)' : 'url(#arrow-contain)'
                   return (
                     <path
@@ -234,8 +296,9 @@ export function Graph({ nodes, relations, focusSubject, inspect, animate = false
                       className="graph-edge-path"
                       data-relation={edge.label}
                       data-dimmed={!highlighted}
+                      data-lit={!!activeNeighborhood && highlighted}
                       markerEnd={marker}
-                      d={edgePath(from, to, idx)}
+                      d={toPath(edgePoints(from, to, idx))}
                     />
                   )
                 })}
@@ -245,8 +308,14 @@ export function Graph({ nodes, relations, focusSubject, inspect, animate = false
                 const highlighted = !activeNeighborhood || activeNeighborhood.has(node.id)
                 return <button type="button" key={node.id} className={'graph-node node-' + node.kind}
                   data-dimmed={!highlighted}
+                  data-node-id={node.id}
                   aria-pressed={selection === node.id || focusSubject === node.id}
                   title={nodeLabels[node.kind] + ' · ' + node.label}
+                  onMouseEnter={() => setHovered(node.id)}
+                  onMouseLeave={() => setHovered(current => current === node.id ? '' : current)}
+                  onFocus={() => setHovered(node.id)}
+                  onBlur={() => setHovered(current => current === node.id ? '' : current)}
+                  onKeyDown={event => { if (moveFocus(node, event.key)) event.preventDefault() }}
                   onClick={() => choose(node)} style={{ left: point.x, top: point.y, width, height }}>
                   <span className="node-tag" aria-hidden="true">{kindBadges[node.kind]}</span>
                   <span className="node-label">{node.label}</span>
@@ -256,7 +325,7 @@ export function Graph({ nodes, relations, focusSubject, inspect, animate = false
           </div>
         </div>
         <p className="graph-legend">
-          <span>Arraste o fundo para mover</span>
+          <span>Arraste o fundo para mover · setas andam entre nós</span>
           <span data-relation="contém">contém</span>
           <span data-relation="observado em">observado em</span>
           <span data-relation="sustenta">sustenta</span>
