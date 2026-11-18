@@ -1,0 +1,59 @@
+name: Rust CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rust-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rust-ci:
+    name: Rust / Windows
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Check Rust workspace preconditions
+        id: preflight
+        shell: pwsh
+        run: |
+          if (-not (Test-Path Cargo.toml)) {
+            "enabled=false" >> $env:GITHUB_OUTPUT
+            "Rust workspace not created yet: no Cargo.toml; no Rust tests were run." >> $env:GITHUB_STEP_SUMMARY
+            exit 0
+          }
+          if (-not (Test-Path Cargo.lock)) {
+            throw "Cargo.toml exists but Cargo.lock is missing. Commit Cargo.lock for this application."
+          }
+          "enabled=true" >> $env:GITHUB_OUTPUT
+
+      - name: Install Rust components
+        if: steps.preflight.outputs.enabled == 'true'
+        shell: pwsh
+        run: |
+          rustup component add rustfmt clippy
+          rustc --version
+          cargo --version
+
+      - name: Rust formatting
+        if: steps.preflight.outputs.enabled == 'true'
+        run: cargo fmt --all -- --check
+
+      - name: Rust Clippy
+        if: steps.preflight.outputs.enabled == 'true'
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+      - name: Rust tests
+        if: steps.preflight.outputs.enabled == 'true'
+        run: cargo test --workspace --locked
