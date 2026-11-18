@@ -2,7 +2,7 @@
 
 use std::fs::File;
 use std::io::Read;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use sha2::{Digest, Sha256};
@@ -12,8 +12,22 @@ use crate::domain::budget::{Budget, Collected, Expansion};
 use crate::domain::contract::{Format, ReadStatus, SCHEMA_VERSION, ScanReport, Subject};
 use crate::domain::policy::{POLICY_VERSION, assess};
 use crate::parsers::{analyze_object, classify_format};
+use crate::worker::analyze_in_worker;
+
+/// Onde os bytes não confiáveis são interpretados.
+#[derive(Debug, Clone)]
+pub enum Isolation {
+    /// No próprio processo: só para testes de parser e fixtures próprias.
+    InProcess,
+    /// Em `<exe> worker`, sob Job Object e prazo (padrão da CLI).
+    Worker(PathBuf),
+}
 
 pub fn scan_paths(paths: &[&Path], budget: Budget) -> ScanReport {
+    scan_paths_with(paths, budget, &Isolation::InProcess)
+}
+
+pub fn scan_paths_with(paths: &[&Path], budget: Budget, isolation: &Isolation) -> ScanReport {
     let started = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_millis() as u64)
@@ -21,7 +35,7 @@ pub fn scan_paths(paths: &[&Path], budget: Budget) -> ScanReport {
     let clock = Instant::now();
     let mut out = Collected::default();
     for (index, path) in paths.iter().enumerate() {
-        scan_file(path, &format!("s{index}"), &budget, &mut out);
+        scan_file(path, &format!("s{index}"), &budget, isolation, &mut out);
     }
     // Nenhum motor de detecção existe na F1; a política decide com base em leitura e cobertura.
     let findings = out
@@ -42,7 +56,13 @@ pub fn scan_paths(paths: &[&Path], budget: Budget) -> ScanReport {
     }
 }
 
-fn scan_file(path: &Path, subject_id: &str, budget: &Budget, out: &mut Collected) {
+fn scan_file(
+    path: &Path,
+    subject_id: &str,
+    budget: &Budget,
+    isolation: &Isolation,
+    out: &mut Collected,
+) {
     let mut subject = Subject::new(subject_id, None, path.display().to_string());
 
     let opened = File::open(path).and_then(|f| f.metadata().map(|m| (f, m)));
@@ -110,17 +130,20 @@ fn scan_file(path: &Path, subject_id: &str, budget: &Budget, out: &mut Collected
     let name = path.to_string_lossy();
 
     match kept {
-        Some(bytes) => {
-            analyze_object(
-                subject,
-                &name,
-                &bytes,
-                0,
-                budget,
-                &mut Expansion::default(),
-                out,
-            );
-        }
+        Some(bytes) => match isolation {
+            Isolation::InProcess => {
+                analyze_object(
+                    subject,
+                    &name,
+                    &bytes,
+                    0,
+                    budget,
+                    &mut Expansion::default(),
+                    out,
+                );
+            }
+            Isolation::Worker(exe) => analyze_in_worker(exe, subject, &name, &bytes, budget, out),
+        },
         None => {
             classify_format(&mut subject, &name, &prefix, out);
             subject.read_status = if subject.format == Format::Unknown {

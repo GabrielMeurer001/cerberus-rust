@@ -5,5 +5,7 @@ pub mod domain;
 pub mod eval;
 pub mod parsers;
 pub mod scan;
+/// Worker isolado para interpretar bytes não confiáveis (F1b).
+pub mod worker;
 
 pub const TOOL_VERSION: &str = env!("CARGO_PKG_VERSION");

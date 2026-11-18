@@ -1,8 +1,10 @@
 //! Orçamentos de leitura/expansão e acumulador de objetos e evidências da sessão.
 
+use serde::{Deserialize, Serialize};
+
 use super::contract::{Evidence, Subject};
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 pub struct Budget {
     /// Maior arquivo lido por inteiro. Acima disso o objeto fica `budget_exceeded`.
     pub max_file_bytes: u64,
@@ -15,6 +17,10 @@ pub struct Budget {
     pub max_expanded_bytes: u64,
     /// Entradas de contêiner enumeradas por arquivo selecionado.
     pub max_entries: usize,
+    /// Tempo de parede por arquivo selecionado analisado no worker.
+    pub max_item_ms: u64,
+    /// Memória comprometida máxima do processo worker.
+    pub max_worker_memory: u64,
 }
 
 impl Default for Budget {
@@ -26,6 +32,8 @@ impl Default for Budget {
             max_depth: 3,
             max_expanded_bytes: 256 * 1024 * 1024,
             max_entries: 10_000,
+            max_item_ms: 30_000,
+            max_worker_memory: 1024 * 1024 * 1024,
         }
     }
 }
@@ -38,7 +46,7 @@ pub struct Expansion {
 }
 
 /// Objetos e evidências acumulados; o pai sempre antecede os filhos.
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Serialize, Deserialize)]
 pub struct Collected {
     pub subjects: Vec<Subject>,
     pub evidence: Vec<Evidence>,

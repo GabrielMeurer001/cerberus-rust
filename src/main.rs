@@ -3,7 +3,7 @@ use std::process::ExitCode;
 
 use cerberus::domain::budget::Budget;
 use cerberus::eval;
-use cerberus::scan::scan_paths;
+use cerberus::scan::{Isolation, scan_paths_with};
 
 const USAGE: &str = "uso:
   cerberus scan <arquivo>...
@@ -15,13 +15,28 @@ fn fail(message: &str) -> ExitCode {
     ExitCode::from(2)
 }
 
+/// Bytes não confiáveis são interpretados no próprio binário em modo `worker`.
+fn isolation() -> Result<Isolation, String> {
+    std::env::current_exe()
+        .map(Isolation::Worker)
+        .map_err(|e| format!("não foi possível localizar o executável do worker: {e}"))
+}
+
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     match args.as_slice() {
+        ["worker"] => cerberus::worker::serve(),
         ["scan", files @ ..] if !files.is_empty() => {
+            let isolation = match isolation() {
+                Ok(i) => i,
+                Err(e) => return fail(&e),
+            };
             let paths: Vec<&Path> = files.iter().map(Path::new).collect();
-            println!("{}", scan_paths(&paths, Budget::default()).to_json());
+            println!(
+                "{}",
+                scan_paths_with(&paths, Budget::default(), &isolation).to_json()
+            );
             ExitCode::SUCCESS
         }
         ["eval", "compare", before, after] => {
@@ -43,7 +58,11 @@ fn main() -> ExitCode {
                 ["--out", dir] => dir,
                 _ => return fail(USAGE),
             };
-            let record = match eval::run(Path::new(manifest), Budget::default()) {
+            let isolation = match isolation() {
+                Ok(i) => i,
+                Err(e) => return fail(&e),
+            };
+            let record = match eval::run(Path::new(manifest), Budget::default(), &isolation) {
                 Ok(r) => r,
                 Err(e) => return fail(&e),
             };

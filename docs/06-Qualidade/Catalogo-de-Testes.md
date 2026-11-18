@@ -24,6 +24,6 @@ Cada teste tem um propósito e cresce por casos. Antes de criar um ID, procure a
 | T-ZIP-01 | N1 | ZIP válido tem entradas enumeradas em memória, sem gravar em disco, com IDs distintos (inclusive nomes repetidos) e formato de cada entrada. | DET-01 | ZIPs montados no teste e binário do próprio Cerberus | 4 | active |
 | T-ZIP-02 | N2 | ZIP quebrado, cifrado, ZIP64, com método não suportado ou registro central ilegível gera status de leitura e lacuna. | SEC-01, DET-01 | ZIPs montados e corrompidos no teste | 7 | active |
 | T-ZIP-03 | N2 | Aninhamento, expansão e número de entradas respeitam orçamento; pai agrega lacunas dos filhos. | AR-02, DET-01 | ZIPs aninhados e bomba de zeros montados no teste | 5 | active |
-| T-WRK-01 | N4 | Worker que excede tempo ou memória é encerrado e o item fica `budget_exceeded`. | SEC-01, AR-02 | — | — | planned |
-| T-WRK-02 | N4 | Falha do worker fica restrita ao item e o núcleo continua. | SEC-01 | — | — | planned |
+| T-WRK-01 | N4 | Worker respeita prazo, limite de memória e processo único (sem filhos), registra pico de memória e o núcleo não trava. | SEC-01, AR-02 | gatilhos de falha só em build de desenvolvimento; texto inerte | 4 | active |
+| T-WRK-02 | N4 | Falha, resposta inválida ou forjada do worker fica restrita ao item; hash do topo vem do núcleo e os itens seguintes continuam. | SEC-01, AR-01 | gatilhos de falha só em build de desenvolvimento; texto e ZIP vazio | 5 | active |
 | T-EVAL-01 | N5 | Comparação entre rodadas aponta exatamente os casos que mudaram, com regressão, melhoria, adicionados e removidos. | PERF-01 | corpus sintético em pasta temporária | 5 | active |

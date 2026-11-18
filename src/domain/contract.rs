@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 /// Versão do esquema do relatório. Mudança de major exige suporte explícito ou erro recuperável.
-pub const SCHEMA_VERSION: &str = "0.2.0";
+pub const SCHEMA_VERSION: &str = "0.3.0";
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -58,6 +58,17 @@ pub struct Subject {
     /// Estrutura PE lida (desde 0.2.0). Ausente quando o formato não é PE ou a leitura falhou.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pe: Option<PeInfo>,
+    /// Execução no worker isolado (desde 0.3.0). Presente só no objeto de topo analisado nele.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub worker: Option<WorkerStats>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct WorkerStats {
+    /// Pico de memória comprometida do processo; ausente onde o SO não informa.
+    pub peak_memory_bytes: Option<u64>,
+    pub duration_ms: u64,
+    pub exit_code: Option<i32>,
 }
 
 impl Subject {
@@ -77,6 +88,7 @@ impl Subject {
             bytes_read: 0,
             gaps: Vec::new(),
             pe: None,
+            worker: None,
         }
     }
 }

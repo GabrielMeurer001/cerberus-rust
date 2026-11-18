@@ -12,13 +12,15 @@ use crate::TOOL_VERSION;
 use crate::domain::budget::Budget;
 use crate::domain::contract::{Assessment, Format, ReadStatus, SCHEMA_VERSION};
 use crate::domain::policy::POLICY_VERSION;
-use crate::scan::scan_paths;
+use crate::scan::{Isolation, scan_paths_with};
 
-pub const LEDGER_VERSION: &str = "0.1.0";
+pub const LEDGER_VERSION: &str = "0.2.0";
 /// PERF-01: piora relativa de p95 que conta como regressão.
 pub const LATENCY_REGRESSION: f64 = 0.15;
 /// Abaixo disso a variação de p95 é ruído de medição em corpus pequeno.
 pub const LATENCY_FLOOR_US: u64 = 5_000;
+/// Abaixo disso a variação de pico de memória é ruído do runtime.
+pub const MEMORY_FLOOR_BYTES: u64 = 16 * 1024 * 1024;
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -61,6 +63,9 @@ pub struct Observed {
     pub objects: usize,
     pub objects_complete: usize,
     pub gaps: usize,
+    /// Pico de memória do worker (desde 0.2.0); ausente em execução no processo.
+    #[serde(default)]
+    pub peak_memory_bytes: Option<u64>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
@@ -88,6 +93,9 @@ pub struct Summary {
     pub gaps: usize,
     pub p50_us: u64,
     pub p95_us: u64,
+    /// Maior pico de memória do worker entre os casos (desde 0.2.0).
+    #[serde(default)]
+    pub peak_memory_bytes: u64,
     pub total_us: u64,
 }
 
@@ -163,12 +171,21 @@ pub fn summarize(cases: &[CaseResult]) -> Summary {
         gaps: cases.iter().map(|c| c.actual.gaps).sum(),
         p50_us: percentile(&durations, 0.50),
         p95_us: percentile(&durations, 0.95),
+        peak_memory_bytes: cases
+            .iter()
+            .filter_map(|c| c.actual.peak_memory_bytes)
+            .max()
+            .unwrap_or(0),
         total_us: durations.iter().sum(),
     }
 }
 
 /// Roda o corpus do manifesto e devolve a rodada. Não grava nada.
-pub fn run(manifest_path: &Path, budget: Budget) -> Result<RunRecord, String> {
+pub fn run(
+    manifest_path: &Path,
+    budget: Budget,
+    isolation: &Isolation,
+) -> Result<RunRecord, String> {
     let source = std::fs::read(manifest_path)
         .map_err(|e| format!("manifesto {}: {e}", manifest_path.display()))?;
     let manifest: Manifest =
@@ -183,7 +200,7 @@ pub fn run(manifest_path: &Path, budget: Budget) -> Result<RunRecord, String> {
     for case in &manifest.cases {
         let path: PathBuf = base.join(&case.path);
         let clock = Instant::now();
-        let report = scan_paths(&[path.as_path()], budget);
+        let report = scan_paths_with(&[path.as_path()], budget, isolation);
         let duration_us = clock.elapsed().as_micros() as u64;
         let root = &report.subjects[0];
         let actual = Observed {
@@ -197,6 +214,7 @@ pub fn run(manifest_path: &Path, budget: Budget) -> Result<RunRecord, String> {
                 .filter(|s| s.read_status == ReadStatus::Complete)
                 .count(),
             gaps: report.subjects.iter().map(|s| s.gaps.len()).sum(),
+            peak_memory_bytes: root.worker.as_ref().and_then(|w| w.peak_memory_bytes),
         };
         let sha256_ok = case.sha256.as_ref().map(|expected| {
             root.sha256
@@ -238,6 +256,8 @@ pub fn run(manifest_path: &Path, budget: Budget) -> Result<RunRecord, String> {
         ("max_depth".to_string(), u64::from(budget.max_depth)),
         ("max_expanded_bytes".to_string(), budget.max_expanded_bytes),
         ("max_entries".to_string(), budget.max_entries as u64),
+        ("max_item_ms".to_string(), budget.max_item_ms),
+        ("max_worker_memory".to_string(), budget.max_worker_memory),
     ]);
     let summary = summarize(&cases);
     Ok(RunRecord {
@@ -342,6 +362,11 @@ pub fn compare(before: &RunRecord, after: &RunRecord) -> Comparison {
             ),
             ("objects", a.objects as f64, b.objects as f64),
             ("gaps", a.gaps as f64, b.gaps as f64),
+            (
+                "peak_memory_mb",
+                a.peak_memory_bytes as f64 / 1_048_576.0,
+                b.peak_memory_bytes as f64 / 1_048_576.0,
+            ),
             ("p50_us", a.p50_us as f64, b.p50_us as f64),
             ("p95_us", a.p95_us as f64, b.p95_us as f64),
             ("total_us", a.total_us as f64, b.total_us as f64),
@@ -403,6 +428,14 @@ pub fn compare(before: &RunRecord, after: &RunRecord) -> Comparison {
     {
         cmp.regression_reasons
             .push(format!("p95 {} µs → {} µs (> 15%)", a.p95_us, b.p95_us));
+    }
+    if b.peak_memory_bytes > a.peak_memory_bytes.saturating_add(MEMORY_FLOOR_BYTES)
+        && b.peak_memory_bytes as f64 > a.peak_memory_bytes as f64 * (1.0 + LATENCY_REGRESSION)
+    {
+        cmp.regression_reasons.push(format!(
+            "pico de memória {} → {} bytes (> 15%)",
+            a.peak_memory_bytes, b.peak_memory_bytes
+        ));
     }
     cmp
 }

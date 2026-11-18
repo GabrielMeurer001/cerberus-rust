@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use cerberus::domain::budget::Budget;
 use cerberus::domain::contract::{Assessment, Format, ReadStatus};
 use cerberus::eval::{self, ChangeKind, CorpusCase, Expectation, Label, Manifest};
+use cerberus::scan::Isolation;
 
 fn corpus_dir(test: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("cerberus-{test}-{}", std::process::id()));
@@ -131,11 +132,13 @@ fn t_eval_01_compare_aponta_exatamente_os_casos_que_mudaram() {
         let a = eval::run(
             &write_manifest(&dir, "antes.json", before),
             Budget::default(),
+            &Isolation::InProcess,
         )
         .unwrap_or_else(|e| panic!("T-EVAL-01/{name}: {e}"));
         let b = eval::run(
             &write_manifest(&dir, "depois.json", after),
             Budget::default(),
+            &Isolation::InProcess,
         )
         .unwrap_or_else(|e| panic!("T-EVAL-01/{name}: {e}"));
         let cmp = eval::compare(&a, &b);

@@ -18,6 +18,6 @@ updated: 2026-11-18
 
 **Alternativas e custos.** Usar o banco da F3 adiaria a medição e misturaria dados de engenharia com dados do usuário. Scripts avulsos dariam métricas divergentes entre fases. O ledger em JSON não oferece consulta relacional nem retenção automática; a pasta `runs/` é descartável e baselines aprovadas são copiadas para `docs/09-Experimentos/`.
 
-**Limites atuais.** Sem pico de memória por caso até existir o worker da F1b. Comparação entre manifestos diferentes é permitida, com aviso. Rótulos `malicious` só com corpus autorizado e fora do repositório.
+**Limites atuais.** O pico de memória por caso vem do Job Object do worker (F1b) e entra no resumo e na comparação, com regressão acima de 15% e de 16 MiB; execução no próprio processo não mede memória. Comparação entre manifestos diferentes é permitida, com aviso. Rótulos `malicious` só com corpus autorizado e fora do repositório.
 
-**Reavaliação.** Revisar quando a F3 trouxer persistência, ao adicionar métricas de memória do worker ou quando o volume de rodadas exigir consulta.
+**Reavaliação.** Revisar quando a F3 trouxer persistência, ao trocar a contenção do worker (AppContainer) ou quando o volume de rodadas exigir consulta.
