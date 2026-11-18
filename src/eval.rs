@@ -1,5 +1,6 @@
 //! Ledger de avaliação de engenharia (ADR-008): corpus fixo → rodada gravada em JSON →
-//! comparação entre rodadas. Arquivo, não banco; distinto do histórico do produto (F3).
+//! comparação entre rodadas. O JSON é o registro; `eval import` copia rodadas para um banco de
+//! engenharia separado do histórico do produto (F3.6).
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -11,8 +12,11 @@ use sha2::{Digest, Sha256};
 use crate::TOOL_VERSION;
 use crate::domain::budget::Budget;
 use crate::domain::contract::{Assessment, Format, ReadStatus, SCHEMA_VERSION};
+use crate::domain::history::StoreError;
 use crate::domain::policy::POLICY_VERSION;
+use crate::history::Recorded;
 use crate::scan::{Engines, Isolation, scan_paths_with};
+use crate::store::ledger::LedgerDb;
 
 pub const LEDGER_VERSION: &str = "0.2.0";
 /// PERF-01: piora relativa de p95 que conta como regressão.
@@ -432,6 +436,58 @@ pub fn corpus_init(
 pub fn load(path: &Path) -> Result<RunRecord, String> {
     let source = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
     serde_json::from_slice(&source).map_err(|e| format!("{}: rodada inválida: {e}", path.display()))
+}
+
+fn major(version: &str) -> &str {
+    version.split('.').next().unwrap_or(version)
+}
+
+/// Grava a rodada no banco de engenharia (F3.6). Validação e idempotência decididas aqui:
+/// mesmo conteúdo não muda nada; mesmo `run_id` com outro conteúdo é conflito.
+pub fn import_run(db: &mut LedgerDb, record: &RunRecord) -> Result<Recorded, String> {
+    if major(&record.ledger_version) != major(LEDGER_VERSION) {
+        return Err(format!(
+            "{}: ledger_version {} incompatível com {LEDGER_VERSION}",
+            record.run_id, record.ledger_version
+        ));
+    }
+    let mut ids = std::collections::HashSet::new();
+    if let Some(c) = record.cases.iter().find(|c| !ids.insert(c.id.as_str())) {
+        return Err(format!("{}: caso repetido {}", record.run_id, c.id));
+    }
+    let json = serde_json::to_string(record).expect("RunRecord sempre serializa");
+    let sha = format!("{:x}", Sha256::digest(json.as_bytes()));
+    let decide = |stored: Option<(String, String)>| match stored {
+        Some((s, _)) if s == sha => Ok(Recorded::AlreadyPresent),
+        Some(_) => Err(format!(
+            "{}: já importada com outro conteúdo",
+            record.run_id
+        )),
+        None => Err(format!("{}: duplicado sem registro legível", record.run_id)),
+    };
+    if let Some(stored) = db.get(&record.run_id).map_err(|e| e.to_string())? {
+        return decide(Some(stored));
+    }
+    match db.insert(record, &sha, &json) {
+        Ok(()) => Ok(Recorded::New),
+        // Outro escritor gravou entre a leitura e a escrita: relê e decide de novo (ADR-001).
+        Err(StoreError::Duplicate(_)) => decide(db.get(&record.run_id).map_err(|e| e.to_string())?),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+/// Relê todas as rodadas do banco, conferindo o hash de cada uma.
+pub fn stored_runs(db: &LedgerDb) -> Result<Vec<RunRecord>, String> {
+    db.runs()
+        .map_err(|e| e.to_string())?
+        .into_iter()
+        .map(|(sha, json)| {
+            if format!("{:x}", Sha256::digest(json.as_bytes())) != sha {
+                return Err("rodada corrompida: hash não confere".to_string());
+            }
+            serde_json::from_str(&json).map_err(|e| format!("rodada ilegível: {e}"))
+        })
+        .collect()
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

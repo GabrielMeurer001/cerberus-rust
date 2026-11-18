@@ -301,3 +301,175 @@ fn t_eval_02_corpus_init_registra_por_hash_sem_copiar() {
     );
     let _ = std::fs::remove_dir_all(dir);
 }
+
+#[test]
+fn t_eval_03_rodadas_no_banco_de_engenharia_espelham_o_json() {
+    use cerberus::history::Recorded;
+    use cerberus::store::ledger::LedgerDb;
+    use cerberus::store::sqlite::SqliteHistory;
+
+    let dir = corpus_dir("t-eval-03");
+    let db_path = dir.join("ledger.sqlite");
+    for suffix in ["", "-wal", "-shm"] {
+        let _ = std::fs::remove_file(format!("{}{suffix}", db_path.display()));
+    }
+    let run = |name: &str, cases| {
+        eval::run(
+            &write_manifest(&dir, name, cases),
+            Budget::default(),
+            &Isolation::InProcess,
+            &Engines::default(),
+        )
+        .unwrap()
+    };
+    let mut broken = base_cases();
+    broken[1].expect.read_status = Some(ReadStatus::Partial);
+    let mut a = run("a.json", base_cases());
+    let mut b = run("b.json", broken);
+    a.run_id = "run-a".into();
+    b.run_id = "run-b".into();
+    b.started_unix_ms = a.started_unix_ms + 1;
+    // A referência é a rodada como volta do arquivo JSON do ledger.
+    let a = eval::load(&eval::save(&a, &dir.join("runs")).unwrap()).unwrap();
+    let b = eval::load(&eval::save(&b, &dir.join("runs")).unwrap()).unwrap();
+
+    // importa-e-rele: o banco devolve exatamente as rodadas do JSON, na ordem do tempo.
+    let mut db = LedgerDb::open(&db_path).unwrap();
+    assert_eq!(
+        eval::import_run(&mut db, &b),
+        Ok(Recorded::New),
+        "T-EVAL-03/importa-e-rele"
+    );
+    assert_eq!(
+        eval::import_run(&mut db, &a),
+        Ok(Recorded::New),
+        "T-EVAL-03/importa-e-rele"
+    );
+    let stored = eval::stored_runs(&db).unwrap();
+    assert_eq!(stored, [a.clone(), b.clone()], "T-EVAL-03/importa-e-rele");
+
+    // compare-igual: comparar rodadas lidas do banco dá o mesmo que comparar os arquivos.
+    assert_eq!(
+        eval::render(
+            &stored[0],
+            &stored[1],
+            &eval::compare(&stored[0], &stored[1])
+        ),
+        eval::render(&a, &b, &eval::compare(&a, &b)),
+        "T-EVAL-03/compare-igual"
+    );
+
+    // reimportar-idempotente
+    assert_eq!(
+        eval::import_run(&mut db, &a),
+        Ok(Recorded::AlreadyPresent),
+        "T-EVAL-03/reimportar-idempotente"
+    );
+
+    // Recusas: (caso, mutação). Nada é gravado.
+    type Mutation = fn(&mut eval::RunRecord);
+    let refused: [(&str, Mutation); 3] = [
+        ("mesmo-id-outro-conteudo", |r| r.summary.total_us += 1),
+        ("caso-repetido", |r| {
+            r.run_id = "run-repetido".into();
+            let copy = r.cases[0].clone();
+            r.cases.push(copy)
+        }),
+        ("versao-incompativel", |r| {
+            r.run_id = "run-versao".into();
+            r.ledger_version = "9.0.0".into()
+        }),
+    ];
+    for (name, mutate) in refused {
+        let mut bad = a.clone();
+        mutate(&mut bad);
+        assert!(eval::import_run(&mut db, &bad).is_err(), "T-EVAL-03/{name}");
+    }
+    assert_eq!(
+        eval::stored_runs(&db).unwrap(),
+        [a.clone(), b.clone()],
+        "T-EVAL-03/recusas-nao-gravam"
+    );
+    drop(db);
+
+    // colunas-espelham-json e esquema-sem-regra, lidos direto do arquivo.
+    let conn = rusqlite::Connection::open(&db_path).unwrap();
+    let rows: i64 = conn
+        .query_row("SELECT count(*) FROM run_cases", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(
+        rows as usize,
+        a.cases.len() + b.cases.len(),
+        "T-EVAL-03/colunas-espelham-json"
+    );
+    let zip_matches: bool = conn
+        .query_row(
+            "SELECT matches FROM run_cases WHERE run_id = 'run-b' AND case_id = 'C-ZIP-01'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    let expected = b.cases.iter().find(|c| c.id == "C-ZIP-01").unwrap().matches;
+    assert_eq!(zip_matches, expected, "T-EVAL-03/colunas-espelham-json");
+    let mut stmt = conn
+        .prepare("SELECT type, name, coalesce(sql, '') FROM sqlite_schema")
+        .unwrap();
+    let objects: Vec<(String, String, String)> = stmt
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+        .unwrap()
+        .map(Result::unwrap)
+        .collect();
+    drop(stmt);
+    for (kind, name, sql) in &objects {
+        assert!(
+            kind == "table" || kind == "index",
+            "T-EVAL-03/esquema-sem-regra: {kind} {name}"
+        );
+        // Palavras inteiras: `case_id` e `run_cases` não são a palavra-chave CASE.
+        let words: Vec<String> = sql
+            .split(|c: char| !c.is_ascii_alphanumeric() && c != '_')
+            .filter(|w| !w.is_empty())
+            .map(str::to_ascii_uppercase)
+            .collect();
+        let text = format!(" {} ", words.join(" "));
+        for token in [
+            "CHECK",
+            "DEFAULT",
+            "GENERATED",
+            "CASE",
+            "ON DELETE",
+            "ON UPDATE",
+            "ON CONFLICT",
+            "TRIGGER",
+        ] {
+            assert!(
+                !text.contains(&format!(" {token} ")),
+                "T-EVAL-03/esquema-sem-regra: {token} em {name}"
+            );
+        }
+    }
+
+    // bancos-nao-se-misturam: histórico do produto e banco de engenharia recusam um ao outro.
+    assert!(
+        SqliteHistory::open(&db_path).is_err(),
+        "T-EVAL-03/bancos-nao-se-misturam"
+    );
+    let history_path = dir.join("historico.sqlite");
+    let _ = std::fs::remove_file(&history_path);
+    drop(SqliteHistory::open(&history_path).unwrap());
+    assert!(
+        LedgerDb::open(&history_path).is_err(),
+        "T-EVAL-03/bancos-nao-se-misturam"
+    );
+
+    // rodada-corrompida: JSON alterado por fora não volta como rodada.
+    conn.execute(
+        "UPDATE runs SET run_json = replace(run_json, 'run-a', 'run-x') WHERE run_id = 'run-a'",
+        [],
+    )
+    .unwrap();
+    assert!(
+        eval::stored_runs(&LedgerDb::open(&db_path).unwrap()).is_err(),
+        "T-EVAL-03/rodada-corrompida"
+    );
+}

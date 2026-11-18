@@ -6,6 +6,7 @@ use cerberus::domain::contract::ScanReport;
 use cerberus::eval::{self, Label};
 use cerberus::history::{self, Recorded};
 use cerberus::scan::{Engines, Isolation, load_engines, scan_paths_with};
+use cerberus::store::ledger::LedgerDb;
 use cerberus::store::sqlite::SqliteHistory;
 
 const USAGE: &str = "uso:
@@ -15,6 +16,7 @@ const USAGE: &str = "uso:
   cerberus history hash <banco.sqlite> <sha256>
   cerberus eval <manifesto.json> [--out <pasta>] [--hashes <lista.json>]... [--rules <regras.yar>]...   (padrão: runs/)
   cerberus eval compare <rodada-antes.json> <rodada-depois.json>
+  cerberus eval import <banco-de-engenharia.sqlite> <rodada.json>...   (separado do histórico)
   cerberus corpus init <pasta> [--label benign|malicious|synthetic] [--origin <texto>] [--out <manifesto.json>] [--depth <n>]
       (padrão: benign, corpus/local/manifest.json)
   cerberus sandbox-reset   (remove o perfil AppContainer do worker)";
@@ -175,6 +177,26 @@ fn main() -> ExitCode {
                 ExitCode::FAILURE
             } else {
                 ExitCode::SUCCESS
+            }
+        }
+        ["eval", "import", db, runs @ ..] if !runs.is_empty() => {
+            let run = || -> Result<(usize, usize), String> {
+                let mut ledger = LedgerDb::open(Path::new(db)).map_err(|e| e.to_string())?;
+                let (mut new, mut present) = (0, 0);
+                for path in runs {
+                    match eval::import_run(&mut ledger, &eval::load(Path::new(path))?)? {
+                        Recorded::New => new += 1,
+                        Recorded::AlreadyPresent => present += 1,
+                    }
+                }
+                Ok((new, present))
+            };
+            match run() {
+                Ok((new, present)) => {
+                    eprintln!("{new} rodadas importadas, {present} já estavam no banco");
+                    ExitCode::SUCCESS
+                }
+                Err(e) => fail(&e),
             }
         }
         ["eval", rest @ ..] => {

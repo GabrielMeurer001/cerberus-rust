@@ -20,4 +20,6 @@ updated: 2026-11-18
 
 **Limites atuais.** O pico de memória por caso vem do Job Object do worker (F1b) e entra no resumo e na comparação, com regressão acima de 15% e de 16 MiB; execução no próprio processo não mede memória. Comparação entre manifestos diferentes é permitida, com aviso. Rótulos `malicious` só com corpus autorizado e fora do repositório.
 
+**Banco de engenharia (F3.6, 2026-11-18).** A separação continua: as rodadas nunca entram no histórico do produto. `cerberus eval import <banco.sqlite> <rodada.json>...` copia rodadas para um SQLite de engenharia à parte (sugestão: `runs/ledger.sqlite`, fora do Git), para consulta por caso ao longo do tempo e como fixture de paridade. O JSON segue como registro. O banco guarda o JSON canônico com SHA-256 conferido na leitura, mais `run_cases` como cópia estrutural. A importação é idempotente para o mesmo conteúdo e recusa o mesmo `run_id` com outro conteúdo, caso repetido e `ledger_version` incompatível, tudo decidido em Rust ([ADR-001](ADR-001-Regras-de-negocio-na-aplicacao.md)). O histórico do produto e o banco de engenharia recusam abrir um ao outro. Teste: `T-EVAL-03`.
+
 **Reavaliação.** Revisar quando a F3 trouxer persistência, ao trocar a contenção do worker (AppContainer) ou quando o volume de rodadas exigir consulta.

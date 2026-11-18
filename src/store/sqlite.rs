@@ -61,60 +61,80 @@ pub struct SqliteHistory {
     conn: Connection,
 }
 
-fn backend(e: impl std::fmt::Display) -> StoreError {
+pub(crate) fn backend(e: impl std::fmt::Display) -> StoreError {
     StoreError::Backend(e.to_string())
 }
 
-/// Nome serde de um enum do contrato (`"complete"`, `"zip"`...): cópia de representação.
-fn name<T: serde::Serialize>(value: &T) -> String {
+/// Nome serde de um enum (`"complete"`, `"zip"`...): cópia de representação.
+pub(crate) fn name<T: serde::Serialize>(value: &T) -> String {
     match serde_json::to_value(value) {
         Ok(serde_json::Value::String(s)) => s,
-        other => unreachable!("enum do contrato serializa como texto: {other:?}"),
+        other => unreachable!("enum serializa como texto: {other:?}"),
     }
 }
 
-fn int(value: u64) -> Result<i64, StoreError> {
+pub(crate) fn int(value: u64) -> Result<i64, StoreError> {
     i64::try_from(value).map_err(|_| backend(format!("{value} não cabe em INTEGER")))
 }
 
-impl SqliteHistory {
-    /// Abre ou cria o banco. Recusa versão futura e arquivo SQLite que não é do Cerberus.
-    pub fn open(path: &Path) -> Result<Self, StoreError> {
-        let conn = Connection::open(path).map_err(backend)?;
-        conn.execute_batch(
-            "PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL;",
-        )
+/// Abre ou cria um banco do Cerberus na versão `schema`. Recusa versão futura, arquivo SQLite
+/// alheio e banco de outro tipo (a tabela `marker` identifica o tipo).
+pub(crate) fn open_versioned(
+    path: &Path,
+    migration: &str,
+    schema: i64,
+    marker: &str,
+    kind: &str,
+) -> Result<Connection, StoreError> {
+    let mut conn = Connection::open(path).map_err(backend)?;
+    conn.execute_batch(
+        "PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL;",
+    )
+    .map_err(backend)?;
+    let version: i64 = conn
+        .query_row("PRAGMA user_version", [], |r| r.get(0))
         .map_err(backend)?;
-        let mut store = Self { conn };
-        store.migrate()?;
-        Ok(store)
-    }
-
-    fn migrate(&mut self) -> Result<(), StoreError> {
-        let version: i64 = self
-            .conn
-            .query_row("PRAGMA user_version", [], |r| r.get(0))
-            .map_err(backend)?;
-        match version {
-            SCHEMA => Ok(()),
-            0 => {
-                let objects: i64 = self
-                    .conn
-                    .query_row("SELECT count(*) FROM sqlite_schema", [], |r| r.get(0))
-                    .map_err(backend)?;
-                if objects > 0 {
-                    return Err(backend("banco SQLite sem versão do Cerberus; recusado"));
-                }
-                let tx = self.conn.transaction().map_err(backend)?;
-                tx.execute_batch(MIGRATION_1).map_err(backend)?;
-                tx.pragma_update(None, "user_version", SCHEMA)
-                    .map_err(backend)?;
-                tx.commit().map_err(backend)
+    let has_table = |conn: &Connection, table: &str| -> Result<bool, StoreError> {
+        conn.query_row(
+            "SELECT count(*) FROM sqlite_schema WHERE type = 'table' AND name = ?1",
+            [table],
+            |r| r.get::<_, i64>(0),
+        )
+        .map(|n| n > 0)
+        .map_err(backend)
+    };
+    match version {
+        v if v == schema => {
+            if !has_table(&conn, marker)? {
+                return Err(backend(format!("o banco não é de {kind}; recusado")));
             }
-            v => Err(backend(format!(
-                "esquema do histórico na versão {v}; esta versão lê até {SCHEMA}"
-            ))),
+            Ok(conn)
         }
+        0 => {
+            let objects: i64 = conn
+                .query_row("SELECT count(*) FROM sqlite_schema", [], |r| r.get(0))
+                .map_err(backend)?;
+            if objects > 0 {
+                return Err(backend("banco SQLite sem versão do Cerberus; recusado"));
+            }
+            let tx = conn.transaction().map_err(backend)?;
+            tx.execute_batch(migration).map_err(backend)?;
+            tx.pragma_update(None, "user_version", schema)
+                .map_err(backend)?;
+            tx.commit().map_err(backend)?;
+            Ok(conn)
+        }
+        v => Err(backend(format!(
+            "banco de {kind} na versão {v}; esta versão lê até {schema}"
+        ))),
+    }
+}
+
+impl SqliteHistory {
+    /// Abre ou cria o banco. Recusa versão futura e arquivo SQLite que não é do histórico.
+    pub fn open(path: &Path) -> Result<Self, StoreError> {
+        let conn = open_versioned(path, MIGRATION_1, SCHEMA, "scans", "histórico de análises")?;
+        Ok(Self { conn })
     }
 
     fn records(
