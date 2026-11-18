@@ -14,6 +14,7 @@ fn subject(status: ReadStatus) -> Subject {
         read_status: status,
         bytes_read: 1,
         gaps: vec![],
+        pe: None,
     }
 }
 

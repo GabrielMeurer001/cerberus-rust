@@ -27,11 +27,11 @@ fn t_cli_01_scan_produz_json_por_arquivo() {
     );
     let cases: [Case; 5] = [
         (
-            "pe-por-magic",
+            "pe-invalido-por-magic",
             "a.exe",
             Some(b"MZ\0\0sintetico"),
             Format::Pe,
-            ReadStatus::Partial,
+            ReadStatus::ParserError,
             0,
         ),
         (
@@ -55,7 +55,7 @@ fn t_cli_01_scan_produz_json_por_arquivo() {
             "d.zip",
             Some(b"MZ\0\0"),
             Format::Pe,
-            ReadStatus::Partial,
+            ReadStatus::ParserError,
             1,
         ),
         (

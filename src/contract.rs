@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 /// Versão do esquema do relatório. Mudança de major exige suporte explícito ou erro recuperável.
-pub const SCHEMA_VERSION: &str = "0.1.0";
+pub const SCHEMA_VERSION: &str = "0.2.0";
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -55,6 +55,37 @@ pub struct Subject {
     pub bytes_read: u64,
     /// Lacunas observáveis: o que não foi examinado e por quê.
     pub gaps: Vec<String>,
+    /// Estrutura PE lida (desde 0.2.0). Ausente quando o formato não é PE ou a leitura falhou.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pe: Option<PeInfo>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct PeInfo {
+    pub parser: String,
+    pub machine: u16,
+    pub is_64: bool,
+    pub is_dll: bool,
+    pub entry_point_rva: u32,
+    /// Presença da tabela de certificados é contexto; não valida a assinatura nem é veredito.
+    pub has_certificate_table: bool,
+    pub sections: Vec<SectionInfo>,
+    pub imports: Vec<ImportedLibrary>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct SectionInfo {
+    pub name: String,
+    pub virtual_size: u32,
+    pub raw_size: u32,
+    pub raw_offset: u32,
+    pub characteristics: u32,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct ImportedLibrary {
+    pub dll: String,
+    pub functions: Vec<String>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]

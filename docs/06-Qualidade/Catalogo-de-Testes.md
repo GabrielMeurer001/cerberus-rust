@@ -14,12 +14,12 @@ Cada teste tem um propósito e cresce por casos. Antes de criar um ID, procure a
 
 | ID | Nível | Propósito | Critério | Fixtures | Casos | Status |
 | --- | --- | --- | --- | --- | --- | --- |
-| T-CTR-01 | N0 | O relatório sobrevive a serialização e leitura sem perder campos. | AR-01 | geradas no teste | 3 | active |
-| T-CTR-02 | N0 | Relatório com versão major incompatível é recusado com erro explícito. | AR-01 | geradas no teste | 3 | active |
+| T-CTR-01 | N0 | O relatório sobrevive a serialização e leitura sem perder campos. | AR-01 | geradas no teste | 4 | active |
+| T-CTR-02 | N0 | Relatório com versão major incompatível é recusado com erro explícito; minor anterior continua legível. | AR-01 | geradas no teste | 4 | active |
 | T-POL-01 | N0 | Classificação respeita cobertura: sem evidência e cobertura incompleta resulta em inconclusiva. | DET-01 | geradas no teste | 3 | active |
 | T-CLI-01 | N3 | `cerberus scan` produz JSON válido com identidade, formato e status por arquivo. | AR-01, DET-01 | geradas no teste | 6 | active |
-| T-PE-01 | N1 | PE válido tem cabeçalhos, seções e imports reconhecidos. | DET-01 | — | — | planned |
-| T-PE-02 | N2 | PE truncado ou inconsistente gera status de leitura e lacuna, nunca pânico. | SEC-01, DET-01 | — | — | planned |
+| T-PE-01 | N1 | PE válido tem cabeçalhos, seções e imports reconhecidos. | DET-01 | PE mínimo sintético e binário do próprio Cerberus | 3 | active |
+| T-PE-02 | N2 | PE truncado, inconsistente ou acima do orçamento gera status de leitura e lacuna, nunca pânico. | SEC-01, DET-01 | PE mínimo sintético corrompido e binário do próprio Cerberus | 5 | active |
 | T-ZIP-01 | N1 | ZIP válido tem entradas enumeradas sem extração. | DET-01 | — | — | planned |
 | T-ZIP-02 | N2 | ZIP quebrado gera status de leitura e lacuna. | SEC-01, DET-01 | — | — | planned |
 | T-ZIP-03 | N2 | Aninhamento e expansão respeitam orçamento; pai agrega lacunas dos filhos. | AR-02, DET-01 | — | — | planned |

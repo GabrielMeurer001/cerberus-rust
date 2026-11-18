@@ -10,6 +10,7 @@ use sha2::{Digest, Sha256};
 use crate::contract::{
     Evidence, EvidenceCategory, Format, ReadStatus, SCHEMA_VERSION, ScanReport, Subject,
 };
+use crate::pe::{self, PeBudget};
 use crate::policy::{POLICY_VERSION, assess};
 
 pub const TOOL_VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -18,12 +19,17 @@ pub const TOOL_VERSION: &str = env!("CARGO_PKG_VERSION");
 pub struct Budget {
     /// Maior arquivo lido por inteiro. Acima disso o objeto fica `budget_exceeded`.
     pub max_file_bytes: u64,
+    /// Maior arquivo mantido em memória para análise estrutural. Acima disso só há hash e formato.
+    pub max_parse_bytes: u64,
+    pub max_imports: usize,
 }
 
 impl Default for Budget {
     fn default() -> Self {
         Self {
             max_file_bytes: 512 * 1024 * 1024,
+            max_parse_bytes: 64 * 1024 * 1024,
+            max_imports: 10_000,
         }
     }
 }
@@ -84,6 +90,7 @@ fn scan_file(path: &Path, subject_id: &str, budget: Budget) -> (Subject, Vec<Evi
         read_status: ReadStatus::IoError,
         bytes_read: 0,
         gaps: Vec::new(),
+        pe: None,
     };
 
     let opened = File::open(path).and_then(|f| f.metadata().map(|m| (f, m)));
@@ -111,6 +118,8 @@ fn scan_file(path: &Path, subject_id: &str, budget: Budget) -> (Subject, Vec<Evi
 
     let mut hasher = Sha256::new();
     let mut prefix = Vec::with_capacity(8);
+    // Conteúdo mantido para o parser; descartado se passar do orçamento de parsing.
+    let mut kept = (meta.len() <= budget.max_parse_bytes).then(Vec::new);
     let mut buf = [0u8; 64 * 1024];
     loop {
         match file.read(&mut buf) {
@@ -121,6 +130,13 @@ fn scan_file(path: &Path, subject_id: &str, budget: Budget) -> (Subject, Vec<Evi
                     prefix.extend_from_slice(&buf[..take]);
                 }
                 hasher.update(&buf[..n]);
+                if let Some(k) = &mut kept {
+                    if (k.len() + n) as u64 <= budget.max_parse_bytes {
+                        k.extend_from_slice(&buf[..n]);
+                    } else {
+                        kept = None;
+                    }
+                }
                 subject.bytes_read = subject.bytes_read.saturating_add(n as u64);
                 // O arquivo pode crescer durante a leitura; o orçamento vale para o que foi lido.
                 if subject.bytes_read > budget.max_file_bytes {
@@ -163,8 +179,28 @@ fn scan_file(path: &Path, subject_id: &str, budget: Budget) -> (Subject, Vec<Evi
             subject.gaps.push("formato não suportado".to_string());
             ReadStatus::Unsupported
         }
-        // Identificado por magic bytes; a estrutura interna ainda não é lida (PR2/PR3).
-        Format::Pe | Format::Zip => {
+        Format::Pe => match kept {
+            Some(bytes) => {
+                let outcome = pe::analyze(
+                    &bytes,
+                    PeBudget {
+                        max_imports: budget.max_imports,
+                    },
+                );
+                subject.gaps.extend(outcome.gaps);
+                subject.pe = outcome.info;
+                outcome.read_status
+            }
+            None => {
+                subject.gaps.push(format!(
+                    "estrutura PE não analisada: acima do orçamento de parsing de {} bytes",
+                    budget.max_parse_bytes
+                ));
+                ReadStatus::Partial
+            }
+        },
+        // Identificado por magic bytes; a estrutura interna ainda não é lida (PR3).
+        Format::Zip => {
             subject.gaps.push(format!(
                 "estrutura {:?} ainda não analisada",
                 subject.format

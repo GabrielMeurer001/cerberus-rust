@@ -13,6 +13,7 @@ fn subject(id: &str, status: ReadStatus, sha: Option<&str>) -> Subject {
         read_status: status,
         bytes_read: 2,
         gaps: vec!["lacuna sintética".into()],
+        pe: None,
     }
 }
 
@@ -40,8 +41,29 @@ fn t_ctr_01_round_trip_preserva_campos() {
         category: EvidenceCategory::Observation,
         description: "observação sintética".into(),
     };
+    let mut with_pe = subject("s0", ReadStatus::Complete, Some("cd"));
+    with_pe.pe = Some(PeInfo {
+        parser: "sintetico".into(),
+        machine: 0x8664,
+        is_64: true,
+        is_dll: false,
+        entry_point_rva: 0x1000,
+        has_certificate_table: false,
+        sections: vec![SectionInfo {
+            name: ".text".into(),
+            virtual_size: 1,
+            raw_size: 2,
+            raw_offset: 3,
+            characteristics: 4,
+        }],
+        imports: vec![ImportedLibrary {
+            dll: "kernel32.dll".into(),
+            functions: vec!["ExitProcess".into()],
+        }],
+    });
     let cases = [
         ("relatorio-vazio", report(vec![], vec![])),
+        ("pe-com-estrutura", report(vec![with_pe], vec![])),
         (
             "pe-com-evidencia",
             report(
@@ -66,8 +88,14 @@ fn t_ctr_02_versao_major_incompativel_recusada() {
     let json = report(vec![], vec![]).to_json();
     let minor_newer = json.replace(SCHEMA_VERSION, "0.99.0");
     let major_newer = json.replace(SCHEMA_VERSION, "1.0.0");
-    let cases: [(&str, &str, bool); 3] = [
+    // Relatório 0.1.0 não tinha o campo `pe`; continua legível.
+    let older_minor = report(vec![subject("s0", ReadStatus::Partial, None)], vec![])
+        .to_json()
+        .replace(SCHEMA_VERSION, "0.1.0");
+    assert!(!older_minor.contains("\"pe\":"));
+    let cases: [(&str, &str, bool); 4] = [
         ("minor-mais-novo-aceito", &minor_newer, true),
+        ("minor-anterior-sem-campo-pe", &older_minor, true),
         ("major-diferente", &major_newer, false),
         ("sem-schema-version", "{\"scan_id\":\"x\"}", false),
     ];
