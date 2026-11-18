@@ -38,4 +38,15 @@ cargo +nightly fuzz run worker_response corpus/worker_response seeds/worker_resp
 | Versão no CI | `T-FUZ-01` (9.200 mutações determinísticas de PE e ZIP) e `T-FUZ-02` (6 adulterações dirigidas e 3.000 mutações do JSON) rodam em toda execução de `cargo test`. |
 | Limitações | Sessões curtas para padrões de fuzzing. O alvo não cobre o protocolo de entrada do worker (o núcleo é a origem confiável) nem a interface de linha de comando. Sem fuzzing contínuo no CI, porque libFuzzer com ASan exige nightly e a DLL do MSVC. |
 
+## Sessão longa (2026-11-18, tarde)
+
+Mesmo método, **2 horas por alvo**, a partir do corpus acumulado na primeira sessão. O `worker_response` foi compilado com o contrato 0.6.0 (indicadores `packing_pattern` e `valid_signature`). O `parse_object` compilou antes dessa mudança; o parser não mudou entre as duas versões.
+
+| Alvo | Execuções | Cobertura (arestas) | Corpus | Pico | Falhas |
+| --- | --- | --- | --- | --- | --- |
+| `parse_object` | 15.952.677 (≈ 2.200/s) | 3.404 → 4.048 | 1.531 entradas | 349 MiB | **zero** |
+| `worker_response` | 16.551.302 (≈ 2.300/s) | 2.232 → 3.134 | 3.617 entradas | 726 MiB | **zero** |
+
+Nenhum artefato em `fuzz/artifacts`. A primeira tentativa do `worker_response` não rodou: compilou no meio de uma alteração do crate e foi relançada. Continua valendo o limite da seção anterior: libFuzzer com ASan no Windows não roda no CI, então o fuzzing contínuo fica para antes do lançamento (F5).
+
 **Conclusão.** Na matriz registrada, `SEC-01` passa: contenção de recursos, processos, disco e rede ([ADR-009](../08-ADRs/ADR-009-Contencao-do-Worker.md)) e fuzzing sem falhas. A análise de arquivos desconhecidos fica liberada para uso local pela CLI, sempre pelo worker contido. Repetir o fuzzing a cada mudança de parser ou de protocolo e ampliar a duração antes da distribuição pública (F5).
