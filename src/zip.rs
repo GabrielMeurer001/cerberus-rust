@@ -1,13 +1,144 @@
-//! Enumeração de ZIP em memória. Nada é gravado em disco: nomes de entrada servem só para
-//! apresentação, então caminhos absolutos ou com `..` não têm efeito.
+//! Leitura de ZIP em memória com parser próprio do diretório central. Cada registro vira um
+//! objeto, inclusive nomes repetidos, que bibliotecas de extração costumam colapsar.
+//! Nada é gravado em disco: nomes de entrada servem só para apresentação.
 
-use std::io::{Cursor, Read};
-use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::collections::HashSet;
+use std::io::Read;
 
-use ::zip::{CompressionMethod, ZipArchive};
+use flate2::read::DeflateDecoder;
 
-use crate::contract::{ReadStatus, Subject};
-use crate::scan::{Budget, Collected, Expansion, analyze_object, new_subject};
+use crate::contract::{Evidence, EvidenceCategory, ReadStatus, Subject};
+use crate::scan::{Budget, Collected, Expansion, TOOL_VERSION, analyze_object, new_subject};
+
+const EOCD_SIG: &[u8] = b"PK\x05\x06";
+const CENTRAL_SIG: &[u8] = b"PK\x01\x02";
+const LOCAL_SIG: &[u8] = b"PK\x03\x04";
+const FLAG_ENCRYPTED: u16 = 1;
+const METHOD_STORED: u16 = 0;
+const METHOD_DEFLATED: u16 = 8;
+
+fn u16_at(b: &[u8], at: usize) -> Option<u16> {
+    Some(u16::from_le_bytes(
+        b.get(at..at.checked_add(2)?)?.try_into().ok()?,
+    ))
+}
+fn u32_at(b: &[u8], at: usize) -> Option<u32> {
+    Some(u32::from_le_bytes(
+        b.get(at..at.checked_add(4)?)?.try_into().ok()?,
+    ))
+}
+
+struct CentralRecord {
+    name: String,
+    flags: u16,
+    method: u16,
+    crc: u32,
+    compressed: u32,
+    local_offset: u32,
+}
+
+struct CentralDirectory {
+    declared: usize,
+    records: Vec<CentralRecord>,
+    /// Registro a partir do qual o diretório deixou de ser legível.
+    broken_at: Option<usize>,
+}
+
+/// Erro que impede enumerar o contêiner inteiro.
+struct Unreadable(ReadStatus, String);
+
+fn read_central_directory(bytes: &[u8]) -> Result<CentralDirectory, Unreadable> {
+    let invalid = |why: &str| Unreadable(ReadStatus::ParserError, format!("ZIP inválido: {why}"));
+    // EOCD: 22 bytes + comentário de até 65535 bytes no fim do arquivo.
+    let tail_start = bytes.len().saturating_sub(22 + 65_535);
+    let eocd = tail_start
+        + bytes[tail_start..]
+            .windows(4)
+            .rposition(|w| w == EOCD_SIG)
+            .ok_or_else(|| invalid("fim do diretório central ausente"))?;
+    let field16 =
+        |at| u16_at(bytes, eocd + at).ok_or_else(|| invalid("fim do diretório central truncado"));
+    let field32 =
+        |at| u32_at(bytes, eocd + at).ok_or_else(|| invalid("fim do diretório central truncado"));
+    let (disk, cd_disk, total) = (field16(4)?, field16(6)?, field16(10)?);
+    let cd_offset = field32(16)?;
+    if disk != 0 || cd_disk != 0 {
+        return Err(Unreadable(
+            ReadStatus::Unsupported,
+            "ZIP multivolume não suportado; entradas não enumeradas".to_string(),
+        ));
+    }
+    if total == u16::MAX || cd_offset == u32::MAX {
+        // shortcut: ZIP64 não é lido; implementar o registro EOCD64 quando o corpus mostrar uso.
+        return Err(Unreadable(
+            ReadStatus::Unsupported,
+            "ZIP64 não suportado; entradas não enumeradas".to_string(),
+        ));
+    }
+
+    let declared = usize::from(total);
+    let mut records = Vec::with_capacity(declared);
+    let mut at = cd_offset as usize;
+    for i in 0..declared {
+        let record = (|| {
+            if bytes.get(at..at.checked_add(4)?)? != CENTRAL_SIG {
+                return None;
+            }
+            let name_len = usize::from(u16_at(bytes, at + 28)?);
+            let extra_len = usize::from(u16_at(bytes, at + 30)?);
+            let comment_len = usize::from(u16_at(bytes, at + 32)?);
+            let name_start = at.checked_add(46)?;
+            let name = bytes.get(name_start..name_start.checked_add(name_len)?)?;
+            let next = name_start
+                .checked_add(name_len)?
+                .checked_add(extra_len)?
+                .checked_add(comment_len)?;
+            // shortcut: nomes CP437 são lidos como UTF-8 com substituição; só afeta apresentação.
+            let record = CentralRecord {
+                name: String::from_utf8_lossy(name).into_owned(),
+                flags: u16_at(bytes, at + 8)?,
+                method: u16_at(bytes, at + 10)?,
+                crc: u32_at(bytes, at + 16)?,
+                compressed: u32_at(bytes, at + 20)?,
+                local_offset: u32_at(bytes, at + 42)?,
+            };
+            Some((record, next))
+        })();
+        match record {
+            Some((record, next)) => {
+                records.push(record);
+                at = next;
+            }
+            None => {
+                return Ok(CentralDirectory {
+                    declared,
+                    records,
+                    broken_at: Some(i),
+                });
+            }
+        }
+    }
+    Ok(CentralDirectory {
+        declared,
+        records,
+        broken_at: None,
+    })
+}
+
+/// Fatia dos dados comprimidos de uma entrada, validada contra o cabeçalho local e o arquivo.
+fn entry_data<'a>(bytes: &'a [u8], r: &CentralRecord) -> Option<&'a [u8]> {
+    let at = r.local_offset as usize;
+    if bytes.get(at..at.checked_add(4)?)? != LOCAL_SIG {
+        return None;
+    }
+    let name_len = usize::from(u16_at(bytes, at + 26)?);
+    let extra_len = usize::from(u16_at(bytes, at + 28)?);
+    let start = at
+        .checked_add(30)?
+        .checked_add(name_len)?
+        .checked_add(extra_len)?;
+    bytes.get(start..start.checked_add(r.compressed as usize)?)
+}
 
 /// Enumera as entradas de `parent`, analisa cada uma em memória sob orçamento e devolve o
 /// status do pai. Pai fica `partial` quando alguma entrada não pôde ser examinada por completo.
@@ -26,155 +157,144 @@ pub fn analyze(
         ));
         return ReadStatus::BudgetExceeded;
     }
-    let mut archive = match catch_unwind(|| ZipArchive::new(Cursor::new(bytes))) {
-        Ok(Ok(archive)) => archive,
-        Ok(Err(e)) => {
-            parent
-                .gaps
-                .push(format!("ZIP inválido: {}", truncate(&e.to_string())));
-            return ReadStatus::ParserError;
-        }
-        Err(_) => {
-            parent
-                .gaps
-                .push("parser ZIP abortou ao ler a entrada".to_string());
-            return ReadStatus::ParserError;
+    let directory = match read_central_directory(bytes) {
+        Ok(d) => d,
+        Err(Unreadable(status, gap)) => {
+            parent.gaps.push(gap);
+            return status;
         }
     };
 
-    let total = archive.len();
+    let total = directory.declared;
     let mut incomplete = 0usize;
-    // O parser descarta registros com nome repetido; um objeto oculto não pode passar por cobertura.
-    // shortcut: só detecta, não enumera os ocultos; parser próprio do diretório central se for preciso.
-    if let Some(declared) = declared_entries(bytes)
-        && declared != total
-    {
+    if let Some(i) = directory.broken_at {
         parent.gaps.push(format!(
-            "diretório central declara {declared} entradas, {total} enumeradas \
-             (nomes repetidos ou registros ilegíveis ficaram sem exame)"
+            "registro {i} do diretório central ilegível; {} de {total} entradas sem exame",
+            total - i
         ));
-        incomplete += declared.abs_diff(total);
+        incomplete += total - i;
     }
-    for i in 0..total {
+
+    let mut seen = HashSet::new();
+    for (i, record) in directory.records.iter().enumerate() {
         if expansion.entries >= budget.max_entries {
+            let left = directory.records.len() - i;
             parent.gaps.push(format!(
-                "{} de {total} entradas não enumeradas: orçamento de {} entradas",
-                total - i,
+                "{left} de {total} entradas não enumeradas: orçamento de {} entradas",
                 budget.max_entries
             ));
-            incomplete += total - i;
+            incomplete += left;
             break;
         }
         expansion.entries += 1;
-        let child_id = format!("{}/{i}", parent.subject_id);
-
-        // Metadados sem descomprimir.
-        let meta = archive.by_index_raw(i).map(|e| {
-            let name = e.name().map(|n| n.into_owned()).ok();
-            (name, e.is_dir(), e.encrypted(), e.compression())
-        });
-        let (name, is_dir, encrypted, method) = match meta {
-            Ok(m) => m,
-            Err(e) => {
-                let mut child = new_subject(
-                    child_id,
-                    Some(parent.subject_id.clone()),
-                    format!("{}!/#{i}", parent.locator),
-                );
-                child.read_status = ReadStatus::ParserError;
-                child
-                    .gaps
-                    .push(format!("entrada ilegível: {}", truncate(&e.to_string())));
-                out.subjects.push(child);
-                incomplete += 1;
-                continue;
-            }
-        };
-        if is_dir {
+        if record.name.ends_with('/') && record.compressed == 0 {
             continue;
         }
-        let name = name.unwrap_or_else(|| format!("#{i}"));
         let mut child = new_subject(
-            child_id,
+            format!("{}/{i}", parent.subject_id),
             Some(parent.subject_id.clone()),
-            format!("{}!/{name}", parent.locator),
+            format!("{}!/{}", parent.locator, record.name),
         );
-
-        let skip = if encrypted {
-            Some((
-                ReadStatus::Encrypted,
-                "entrada cifrada; conteúdo não examinado".to_string(),
-            ))
-        } else if !matches!(
-            method,
-            CompressionMethod::Stored | CompressionMethod::Deflated
-        ) {
-            Some((
-                ReadStatus::Unsupported,
-                format!("método de compressão {method} não suportado; conteúdo não examinado"),
-            ))
-        } else {
-            None
-        };
-        if let Some((status, gap)) = skip {
-            child.read_status = status;
-            child.gaps.push(gap);
-            out.subjects.push(child);
-            incomplete += 1;
-            continue;
+        if !seen.insert(record.name.as_str()) {
+            out.evidence.push(Evidence {
+                evidence_id: format!("e-{}-dup", child.subject_id),
+                subject_id: child.subject_id.clone(),
+                origin: "zip-reader".to_string(),
+                origin_version: TOOL_VERSION.to_string(),
+                category: EvidenceCategory::Observation,
+                description: format!(
+                    "nome de entrada repetido no ZIP: {}; extratores podem entregar outro conteúdo",
+                    record.name
+                ),
+            });
         }
 
-        // O tamanho declarado não é confiável: lê até o limite + 1 para detectar expansão excessiva.
         let remaining = budget
             .max_expanded_bytes
             .saturating_sub(expansion.expanded_bytes);
         let limit = budget.max_parse_bytes.min(remaining);
-        let read = catch_unwind(AssertUnwindSafe(|| -> std::io::Result<Vec<u8>> {
-            let entry = archive.by_index(i).map_err(std::io::Error::other)?;
-            let mut content = Vec::new();
-            entry
-                .take(limit.saturating_add(1))
-                .read_to_end(&mut content)?;
-            Ok(content)
-        }));
-        let content = match read {
-            Ok(Ok(content)) => content,
-            Ok(Err(e)) => {
-                child.read_status = ReadStatus::ParserError;
-                child.gaps.push(format!(
-                    "falha ao descomprimir: {}",
-                    truncate(&e.to_string())
+        let outcome: Result<Vec<u8>, (ReadStatus, String)> = (|| {
+            if record.flags & FLAG_ENCRYPTED != 0 {
+                return Err((
+                    ReadStatus::Encrypted,
+                    "entrada cifrada; conteúdo não examinado".to_string(),
                 ));
+            }
+            let data = entry_data(bytes, record).ok_or((
+                ReadStatus::ParserError,
+                "cabeçalho local ou dados da entrada fora do arquivo".to_string(),
+            ))?;
+            // O tamanho declarado não é confiável: lê até o limite + 1 para detectar expansão.
+            let mut content = Vec::new();
+            match record.method {
+                METHOD_STORED => content
+                    .extend_from_slice(&data[..data.len().min((limit as usize).saturating_add(1))]),
+                METHOD_DEFLATED => {
+                    DeflateDecoder::new(data)
+                        .take(limit.saturating_add(1))
+                        .read_to_end(&mut content)
+                        .map_err(|e| {
+                            (
+                                ReadStatus::ParserError,
+                                format!("falha ao descomprimir: {e}"),
+                            )
+                        })?;
+                }
+                other => {
+                    return Err((
+                        ReadStatus::Unsupported,
+                        format!(
+                            "método de compressão {other} não suportado; conteúdo não examinado"
+                        ),
+                    ));
+                }
+            }
+            if content.len() as u64 > limit {
+                return Err((
+                    ReadStatus::BudgetExceeded,
+                    format!(
+                        "conteúdo expandido passa do orçamento de {limit} bytes; restante não examinado"
+                    ),
+                ));
+            }
+            if crc32fast::hash(&content) != record.crc {
+                return Err((
+                    ReadStatus::ParserError,
+                    "CRC da entrada não confere".to_string(),
+                ));
+            }
+            Ok(content)
+        })();
+
+        match outcome {
+            Ok(content) => {
+                let len = content.len() as u64;
+                expansion.expanded_bytes = expansion.expanded_bytes.saturating_add(len);
+                child.size = Some(len);
+                child.bytes_read = len;
+                let status = analyze_object(
+                    child,
+                    &record.name,
+                    &content,
+                    depth + 1,
+                    budget,
+                    expansion,
+                    out,
+                );
+                if !matches!(status, ReadStatus::Complete | ReadStatus::Unsupported) {
+                    incomplete += 1;
+                }
+            }
+            Err((status, gap)) => {
+                if status == ReadStatus::BudgetExceeded {
+                    expansion.expanded_bytes = expansion.expanded_bytes.saturating_add(limit);
+                    child.bytes_read = limit;
+                }
+                child.read_status = status;
+                child.gaps.push(gap);
                 out.subjects.push(child);
                 incomplete += 1;
-                continue;
             }
-            Err(_) => {
-                child.read_status = ReadStatus::ParserError;
-                child.gaps.push("descompressão abortou".to_string());
-                out.subjects.push(child);
-                incomplete += 1;
-                continue;
-            }
-        };
-        let read_len = content.len() as u64;
-        if read_len > limit {
-            expansion.expanded_bytes = expansion.expanded_bytes.saturating_add(limit);
-            child.read_status = ReadStatus::BudgetExceeded;
-            child.bytes_read = limit;
-            child.gaps.push(format!(
-                "conteúdo expandido passa do orçamento de {limit} bytes; restante não examinado"
-            ));
-            out.subjects.push(child);
-            incomplete += 1;
-            continue;
-        }
-        expansion.expanded_bytes = expansion.expanded_bytes.saturating_add(read_len);
-        child.size = Some(read_len);
-        child.bytes_read = read_len;
-        let status = analyze_object(child, &name, &content, depth + 1, budget, expansion, out);
-        if !matches!(status, ReadStatus::Complete | ReadStatus::Unsupported) {
-            incomplete += 1;
         }
     }
 
@@ -186,21 +306,4 @@ pub fn analyze(
         ));
         ReadStatus::Partial
     }
-}
-
-/// Total de entradas declarado no último registro EOCD. `None` quando ausente ou ZIP64
-/// (0xFFFF), caso em que a conferência é pulada.
-fn declared_entries(bytes: &[u8]) -> Option<usize> {
-    // EOCD tem 22 bytes mais comentário de até 65535 bytes no fim do arquivo.
-    let tail_start = bytes.len().saturating_sub(22 + 65_535);
-    let tail = &bytes[tail_start..];
-    let pos = tail.windows(4).rposition(|w| w == b"PK\x05\x06")?;
-    let field = tail.get(pos + 10..pos + 12)?;
-    let total = u16::from_le_bytes([field[0], field[1]]);
-    (total != u16::MAX).then_some(usize::from(total))
-}
-
-/// Mensagens de erro vêm da entrada; limite o tamanho antes de publicar no relatório.
-fn truncate(message: &str) -> String {
-    message.chars().take(200).collect()
 }

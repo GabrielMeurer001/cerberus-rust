@@ -81,10 +81,13 @@ fn own_binary() -> Vec<u8> {
 #[test]
 fn t_zip_01_zip_valido_enumerado_sem_extracao() {
     let exe = own_binary();
-    // (caso, zip, nomes esperados dos filhos em ordem, formatos esperados)
-    type Case<'a> = (&'a str, Vec<u8>, Vec<&'a str>, Vec<Format>);
-    let cases: [Case; 3] = [
-        ("vazio", zip_of(&[]), vec![], vec![]),
+    // Dois registros com o mesmo nome: ambos viram objetos e o repetido gera observação.
+    let mut dup = zip_of(&[("dup.txt", b"um", STORED), ("dux.txt", b"dois", STORED)]);
+    patch(&mut dup, b"dux.txt", b"dup.txt");
+    // (caso, zip, nomes esperados dos filhos em ordem, formatos, evidências de nome repetido)
+    type Case<'a> = (&'a str, Vec<u8>, Vec<&'a str>, Vec<Format>, usize);
+    let cases: [Case; 4] = [
+        ("vazio", zip_of(&[]), vec![], vec![], 0),
         (
             "entradas-simples-com-diretorio",
             zip_of(&[
@@ -94,15 +97,24 @@ fn t_zip_01_zip_valido_enumerado_sem_extracao() {
             ]),
             vec!["pasta/a.txt", "b.txt"],
             vec![Format::Unknown, Format::Unknown],
+            0,
+        ),
+        (
+            "nome-repetido",
+            dup,
+            vec!["dup.txt", "dup.txt"],
+            vec![Format::Unknown; 2],
+            1,
         ),
         (
             "pe-dentro-do-zip",
             zip_of(&[("mod/tool.exe", &exe, DEFLATED)]),
             vec!["mod/tool.exe"],
             vec![Format::Pe],
+            0,
         ),
     ];
-    for (name, bytes, names, formats) in cases {
+    for (name, bytes, names, formats, dup_evidence) in cases {
         let out = run(&bytes, Budget::default());
         let root = &out.subjects[0];
         assert_eq!(root.format, Format::Zip, "T-ZIP-01/{name}");
@@ -120,9 +132,15 @@ fn t_zip_01_zip_valido_enumerado_sem_extracao() {
         assert_eq!(got, names, "T-ZIP-01/{name}: entradas");
         let got_formats: Vec<Format> = kids.iter().map(|k| k.format).collect();
         assert_eq!(got_formats, formats, "T-ZIP-01/{name}: formatos");
-        let mut ids: Vec<&str> = kids.iter().map(|k| k.subject_id.as_str()).collect();
-        ids.dedup();
+        let ids: std::collections::HashSet<&str> =
+            kids.iter().map(|k| k.subject_id.as_str()).collect();
         assert_eq!(ids.len(), kids.len(), "T-ZIP-01/{name}: IDs distintos");
+        let dups = out
+            .evidence
+            .iter()
+            .filter(|e| e.evidence_id.ends_with("-dup"))
+            .count();
+        assert_eq!(dups, dup_evidence, "T-ZIP-01/{name}: nome repetido");
         for k in &kids {
             assert!(k.sha256.is_some(), "T-ZIP-01/{name}: sha256 do conteúdo");
             if k.format == Format::Pe {
@@ -147,18 +165,30 @@ fn t_zip_02_zip_quebrado_ou_ilegivel_gera_status_e_lacuna() {
     patch_header_u16(&mut unsupported, 8, 10, |_| 99);
     let mut bad_crc = base.clone();
     patch(&mut bad_crc, b"texto inerte", b"texto INERTE");
-    // Dois registros com o mesmo nome: o parser lista um só; o outro não pode sumir em silêncio.
-    let mut dup = zip_of(&[("dup.txt", b"um", STORED), ("dux.txt", b"dois", STORED)]);
-    patch(&mut dup, b"dux.txt", b"dup.txt");
+    // EOCD: total de entradas no disco (+8) e total geral (+10).
+    let eocd = base.windows(4).rposition(|w| w == b"PK").unwrap();
+    let mut zip64 = base.clone();
+    zip64[eocd + 10..eocd + 12].copy_from_slice(&u16::MAX.to_le_bytes());
+    let mut missing_record = base.clone();
+    for at in [eocd + 8, eocd + 10] {
+        missing_record[at..at + 2].copy_from_slice(&2u16.to_le_bytes());
+    }
     // (caso, zip, status do pai, status do filho ou None, trecho esperado em lacuna)
     type Case<'a> = (&'a str, Vec<u8>, ReadStatus, Option<ReadStatus>, &'a str);
-    let cases: [Case; 6] = [
+    let cases: [Case; 7] = [
         (
-            "nome-repetido-oculto",
-            dup,
+            "zip64-nao-suportado",
+            zip64,
+            ReadStatus::Unsupported,
+            None,
+            "ZIP64",
+        ),
+        (
+            "registro-central-ilegivel",
+            missing_record,
             ReadStatus::Partial,
             Some(ReadStatus::Unsupported),
-            "declara 2 entradas, 1 enumeradas",
+            "registro 1 do diretório central ilegível",
         ),
         (
             "truncado-no-diretorio-central",
@@ -193,7 +223,7 @@ fn t_zip_02_zip_quebrado_ou_ilegivel_gera_status_e_lacuna() {
             bad_crc,
             ReadStatus::Partial,
             Some(ReadStatus::ParserError),
-            "descomprimir",
+            "CRC",
         ),
     ];
     for (name, bytes, parent_status, child_status, fragment) in cases {
