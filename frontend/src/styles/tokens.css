@@ -1,7 +1,8 @@
 :root {
-  --sans: 'Segoe UI', system-ui, sans-serif;
+  /* Pixel nomeia; Atkinson lê (números distinguíveis, algarismos tabulares). */
+  --sans: 'Atkinson Hyperlegible Next Variable', 'Segoe UI', system-ui, sans-serif;
   --pixel: 'Silkscreen', 'Cascadia Mono', monospace;
-  --mono: 'Cascadia Mono', Consolas, monospace;
+  --mono: 'Atkinson Hyperlegible Mono Variable', 'Cascadia Mono', Consolas, monospace;
   font-family: var(--sans);
   font-synthesis: none;
   color: #f4e9dc;

@@ -1,12 +1,11 @@
+import { useState } from 'react'
 import { assessmentLabels, type Assessment, type Finding, type HistoryEntry, type Subject } from '../domain/contracts'
-import { number } from './format'
+import { date, number } from './format'
 
-interface CoverageBucket {
-  key: string
-  label: string
-  count: number
-  tone: 'success' | 'warning' | 'purple' | 'danger'
-}
+/** Cobertura usa textura/forma (não as cores de avaliação): cheio, meio, xadrez, tracejado. */
+type CoverageKind = 'complete' | 'partial' | 'encrypted' | 'error'
+interface CoverageBucket { key: CoverageKind; label: string; count: number }
+const blockCap = 40
 
 export function CoverageWaffleChart({
   subjects,
@@ -23,46 +22,48 @@ export function CoverageWaffleChart({
 
   const buckets: CoverageBucket[] = subjects
     ? [
-        { key: 'complete', label: 'Completa', count: complete, tone: 'success' },
-        { key: 'partial', label: 'Parcial / Limite', count: partial, tone: 'warning' },
-        { key: 'encrypted', label: 'Criptografado', count: encrypted, tone: 'purple' },
-        { key: 'errors', label: 'Erro / Não suportado', count: errors, tone: 'danger' },
+        { key: 'complete', label: 'Leitura completa', count: complete },
+        { key: 'partial', label: 'Parcial / Limite', count: partial },
+        { key: 'encrypted', label: 'Criptografado', count: encrypted },
+        { key: 'error', label: 'Erro / Não suportado', count: errors },
       ]
     : [
-        { key: 'complete', label: 'Leitura completa', count: complete, tone: 'success' },
-        { key: 'partial', label: 'Com lacunas', count: partial, tone: 'warning' },
+        { key: 'complete', label: 'Leitura completa', count: complete },
+        { key: 'partial', label: 'Com lacunas', count: partial },
       ]
 
-  const cells = 20
-  const filled: CoverageBucket['tone'][] = []
+  // Um bloco por objeto até o teto; acima disso cada bloco representa uma fração proporcional.
+  const blocks: CoverageKind[] = []
   if (total > 0) {
-    for (const b of buckets) {
-      const n = Math.round((b.count / total) * cells)
-      for (let i = 0; i < n && filled.length < cells; i++) filled.push(b.tone)
-    }
-    while (filled.length < cells) filled.push('success')
+    const scale = Math.min(1, blockCap / total)
+    for (const b of buckets) for (let i = 0; i < Math.round(b.count * scale); i++) blocks.push(b.key)
   }
+  const perBlock = total > blockCap
 
   return (
     <div className="pixel-chart">
       <div
-        className="pixel-waffle"
+        className="coverage-blocks"
+        style={{ '--cols': Math.min(Math.max(blocks.length, 1), 20) } as React.CSSProperties}
         role="img"
-        aria-label={`Distribuição de cobertura: ${complete} completos, ${partial} parciais, ${encrypted} criptografados e ${errors} com erro ou não suportados em ${total} objetos`}
+        aria-label={`Cobertura da leitura: ${complete} completos, ${partial} parciais, ${encrypted} criptografados e ${errors} com erro ou não suportados em ${total} objetos`}
       >
-        {Array.from({ length: cells }, (_, i) => (
-          <span key={i} className={'waffle-cell tone-' + (total ? filled[i] : 'neutral')} />
-        ))}
+        {blocks.map((kind, i) => <span key={i} className={'cv cv-' + kind} style={{ '--i': i } as React.CSSProperties} />)}
+      </div>
+      <div className="coverage-stack" aria-hidden="true">
+        {buckets.map(b => <span key={b.key} className={'cv-' + b.key} style={{ flexGrow: b.count }} />)}
       </div>
       <ul className="chart-legend">
         {buckets.map(b => (
-          <li key={b.key} className={'tone-' + b.tone}>
-            <span className="legend-pip" aria-hidden="true" />
+          <li key={b.key}>
+            <span className={'cv cv-' + b.key} aria-hidden="true" />
             <span>{b.label}</span>
             <strong className="mono">{number(b.count)}</strong>
+            <span className="mono legend-pct">{total ? Math.round(b.count / total * 100) : 0}%</span>
           </li>
         ))}
       </ul>
+      {perBlock && <p className="chart-note">Cada bloco representa cerca de {number(Math.round(total / blockCap))} objetos.</p>}
     </div>
   )
 }
@@ -99,34 +100,57 @@ export function AssessmentBarChart({ findings, totalObjects }: { findings: Pick<
 
 const weekdays = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb']
 
-/** Uma pilha de blocos por dia da semana: cada bloco é uma análise, âmbar quando deixou achados ou lacunas. */
+const weekdaysLong = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado']
+const weekOrder = [1, 2, 3, 4, 5, 6, 0]
+
+/**
+ * Um bloco por análise em cada dia. Cor = achados (avaliação); meia-trama = leitura com lacunas (cobertura).
+ * Contagem sempre visível; escolher um dia lista as análises dele.
+ */
 export function WeekdayActivityChart({ history }: { history: HistoryEntry[] }) {
-  const days = weekdays.map(() => ({ clean: 0, attention: 0 }))
-  for (const item of history) {
-    const day = days[new Date(item.session.started).getDay()]
-    if (item.attention > 0 || item.complete < item.count) day.attention++
-    else day.clean++
+  const days = weekdays.map(() => [] as HistoryEntry[])
+  for (const item of history) days[new Date(item.session.started).getDay()].push(item)
+  const busiest = weekOrder.reduce((best, i) => days[i].length > days[best].length ? i : best, weekOrder[0])
+  const [picked, pick] = useState<number>()
+  const selected = picked ?? busiest
+  const max = Math.max(4, ...days.map(day => day.length))
+
+  function move(event: React.KeyboardEvent<HTMLDivElement>) {
+    const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0
+    if (!step) return
+    event.preventDefault()
+    const next = weekOrder[(weekOrder.indexOf(selected) + step + 7) % 7]
+    pick(next)
+    event.currentTarget.querySelector<HTMLButtonElement>(`[data-day="${next}"]`)?.focus()
   }
-  const max = Math.max(4, ...days.map(day => day.clean + day.attention))
-  const order = [1, 2, 3, 4, 5, 6, 0]
+
   return (
     <div className="pixel-chart">
-      <div className="weekday-chart" role="img"
-        aria-label={'Análises por dia da semana: ' + order.map(i => `${weekdays[i]} ${days[i].clean + days[i].attention}`).join(', ')}>
-        {order.map(i => (
-          <div className="weekday-col" key={i}>
-            <div className="weekday-stack" style={{ height: `${((days[i].clean + days[i].attention) / max) * 100}%` }} aria-hidden="true">
-              {Array.from({ length: days[i].attention }, (_, k) => <span key={'a' + k} className="tone-warning" />)}
-              {Array.from({ length: days[i].clean }, (_, k) => <span key={'c' + k} className="tone-success" />)}
-            </div>
+      <div className="weekday-chart" role="group" aria-label="Análises por dia da semana" onKeyDown={move}>
+        {weekOrder.map(i => (
+          <button type="button" className="weekday-col" key={i} data-day={i} aria-pressed={selected === i} tabIndex={selected === i ? 0 : -1}
+            aria-label={`${weekdaysLong[i]}: ${days[i].length} ${days[i].length === 1 ? 'análise' : 'análises'}`} onClick={() => pick(i)}>
+            <strong className="mono weekday-count" data-zero={days[i].length === 0}>{days[i].length}</strong>
+            <span className="weekday-stack" style={{ height: `${(days[i].length / max) * 100}%` }} aria-hidden="true">
+              {days[i].map((item, k) => <span key={item.session.id} style={{ '--d': weekOrder.indexOf(i), '--k': k } as React.CSSProperties}
+                className={item.attention > 0 ? 'tone-warning' : 'tone-success'} data-gap={item.complete < item.count || undefined} />)}
+            </span>
             <small>{weekdays[i]}</small>
-          </div>
+          </button>
         ))}
       </div>
       <ul className="chart-legend chart-legend-inline">
-        <li className="tone-success"><span className="legend-pip" aria-hidden="true" /><span>Sem pendências</span></li>
-        <li className="tone-warning"><span className="legend-pip" aria-hidden="true" /><span>Com achados ou lacunas</span></li>
+        <li className="tone-success"><span className="legend-pip" aria-hidden="true" /><span>Sem achados</span></li>
+        <li className="tone-warning"><span className="legend-pip" aria-hidden="true" /><span>Com achados</span></li>
+        <li><span className="legend-pip legend-gap" aria-hidden="true" /><span>Leitura com lacunas</span></li>
       </ul>
+      <div className="weekday-detail" aria-live="polite">
+        <p><strong>{weekdaysLong[selected]}</strong> <span className="muted">· {days[selected].length} {days[selected].length === 1 ? 'análise' : 'análises'}</span></p>
+        {days[selected].length ? <ul>{days[selected].map(item => <li key={item.session.id}>
+          <a href={'#/resultado/' + item.session.id}>{item.session.title}</a>
+          <span className="mono muted">{date(item.session.started)} · {number(item.complete)}/{number(item.count)} lidos{item.attention ? ' · ' + number(item.attention) + ' achados' : ''}</span>
+        </li>)}</ul> : <p className="muted">Nenhuma análise neste dia.</p>}
+      </div>
     </div>
   )
 }

@@ -135,7 +135,7 @@ export function KnowledgePage({ history, currentPacket, chat, font, catId = 'mom
         <div className="chat-log" ref={chatLog} role="log" aria-label="Mensagens do chat de segurança" aria-busy={view.busy} tabIndex={0}>
           {view.loading
             ? <p className="muted">Carregando conversa…</p>
-            : <ChatMessages exchanges={view.exchanges} catName={cat.name}
+            : <ChatMessages exchanges={view.exchanges} catName={cat.name} catId={cat.id}
                 articles={chat.knowledge.listArticles()} onCitation={openCitation} />}
         </div>
         <form className="chat-composer" onSubmit={event => { event.preventDefault(); void chat.send(view.draft) }}>
@@ -191,7 +191,7 @@ export function KnowledgePage({ history, currentPacket, chat, font, catId = 'mom
               ))}
             </ul>
             {activeArticle && (
-              <article className="library-reader" tabIndex={0}>
+              <article className="library-reader" tabIndex={0} key={activeArticle.id}>
                 <div className="eyebrow">{topicLabels[activeArticle.topic].toUpperCase()}</div>
                 <h3>{activeArticle.title}</h3>
                 <p className="muted">{activeArticle.summary}</p>

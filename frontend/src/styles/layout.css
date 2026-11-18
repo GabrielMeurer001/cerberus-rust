@@ -22,7 +22,12 @@
 .sidebar nav a:hover { background: var(--raised); border-color: var(--line); color: var(--text); }
 .sidebar nav a[aria-current="page"] { background: #3a2433; border-color: var(--accent); color: var(--text); box-shadow: var(--pixel-shadow-sm); }
 .sidebar nav a[aria-current="page"]::after { content: '▶'; margin-left: auto; font-size: 9px; color: var(--accent); }
-.sidebar-cat { margin-top: auto; padding: 14px 0 4px; display: grid; justify-items: center; }
+.sidebar-status { margin-top: auto; padding: 12px 8px; display: grid; gap: 4px; border-top: 2px solid var(--line); font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+.sidebar-status-label { font-family: var(--pixel); font-size: 9px; letter-spacing: .12em; text-transform: uppercase; color: var(--dim); }
+.sidebar-status-text::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 8px; background: var(--dim); vertical-align: 1px; }
+.sidebar-status[data-active="true"] .sidebar-status-text::before { background: var(--accent); animation: status-blink 1s steps(2, end) infinite; }
+@keyframes status-blink { 50% { opacity: .2; } }
+.app:is([data-motion="reduced"], [data-motion="off"], [data-hidden="true"]) .sidebar-status-text::before { animation: none; }
 .sidebar-footer { display: grid; gap: 8px; padding: 10px 6px 4px; border-top: 2px solid var(--line); color: var(--muted); font-size: 12px; }
 .lofi-toggle { display: flex; align-items: center; gap: 9px; font-family: var(--pixel); font-size: 10px; letter-spacing: .04em; cursor: pointer; }
 .sidebar-version { display: flex; align-items: center; gap: 8px; color: var(--dim); font-family: var(--mono); font-size: 10px; }
@@ -70,7 +75,7 @@ main { outline: none; flex: 1; }
   .brand > span:last-child, .sidebar nav span:not(.nav-group-label), .sidebar nav a[aria-current="page"]::after, .lofi-toggle span, .sidebar-version { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .nav-group-label { display: none; }
   .sidebar nav a { justify-content: center; padding: 6px; }
-  .sidebar-cat { display: none; }
+  .sidebar-status { display: none; }
   .sidebar-footer { justify-items: center; padding-inline: 0; }
   .brand-mark img { width: 40px; height: 40px; }
 }

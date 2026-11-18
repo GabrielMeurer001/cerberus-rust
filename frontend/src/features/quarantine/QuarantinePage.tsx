@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react'
 import { QuarantineSimulator } from '../../adapters/quarantine-simulator'
 import type { QuarantineItem, QuarantinePort, QuarantineStatus } from '../../domain/quarantine'
 import { date } from '../../ui/format'
+import { PixelMascot } from '../../ui/PixelMascot'
 import { Badge, Banner, Empty, Modal, PageHeading, PanelTitle } from '../../ui/primitives'
 
 const defaultPort = new QuarantineSimulator()
@@ -13,6 +14,9 @@ export function QuarantinePage({ port = defaultPort }: { port?: QuarantinePort }
   const [statusFilter, setStatusFilter] = useState<QuarantineStatus | ''>('')
   const [selectedId, setSelectedId] = useState<string>(() => items[0]?.id ?? '')
   const [pendingAction, setPendingAction] = useState<{ item: QuarantineItem; kind: 'restore' | 'reisolate' }>()
+  const [hashChecked, setHashChecked] = useState(false)
+  const [copied, setCopied] = useState('')
+  const [changedId, setChangedId] = useState('')
 
   const filtered = useMemo(() => {
     const q = search.trim().toLocaleLowerCase('pt-BR')
@@ -30,7 +34,17 @@ export function QuarantinePage({ port = defaultPort }: { port?: QuarantinePort }
       ? port.restore(pendingAction.item.id)
       : port.reisolate(pendingAction.item.id)
     setItems(next)
+    setChangedId(pendingAction.item.id)
     setPendingAction(undefined)
+  }
+
+  function ask(item: QuarantineItem, kind: 'restore' | 'reisolate') {
+    setHashChecked(false)
+    setPendingAction({ item, kind })
+  }
+
+  function copyHash(sha: string) {
+    navigator.clipboard?.writeText(sha).then(() => setCopied(sha), () => setCopied(''))
   }
 
   return <>
@@ -82,6 +96,8 @@ export function QuarantinePage({ port = defaultPort }: { port?: QuarantinePort }
             ))}
           </ul>
         )}
+        <p className="vault-guard"><PixelMascot catId="kuro" mood="guide" size={48} decorative />
+          <span><strong>Kuro</strong> guarda o cofre. Nada sai daqui sem a sua confirmação.</span></p>
       </section>
 
       <section className="panel">
@@ -94,15 +110,20 @@ export function QuarantinePage({ port = defaultPort }: { port?: QuarantinePort }
                 <h3>{selected.fileName}</h3>
                 <p className="mono">{selected.originalPath}</p>
               </div>
-              <Badge tone={selected.status === 'isolated' ? 'warning' : 'success'}>
-                {selected.status === 'isolated' ? 'Isolado (simulado)' : 'Restaurado (simulado)'}
-              </Badge>
+              <span className={changedId === selected.id ? 'badge-flip' : undefined} key={selected.status}>
+                <Badge tone={selected.status === 'isolated' ? 'warning' : 'success'}>
+                  {selected.status === 'isolated' ? 'Isolado (simulado)' : 'Restaurado (simulado)'}
+                </Badge>
+              </span>
             </div>
             <p>{selected.reason}</p>
             <dl>
               <div><dt>Sessão</dt><dd>{selected.sessionTitle}</dd></div>
               <div><dt>Data</dt><dd>{date(selected.quarantinedAt)}</dd></div>
-              <div><dt>SHA-256</dt><dd className="mono">{selected.sha256}</dd></div>
+              <div><dt>SHA-256</dt><dd>
+                <span className="sha-groups mono">{selected.sha256.match(/.{1,8}/g)?.map((group, i) => <span key={i}>{group}</span>)}</span>
+                <button type="button" className="button ghost compact" onClick={() => copyHash(selected.sha256)}>{copied === selected.sha256 ? 'Copiado' : 'Copiar'}</button>
+              </dd></div>
             </dl>
             {selected.conflictAtDestination && selected.status === 'isolated' && (
               <Banner tone="warning">
@@ -111,11 +132,11 @@ export function QuarantinePage({ port = defaultPort }: { port?: QuarantinePort }
             )}
             <div className="quarantine-actions">
               {selected.status === 'isolated' ? (
-                <button type="button" className="button primary" onClick={() => setPendingAction({ item: selected, kind: 'restore' })}>
+                <button type="button" className="button primary" onClick={() => ask(selected, 'restore')}>
                   <RotateCcw /> Simular restauração
                 </button>
               ) : (
-                <button type="button" className="button secondary" onClick={() => setPendingAction({ item: selected, kind: 'reisolate' })}>
+                <button type="button" className="button secondary" onClick={() => ask(selected, 'reisolate')}>
                   <Archive /> Simular re-isolamento
                 </button>
               )}
@@ -123,7 +144,7 @@ export function QuarantinePage({ port = defaultPort }: { port?: QuarantinePort }
             <h3>Histórico auditável</h3>
             <ol className="preview-timeline">
               {selected.trail.map((step, i) => (
-                <li key={i}>
+                <li key={i} data-restored={/restaur/i.test(step.action) || undefined}>
                   <strong>{step.action}</strong>
                   <span>{date(step.timestamp)} · {step.detail}</span>
                 </li>
@@ -144,6 +165,7 @@ export function QuarantinePage({ port = defaultPort }: { port?: QuarantinePort }
         confirmTone="primary"
         close={() => setPendingAction(undefined)}
         confirm={confirmAction}
+        confirmDisabled={!hashChecked}
       >
         <p>
           Arquivo: <strong className="mono">{pendingAction.item.fileName}</strong>
@@ -154,6 +176,10 @@ export function QuarantinePage({ port = defaultPort }: { port?: QuarantinePort }
         {pendingAction.kind === 'restore' && pendingAction.item.conflictAtDestination && (
           <p><strong>Aviso:</strong> {pendingAction.item.conflictAtDestination}</p>
         )}
+        <label className="confirm-check">
+          <input type="checkbox" checked={hashChecked} onChange={event => setHashChecked(event.target.checked)} />
+          <span>Conferi o SHA-256 e o destino.</span>
+        </label>
       </Modal>
     )}
   </>

@@ -28,6 +28,7 @@ export function ResultPage({ id, port, inspect }: {
   const [coverage, setCoverage] = useState<ReadStatus | 'gaps' | ''>('')
   const [page, setPage] = useState(0)
   const [focusSubject, setFocusSubject] = useState<string>()
+  const [selected, setSelected] = useState<string>()
   const resultPanel = useRef<HTMLDivElement>(null)
   useEffect(() => {
     let disposed = false
@@ -59,6 +60,7 @@ export function ResultPage({ id, port, inspect }: {
 
   function clear() { setSearch(''); setAssessment(''); setCoverage(''); setPage(0) }
   function open(item: Inspection) {
+    setSelected(item.subjectId)
     if (entry) inspect(item, { ...entry.report, reviews: entry.reviews }, entry.graph.nodes.some(node => node.subjectId === item.subjectId) ? id => {
       setFocusSubject(id)
       setTab('result-graph')
@@ -125,7 +127,9 @@ export function ResultPage({ id, port, inspect }: {
         <thead><tr><th scope="col">Arquivo</th><th scope="col">Avaliação</th><th scope="col">Cobertura</th><th scope="col">Motivo</th></tr></thead>
         <tbody>{rows.slice(effectivePage * pageSize, (effectivePage + 1) * pageSize).map(item => {
           const finding = findings.get(item.subject_id)
-          return <tr key={item.subject_id}>
+          // A linha toda abre o Inspetor; o botão do nome continua sendo o alvo de teclado. Arrastar para selecionar texto não abre.
+          return <tr key={item.subject_id} className="row-open" data-selected={selected === item.subject_id || undefined}
+            onClick={event => { if (!(event.target as HTMLElement).closest('button') && !String(getSelection())) open({ subjectId: item.subject_id }) }}>
             <td><button type="button" className="text-button file-button" onClick={() => open({ subjectId: item.subject_id })}>
               <FileIcon format={item.format} />{fileName(item.locator)}</button>
               {item.parent_id && <small>Objeto interno</small>}</td>

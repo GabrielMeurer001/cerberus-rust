@@ -77,6 +77,7 @@ export function Modal({
   cancelLabel = 'Continuar análise',
   confirmLabel = 'Confirmar cancelamento',
   confirmTone = 'danger',
+  confirmDisabled = false,
 }: {
   title: string
   children: ReactNode
@@ -85,6 +86,7 @@ export function Modal({
   cancelLabel?: string
   confirmLabel?: string
   confirmTone?: 'danger' | 'primary'
+  confirmDisabled?: boolean
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const id = useId()
@@ -99,7 +101,7 @@ export function Modal({
     <div className="modal-body">{children}</div>
     <div className="modal-actions">
       <button type="button" className="button secondary" onClick={close} autoFocus>{cancelLabel}</button>
-      <button type="button" className={'button ' + confirmTone} onClick={confirm}>{confirmLabel}</button>
+      <button type="button" className={'button ' + confirmTone} onClick={confirm} disabled={confirmDisabled}>{confirmLabel}</button>
     </div>
   </dialog>
 }

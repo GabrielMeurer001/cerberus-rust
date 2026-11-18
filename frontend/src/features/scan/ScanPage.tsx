@@ -32,6 +32,9 @@ export function ScanPage({ session, data, sync, syncError, retry, cancel, inspec
   const burst = session.total !== null && session.total >= 1000
   const animate = active && !paused && !burst && sync === 'live' && animateBatch && (data?.seq ?? -1) > resumeCursor
   const percent = session.total ? Math.min(100, Math.floor(session.examined / session.total * 100)) : undefined
+  // Ativa sem total = poça (desconhecido); encerrada = estado final congelado no nível real.
+  const liquidState = active ? session.total === null ? 'unknown' : 'running' : session.state
+  const fill = liquidState === 'unknown' || session.state === 'completed' ? 100 : percent ?? 0
   const terminalMessage = session.reason ?? (session.state === 'completed_with_errors' ?
     'A análise encerrou com erros de análise. Consulte as lacunas no relatório.' : 'O relatório está pronto para consulta.')
   const availableReport = !active && (session.state !== 'failed' && session.state !== 'cancelled' || session.examined > 0)
@@ -72,10 +75,14 @@ export function ScanPage({ session, data, sync, syncError, retry, cancel, inspec
       </div>
       <div className="progress-meta"><span>{number(session.examined)}{session.total === null ? '' : ' de ' + number(session.total)} objetos examinados</span>
         <strong className="mono">{percent === undefined ? 'Total em definição' : percent + '%'}</strong></div>
-      <div className="progress-track" role="progressbar" aria-label="Objetos examinados" aria-valuemin={0} aria-valuemax={session.total ?? 100}
+      <div className="liquid-track" data-state={liquidState} role="progressbar" aria-label="Objetos examinados" aria-valuemin={0} aria-valuemax={session.total ?? 100}
         aria-valuenow={session.total === null ? undefined : session.examined}
-        aria-valuetext={session.total === null ? 'Total em definição' : session.examined + ' de ' + session.total + ' objetos'}>
-        <div style={{ transform: 'scaleX(' + (percent ?? 0) / 100 + ')' }} />
+        aria-valuetext={(session.total === null ? 'Total em definição' : session.examined + ' de ' + session.total + ' objetos') +
+          (active ? '' : ' · ' + stateLabels[session.state])}>
+        <div className="liquid" style={{ transform: 'translateX(' + (fill - 100) + '%)' }} aria-hidden="true">
+          <span className="liquid-wave back" /><span className="liquid-wave" /><span className="liquid-body" /><i className="liquid-edge" />
+        </div>
+        <span className="liquid-hatch" aria-hidden="true" /><span className="liquid-shine" aria-hidden="true" />
       </div>
     </section>
     {sync === 'syncing' && <Banner>{data ? 'Ressincronizando…' : 'Preparando análise…'}</Banner>}

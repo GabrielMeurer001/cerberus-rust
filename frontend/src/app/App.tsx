@@ -21,7 +21,7 @@ import { ScanPage } from '../features/scan/ScanPage'
 import { Settings, type MotionSetting } from '../features/settings/SettingsPage'
 import { ChatController } from '../state/chat-controller'
 import { ScanController } from '../state/scan-controller'
-import { DecorCat, getCatProfile, isCatId, PixelEmblem, SleepyCushionCat, type CatId } from '../ui/PixelMascot'
+import { DecorCat, getCatProfile, isCatId, PixelEmblem, type CatId } from '../ui/PixelMascot'
 import { Badge, Empty, PageHeading } from '../ui/primitives'
 import { navigation, navigationGroups, tips } from './navigation'
 
@@ -271,7 +271,11 @@ export function App() {
           </ul>
         </div>)}
       </nav>
-      <div className="sidebar-cat" aria-hidden="true"><SleepyCushionCat size={124} /></div>
+      <div className="sidebar-status" data-active={Boolean(active && session)} aria-live="polite">
+        <span className="sidebar-status-label">Estado</span>
+        <span className="sidebar-status-text">{active && session ? 'Analisando ' + session.title +
+          (session.total === null ? '' : ' · ' + session.examined + ' de ' + session.total) : 'Nada em análise'}</span>
+      </div>
       <div className="sidebar-footer">
         <label className="lofi-toggle"><input type="checkbox" checked={crt} onChange={event => toggleCrt(event.target.checked)} /><span>Modo lo-fi</span></label>
         <span className="sidebar-version"><span className="local-dot" aria-hidden="true" />Offline · {activeCat.name} · v0.2.0</span>
