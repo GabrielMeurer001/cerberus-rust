@@ -1,8 +1,11 @@
 import { ChevronRight, Lightbulb, Radio } from 'lucide-react'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { IndexedChatStore, MemoryChatStore } from '../adapters/chat-store'
+import { KnowledgeSimulator } from '../adapters/knowledge-simulator'
 import { LocalProjectStore } from '../adapters/project-store'
 import { Simulator, type Scenario } from '../adapters/simulator'
 import { isActive } from '../domain/contracts'
+import type { ChatFont } from '../domain/chat'
 import type { AskScope } from '../domain/knowledge'
 import { organize, type Project } from '../domain/projects'
 import { CompanionsPage } from '../features/companions/CompanionsPage'
@@ -16,6 +19,7 @@ import { NewScan } from '../features/scan/NewScanPage'
 import { ResultPage } from '../features/scan/ResultPage'
 import { ScanPage } from '../features/scan/ScanPage'
 import { Settings, type MotionSetting } from '../features/settings/SettingsPage'
+import { ChatController } from '../state/chat-controller'
 import { ScanController } from '../state/scan-controller'
 import { DecorCat, getCatProfile, isCatId, PixelEmblem, SleepyCushionCat, type CatId } from '../ui/PixelMascot'
 import { Badge, Empty, PageHeading } from '../ui/primitives'
@@ -25,11 +29,13 @@ const historyMode = new URLSearchParams(location.search).get('historico')
 const projectStore = new LocalProjectStore()
 const tipOfDay = tips[Math.floor(Date.now() / 86_400_000) % tips.length]
 const controller = new ScanController(new Simulator(historyMode === 'vazio' ? 'empty' : historyMode === 'erro' ? 'error' : 'seed'))
+const chat = new ChatController(new KnowledgeSimulator(), controller.port, new IndexedChatStore(), new MemoryChatStore())
 const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)')
 const motionKey = 'cerberus.motion'
 const crtKey = 'cerberus.crt'
 const catKey = 'cerberus.cat'
 const homeNameKey = 'cerberus.homeName'
+const chatFontKey = 'cerberus.chatFont'
 const defaultHomeName = 'Cerberus'
 const getRoute = () => window.location.hash.slice(2) || 'inicio'
 const routeSubscription = (update: () => void) => {
@@ -71,6 +77,13 @@ const initialHomeName = () => {
     return defaultHomeName
   }
 }
+const initialChatFont = (): ChatFont => {
+  try {
+    return localStorage.getItem(chatFontKey) === 'pixel' ? 'pixel' : 'normal'
+  } catch {
+    return 'normal'
+  }
+}
 
 export function App() {
   const route = useSyncExternalStore(routeSubscription, getRoute)
@@ -80,11 +93,12 @@ export function App() {
   const [crt, setCrt] = useState(initialCrt)
   const [catId, setCatId] = useState<CatId>(initialCat)
   const [homeName, setHomeName] = useState(initialHomeName)
+  const [chatFont, setChatFont] = useState(initialChatFont)
+  const [chatFontTemporary, setChatFontTemporary] = useState(false)
   const [settingStatus, setSettingStatus] = useState('')
   const [hidden, setHidden] = useState(document.hidden)
   const [inspector, setInspector] = useState<InspectorData>()
   const [projects, setProjects] = useState<Project[]>(() => projectStore.load())
-  const [knowledgeContext, setKnowledgeContext] = useState<{ sessionId: string; scope: AskScope }>()
   const origin = useRef<HTMLElement | null>(null)
   const main = useRef<HTMLElement>(null)
   const lastRoute = useRef(route)
@@ -153,6 +167,16 @@ export function App() {
     }
   }
 
+  function changeChatFont(next: ChatFont) {
+    setChatFont(next)
+    try {
+      localStorage.setItem(chatFontKey, next)
+      setChatFontTemporary(false)
+    } catch {
+      setChatFontTemporary(true)
+    }
+  }
+
   function updateProjects(next: Project[]) {
     setProjects(next)
     projectStore.save(next)
@@ -178,7 +202,7 @@ export function App() {
   }
 
   function askInKnowledge(sessionId: string, scope: AskScope) {
-    setKnowledgeContext({ sessionId, scope })
+    chat.start({ sessionId, subjectId: scope.subject.subject_id })
     window.location.hash = '/knowledge'
   }
 
@@ -207,9 +231,8 @@ export function App() {
     if (section === 'knowledge') return <KnowledgePage
       history={view.history}
       currentPacket={view.data}
-      port={controller.port}
-      initialContext={knowledgeContext}
-      onConsumeContext={() => setKnowledgeContext(undefined)}
+      chat={chat}
+      font={chatFont}
       catId={catId}
     />
     if (section === 'configuracoes') return <Settings
@@ -221,6 +244,9 @@ export function App() {
       homeName={homeName}
       onChangeHomeName={changeHomeName}
       defaultHomeName={defaultHomeName}
+      chatFont={chatFont}
+      onChangeChatFont={changeChatFont}
+      chatFontTemporary={chatFontTemporary}
     />
     return <><PageHeading title="Página indisponível" /><section className="panel"><Empty title="Destino indisponível"
       action={<a className="button secondary compact" href="#/inicio">Voltar ao Dashboard</a>}>As sessões desta demonstração existem durante a visita atual.</Empty></section></>
@@ -251,7 +277,7 @@ export function App() {
         <span className="sidebar-version"><span className="local-dot" aria-hidden="true" />Offline · {activeCat.name} · v0.2.0</span>
       </div>
     </aside>
-    <div className="workspace">
+    <div className="workspace" data-section={section}>
       <header className="topbar">
         <div className="breadcrumb"><span>{displayHomeName}</span><ChevronRight size={16} aria-hidden="true" /><span>{pageLabel}</span></div>
         <div className="topbar-status">
@@ -260,13 +286,14 @@ export function App() {
         </div>
       </header>
       <main ref={main} id="conteudo" tabIndex={-1}>
-        <div className={section === 'knowledge' ? 'page page-full' : 'page'} key={route}>{page()}</div>
+        <div className={section === 'knowledge' ? 'page page-full' : section === 'configuracoes' ? 'page page-settings' : 'page'}
+          key={route}>{page()}</div>
       </main>
-      <footer className="tip-bar">
+      {section !== 'knowledge' && section !== 'configuracoes' && <footer className="tip-bar">
         <Lightbulb size={18} aria-hidden="true" />
         <p><strong>Dica do dia:</strong> {tipOfDay}</p>
         <span className="tip-cat" aria-hidden="true"><DecorCat kind="walk" size={64} /></span>
-      </footer>
+      </footer>}
     </div>
     {inspector && <Inspector value={inspector} close={closeInspector} askInKnowledge={askInKnowledge} key={inspector.selection.subjectId + ':' + inspector.selection.evidenceId} />}
   </div>

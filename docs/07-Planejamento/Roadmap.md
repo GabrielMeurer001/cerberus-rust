@@ -26,3 +26,5 @@ Manter a trilha crítica curta. Fases opcionais podem seguir em pesquisa após s
 | P4 Cerberus Knowledge | Planejamento em F0, **congelado até a F2 entregue**. Acesso a evidências depende do contrato operacional de F3. | [Trilha K0–K8](../11-Knowledge/Roadmap.md), com coleção oficial, pesquisa offline e evolução opcional para RAG, personalização e pacotes. | [Critérios KN-AC01 a KN-AC10](../11-Knowledge/Criterios-de-Aceite.md) por fase. O scanner inicial tem ciclo de entrega próprio. |
 
 A primeira fatia, [EXP-01](../09-Experimentos/Primeira-Fatia.md), está encerrada. A contenção do worker está no [ADR-009](../08-ADRs/ADR-009-Contencao-do-Worker.md); o [fuzzing](../09-Experimentos/Fuzzing.md) fechou `SEC-01`. A próxima frente é o corpus local e a F2. Formatos de jogos, quarentena, comportamento, modelos de bytes e serviço privilegiado exigem decisão própria com benefício e custo observados.
+
+O [plano do chat do protótipo](Plano-Chat-do-Prototipo.md) cobre novas conversas, histórico local e fonte do campo de escrita na interface simulada. A integração com o núcleo segue os pré-requisitos de F4 e K6.

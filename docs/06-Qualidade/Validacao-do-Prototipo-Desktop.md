@@ -38,6 +38,26 @@ Build verificada com `npm run build` e `npm run lint`. Foram aprovados sete test
 - [Testes de contrato e projeção](../../frontend/tests/contract.test.ts), [cenários no Edge](../../frontend/tests/app.e2e.ts) e [carga com métricas brutas](../../frontend/tests/load.e2e.ts).
 - [100 amostras da repetição de carga](evidencias/UX-DESKTOP-01-rajada.json). A latência vai do clique de zoom até o segundo callback de quadro. O heap usado foi amostrado via CDP após cada interação.
 
+## Entrega do chat · 18/11/2026
+
+Escopo R1, dados simulados e revisão local da implementação descrita no [plano do chat](../07-Planejamento/Plano-Chat-do-Prototipo.md). Execução em `frontend/` no Windows build 26200, com Node.js 24.16.0, npm 11.13.0 e Edge 157.0.4341.60. `npm run lint` e `npm run build` passaram. `npm test` passou 18 testes e `npm run test:e2e` passou 16. A rajada de 1.000 arquivos e 400 nós mediu p95 de 13,4 ms e pico de heap JS de 35,7 MiB. A repetição focada em `chat.e2e.ts` passou os cinco cenários, incluindo as asserções de versão de fonte indisponível e de tráfego e console durante o uso do Inspetor.
+
+| Critério | Resultado observado | Status |
+| --- | --- | --- |
+| Leitura, fonte e acessibilidade automatizada | A área de mensagens atingiu pelo menos 500 px de altura a 1.440 × 900 e 300 px a 720 × 450. O corpo das mensagens ficou em fonte normal de 16 px. A fonte do campo persistiu após recarga, com texto acentuado e emoji preservados. Axe em Chat, Configurações e Histórico sem violações reportadas. | PASS na matriz automatizada |
+| Conversas e histórico | Nova conversa preservou a anterior, manteve rascunhos por conversa e recuperou o diálogo após recarga. Seleção e cancelamento devolveram o foco. Remoção confirmada persistiu após reabrir a página. | PASS na matriz executada |
+| `DB-01` e `DB-02` do chat | A revisão do adaptador confirmou que os stores recebem a transcrição projetada pelo controlador e comparam identidade, revisão e contagem esperadas. Duas abas gravaram sem sobrescrever. Após interrupção e quota simulada, a reabertura manteve a última gravação confirmada. A repetição não duplicou a interação. Versão futura preservou os dados e ativou o adaptador em memória. O teste em memória confirmou que um envio tardio não recria uma conversa removida. | PASS para a integridade dos casos executados |
+| `KN-AC02`, `KN-AC03`, `KN-AC06`, `KN-AC10` e `SEC-02` do chat | Fontes e abstenção sobreviveram à recarga. A versão de fonte indisponível apareceu com o aviso previsto. O Inspetor manteve evidência e cobertura na sessão autorizada. O teste de corrida com IDs de objeto coincidentes conservou o escopo da conversa ativa. A projeção durável continha somente o marcador contextual. Zero requisições externas ou ocorrências do identificador sentinela no tráfego e console da matriz de chat. | PASS no fluxo simulado executado |
+| Acessibilidade manual e durabilidade física | Faltam a sessão com Narrador, o zoom manual de 200%, a quota física e o encerramento forçado do navegador. As falhas de escrita foram reproduzidas por injeção controlada. | NOT TESTED para esses cenários |
+
+Evidências reproduzíveis em [chat.e2e.ts](../../frontend/tests/chat.e2e.ts) e [chat.test.ts](../../frontend/tests/chat.test.ts). A validação do contexto operacional real segue a trilha [K6](../11-Knowledge/Roadmap.md).
+
+### Ajuste de layout
+
+Verificação no Edge em 1.440 × 900, 1.366 × 768 e 720 × 450 confirmou que Chat e Configurações cabem sem rolagem da página. A transcrição recolhida mediu 557, 425 e 146 px de altura, respectivamente. As mensagens e a biblioteca usam rolagem interna. Em 720 × 450, os controles de contexto e sugestões abrem por teclado, um de cada vez, com o campo de escrita visível. As quatro seções de Configurações e o feedback de gravação ficam na janela compacta. Em telas estreitas, Configurações passa a uma coluna com rolagem na página para manter os controles legíveis.
+
+O teste de regressão confirma também que, em 320 × 480, o campo de escrita está visível, a área das mensagens mantém pelo menos 90 px e a página não tem rolagem horizontal. Lint, build, 18 testes unitários e 17 testes no Edge passaram. O p95 da carga foi de 13,8 ms. Após o ajuste específico para telas estreitas, a repetição focada passou os seis [cenários do chat](../../frontend/tests/chat.e2e.ts). Zoom manual de 200% e leitor de tela seguem `NOT TESTED`.
+
 ## Dependências
 
 `npm audit --omit=dev` encontrou zero avisos. O audit completo apontou um aviso transitivo de alta severidade em `picomatch` no ferramental de desenvolvimento, com múltiplos pacotes dependentes e sem versão corrigida publicada. Os padrões de arquivos usados pelo ferramental são fixos no projeto e ficam fora da interface distribuída. [GHSA-fc5q-39xc-vjpf](https://github.com/advisories/GHSA-fc5q-39xc-vjpf)
