@@ -24,7 +24,7 @@ Guardar cada relatório de `cerberus scan` num histórico local durável e consu
 
 | Camada | Peça | Responsabilidade |
 | --- | --- | --- |
-| `src/domain/history.rs` | `HistoryStore` (trait), `ScanRecord`, `HistoryError` | Porta sem I/O. `ScanRecord` é a projeção calculada em Rust: relatório canônico, SHA-256 dele e linhas estruturais (sujeitos, achados, evidências). |
+| `src/domain/history.rs` | `HistoryStore` (trait), `ScanRecord`, `HistoryError` | Porta sem I/O. `ScanRecord` é o relatório validado, o JSON canônico e o SHA-256 dele, calculados em Rust; o adaptador só copia campos para colunas, sem interpretar. |
 | `src/history.rs` | `record_scan`, `find_by_sha256`, `show`, `list` | Casos de uso. Valida o relatório antes de gravar: versão de esquema, IDs únicos, toda evidência e todo achado apontam para sujeito existente, `evidence_refs` existem. Decide a idempotência. |
 | `src/store/memory.rs` | `MemoryHistory` | Adaptador de referência para testes de paridade. |
 | `src/store/sqlite.rs` | `SqliteHistory` | Adaptador SQLite: migrações versionadas, uma transação por relatório, consultas parametrizadas. |

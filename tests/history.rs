@@ -1,0 +1,268 @@
+//! T-HIST: histórico de análises sobre a porta `HistoryStore` (F3, ADR-001, DB-01).
+
+use std::cell::Cell;
+
+use cerberus::domain::contract::{
+    Assessment, Evidence, EvidenceCategory, Finding, Format, Indicator, ReadStatus, SCHEMA_VERSION,
+    ScanReport, Subject,
+};
+use cerberus::domain::history::{HistoryStore, ScanRecord, StoreError};
+use cerberus::history::{self, HistoryError, Recorded};
+use cerberus::store::memory::MemoryHistory;
+
+const SHA_A: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+const SHA_B: &str = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+
+fn subject(id: &str, parent: Option<&str>, sha: &str) -> Subject {
+    let mut s = Subject::new(id, parent.map(str::to_string), format!("C:\\mods\\{id}"));
+    s.sha256 = Some(sha.into());
+    s.format = Format::Zip;
+    s.read_status = ReadStatus::Complete;
+    s
+}
+
+/// Relatório sintético: um ZIP `s0` com um objeto interno `s1` de hash `inner`.
+fn report(scan_id: &str, started: u64, inner: &str, assessment: Assessment) -> ScanReport {
+    ScanReport {
+        schema_version: SCHEMA_VERSION.into(),
+        scan_id: scan_id.into(),
+        tool_version: "0.1.0".into(),
+        policy_version: "0.3.0".into(),
+        started_unix_ms: started,
+        duration_ms: 5,
+        subjects: vec![subject("s0", None, SHA_B), subject("s1", Some("s0"), inner)],
+        evidence: vec![Evidence {
+            evidence_id: "e1".into(),
+            subject_id: "s1".into(),
+            origin: "yara-x:regras@teste".into(),
+            origin_version: "teste".into(),
+            category: EvidenceCategory::Observation,
+            description: "regra sintética".into(),
+            indicator: Some(Indicator::SuspiciousPattern),
+        }],
+        findings: vec![Finding {
+            finding_id: "f1".into(),
+            subject_id: "s1".into(),
+            policy_version: "0.3.0".into(),
+            assessment,
+            engines_applied: vec!["yara-x:regras@teste".into()],
+            evidence_refs: vec!["e1".into()],
+            reason: "sintético".into(),
+        }],
+    }
+}
+
+fn ids(reports: &[ScanReport]) -> Vec<&str> {
+    reports.iter().map(|r| r.scan_id.as_str()).collect()
+}
+
+type Seen = (String, String, Option<Assessment>);
+
+fn sightings(store: &impl HistoryStore, sha: &str) -> Vec<Seen> {
+    history::find_by_sha256(store, sha)
+        .unwrap()
+        .into_iter()
+        .map(|s| (s.scan_id, s.subject_id, s.assessment))
+        .collect()
+}
+
+fn expect(rows: &[(&str, &str, Option<Assessment>)]) -> Vec<Seen> {
+    rows.iter()
+        .map(|&(scan, subject, a)| (scan.into(), subject.into(), a))
+        .collect()
+}
+
+/// Simula outro escritor: a primeira leitura não vê o registro que a escrita encontra.
+struct Racy {
+    inner: MemoryHistory,
+    hide_once: Cell<bool>,
+}
+
+impl HistoryStore for Racy {
+    fn get(&self, scan_id: &str) -> Result<Option<ScanRecord>, StoreError> {
+        if self.hide_once.replace(false) {
+            return Ok(None);
+        }
+        self.inner.get(scan_id)
+    }
+    fn insert(&mut self, record: &ScanRecord) -> Result<(), StoreError> {
+        self.inner.insert(record)
+    }
+    fn with_sha256(&self, sha256: &str) -> Result<Vec<ScanRecord>, StoreError> {
+        self.inner.with_sha256(sha256)
+    }
+    fn page(&self, offset: usize, limit: usize) -> Result<Vec<ScanRecord>, StoreError> {
+        self.inner.page(offset, limit)
+    }
+}
+
+/// Casos da porta. Recebe o adaptador para que a F3.2 rode a mesma tabela no SQLite (paridade).
+fn t_hist_01_cases(store: &mut impl HistoryStore) {
+    let r1 = report("scan-1", 1_000, SHA_A, Assessment::Suspicious);
+    let r2 = report("scan-2", 3_000, SHA_A, Assessment::Suspicious);
+    let r3 = report("scan-3", 2_000, SHA_B, Assessment::NoEvidenceDetected);
+
+    // grava-e-rele
+    assert_eq!(
+        history::record_scan(store, &r1),
+        Ok(Recorded::New),
+        "T-HIST-01/grava-e-rele"
+    );
+    assert_eq!(
+        history::show(store, "scan-1"),
+        Ok(Some(r1.clone())),
+        "T-HIST-01/grava-e-rele"
+    );
+    assert_eq!(
+        history::show(store, "nao-existe"),
+        Ok(None),
+        "T-HIST-01/inexistente"
+    );
+
+    // mesmo-conteudo-idempotente
+    assert_eq!(
+        history::record_scan(store, &r1),
+        Ok(Recorded::AlreadyPresent),
+        "T-HIST-01/mesmo-conteudo-idempotente"
+    );
+
+    // mesmo-id-outro-conteudo
+    let mut changed = r1.clone();
+    changed.duration_ms = 99;
+    assert_eq!(
+        history::record_scan(store, &changed),
+        Err(HistoryError::Conflict("scan-1".into())),
+        "T-HIST-01/mesmo-id-outro-conteudo"
+    );
+    assert_eq!(
+        history::show(store, "scan-1"),
+        Ok(Some(r1.clone())),
+        "T-HIST-01/conflito-preserva"
+    );
+
+    // Relatórios recusados pelo domínio: (caso, mutação). Nada pode ser gravado.
+    type Mutation = fn(&mut ScanReport);
+    let invalid: [(&str, Mutation); 8] = [
+        ("versao-incompativel", |r| r.schema_version = "1.0.0".into()),
+        ("scan-id-vazio", |r| r.scan_id = " ".into()),
+        ("objeto-repetido", |r| {
+            r.subjects[1].subject_id = "s0".into()
+        }),
+        ("pai-inexistente", |r| {
+            r.subjects[1].parent_id = Some("s9".into())
+        }),
+        ("evidencia-sem-objeto", |r| {
+            r.evidence[0].subject_id = "s9".into()
+        }),
+        ("evidencia-repetida", |r| {
+            let copy = r.evidence[0].clone();
+            r.evidence.push(copy)
+        }),
+        ("achado-sem-objeto", |r| {
+            r.findings[0].subject_id = "s9".into()
+        }),
+        ("achado-com-referencia-quebrada", |r| {
+            r.findings[0].evidence_refs = vec!["e9".into()]
+        }),
+    ];
+    for (name, mutate) in invalid {
+        let mut bad = report(&format!("bad-{name}"), 500, SHA_A, Assessment::Suspicious);
+        mutate(&mut bad);
+        assert!(
+            matches!(
+                history::record_scan(store, &bad),
+                Err(HistoryError::Invalid(_))
+            ),
+            "T-HIST-01/{name}"
+        );
+        assert_eq!(
+            history::show(store, &bad.scan_id),
+            Ok(None),
+            "T-HIST-01/{name}: gravou"
+        );
+    }
+
+    history::record_scan(store, &r2).unwrap();
+    history::record_scan(store, &r3).unwrap();
+
+    // busca-por-hash: objeto interno visto em duas análises, mais recente primeiro.
+    assert_eq!(
+        sightings(store, SHA_A),
+        expect(&[
+            ("scan-2", "s1", Some(Assessment::Suspicious)),
+            ("scan-1", "s1", Some(Assessment::Suspicious)),
+        ]),
+        "T-HIST-01/busca-por-hash"
+    );
+    assert_eq!(
+        sightings(store, &SHA_A.to_ascii_uppercase()),
+        sightings(store, SHA_A),
+        "T-HIST-01/busca-por-hash-maiusculas"
+    );
+    // Objeto sem achado próprio (o ZIP) aparece sem avaliação; em scan-3 o filho também casa.
+    assert_eq!(
+        sightings(store, SHA_B),
+        expect(&[
+            ("scan-2", "s0", None),
+            ("scan-3", "s0", None),
+            ("scan-3", "s1", Some(Assessment::NoEvidenceDetected)),
+            ("scan-1", "s0", None),
+        ]),
+        "T-HIST-01/objeto-sem-achado"
+    );
+    assert!(
+        matches!(
+            history::find_by_sha256(store, "abc"),
+            Err(HistoryError::Invalid(_))
+        ),
+        "T-HIST-01/hash-invalido"
+    );
+
+    // pagina-ordenada: horário decrescente, páginas sem sobreposição.
+    assert_eq!(
+        ids(&history::list(store, 0, 2).unwrap()),
+        ["scan-2", "scan-3"],
+        "T-HIST-01/pagina-ordenada"
+    );
+    assert_eq!(
+        ids(&history::list(store, 2, 2).unwrap()),
+        ["scan-1"],
+        "T-HIST-01/pagina-ordenada"
+    );
+    for limit in [0, history::MAX_PAGE + 1] {
+        assert!(
+            matches!(
+                history::list(store, 0, limit),
+                Err(HistoryError::Invalid(_))
+            ),
+            "T-HIST-01/limite-de-pagina-{limit}"
+        );
+    }
+}
+
+#[test]
+fn t_hist_01_porta_grava_rele_e_recusa_o_que_o_dominio_recusa() {
+    t_hist_01_cases(&mut MemoryHistory::default());
+
+    // corrida-entre-escritores: a escrita acha o registro que a leitura não viu e decide de novo.
+    let r = report("scan-r", 1, SHA_A, Assessment::Suspicious);
+    let mut inner = MemoryHistory::default();
+    history::record_scan(&mut inner, &r).unwrap();
+    let mut racy = Racy {
+        inner,
+        hide_once: Cell::new(true),
+    };
+    assert_eq!(
+        history::record_scan(&mut racy, &r),
+        Ok(Recorded::AlreadyPresent),
+        "T-HIST-01/corrida-entre-escritores"
+    );
+    let mut other = r.clone();
+    other.duration_ms = 7;
+    racy.hide_once.set(true);
+    assert_eq!(
+        history::record_scan(&mut racy, &other),
+        Err(HistoryError::Conflict("scan-r".into())),
+        "T-HIST-01/corrida-com-conflito"
+    );
+}

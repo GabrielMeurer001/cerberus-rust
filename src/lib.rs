@@ -5,8 +5,12 @@ pub mod domain;
 pub mod engines;
 /// Ledger de avaliação: orquestra rodadas sobre um corpus e compara resultados (ADR-008).
 pub mod eval;
+/// Histórico de análises: casos de uso sobre a porta `domain::history` (F3).
+pub mod history;
 pub mod parsers;
 pub mod scan;
+/// Adaptadores de persistência do histórico (F3, ADR-001).
+pub mod store;
 /// Worker isolado para interpretar bytes não confiáveis (F1b).
 pub mod worker;
 

@@ -1,0 +1,44 @@
+//! Porta do histórico de análises (F3, ADR-001). O caso de uso em `crate::history` decide;
+//! o adaptador só guarda e devolve registros prontos.
+
+use super::contract::ScanReport;
+
+/// Relatório validado e serializado pelo caso de uso, pronto para persistir.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ScanRecord {
+    pub report: ScanReport,
+    /// SHA-256 de `canonical_json`; identifica o conteúdo para a idempotência.
+    pub report_sha256: String,
+    /// `serde_json` do relatório, a fonte da verdade no adaptador.
+    pub canonical_json: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum StoreError {
+    /// Já existe registro com esse `scan_id` (unicidade de identidade técnica).
+    Duplicate(String),
+    /// Falha do armazenamento, sem interpretação de domínio.
+    Backend(String),
+}
+
+impl std::fmt::Display for StoreError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Duplicate(id) => write!(f, "scan_id {id} já existe no armazenamento"),
+            Self::Backend(e) => write!(f, "armazenamento: {e}"),
+        }
+    }
+}
+
+impl std::error::Error for StoreError {}
+
+/// Operações estruturais do histórico. Ordem das listas: `started_unix_ms` decrescente, depois
+/// `scan_id` crescente, igual em todo adaptador (paridade, DB-01).
+pub trait HistoryStore {
+    fn get(&self, scan_id: &str) -> Result<Option<ScanRecord>, StoreError>;
+    /// Grava o registro inteiro ou nada; `Duplicate` se o `scan_id` já existe.
+    fn insert(&mut self, record: &ScanRecord) -> Result<(), StoreError>;
+    /// Registros com algum objeto cujo `sha256` é exatamente o informado.
+    fn with_sha256(&self, sha256: &str) -> Result<Vec<ScanRecord>, StoreError>;
+    fn page(&self, offset: usize, limit: usize) -> Result<Vec<ScanRecord>, StoreError>;
+}
