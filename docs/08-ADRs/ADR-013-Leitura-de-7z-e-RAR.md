@@ -33,9 +33,21 @@ updated: 2026-11-18
 
 **Riscos aceitos.**
 - **Código C++ de terceiros no worker.** Contido, mas fora do libFuzzer, porque o alvo de fuzzing roda sem o extrator; aqui ele só passa pelas 1.000 mutações do `T-FUZ-01`. O libFuzzer do 7z também ficou BLOCKED (DLL do `sevenz-rust2`, ver [EXP-03](../09-Experimentos/Fuzzing.md)).
-- **Licença do UnRAR.** Permite extrair e redistribuir o código de extração, e proíbe usá-lo para recriar o compressor RAR; o Cerberus só extrai. Revisar a licença antes de cada lançamento (F5).
+- **Licença do UnRAR** (revisada em 2026-11-18, ver abaixo).
 - **Tempo.** Em 7z sólido, a descompressão de dados pulados conta só no prazo do worker, não no orçamento de expansão.
 - **Sem RAR 4 nos testes.** Os testes montam RAR 5 sintético sem compressão; RAR 4 e RAR comprimido só são exercitados com o corpus de mods.
+
+**Revisão da licença (2026-11-18).** Fonte: `vendor/unrar/license.txt` e `acknow.txt` do `unrar_sys` 0.5.8, que traz o UnRAR 7.1 (2024) com 4 patches dos mantenedores da crate, ou seja, código modificado.
+
+- **Uso:** permitido para tratar arquivos RAR, sem custo. A licença proíbe usar o código para criar um compactador compatível com RAR ou recriar o algoritmo de compressão. O Cerberus só extrai.
+- **Distribuição:** o código modificado pode ir dentro de outro software se o parágrafo 2 da licença for reproduzido na íntegra na licença ou na documentação e nos comentários do código. Feito em [THIRD_PARTY_NOTICES.md](../../THIRD_PARTY_NOTICES.md) e no cabeçalho de `src/rar.rs`.
+- **CRC32 da Intel (BSD), dentro do UnRAR:** binário exige reproduzir o aviso de copyright, as condições e a isenção, o que também está em `THIRD_PARTY_NOTICES.md`.
+- **Compatibilidade:** a licença do UnRAR não é livre (restringe o uso), mas não contamina o código MIT/Apache do Cerberus. O binário passa a carregar os dois conjuntos de termos, e quem redistribui fica sujeito aos do UnRAR.
+
+**Obrigações por release (F5):**
+1. Anexar `THIRD_PARTY_NOTICES.md` ao lado do binário.
+2. Declarar no SBOM o UnRAR com licença própria (`LicenseRef-UnRAR`), porque o `unrar_sys` aparece só como MIT/Apache.
+3. Conferir a versão do UnRAR e os avisos de segurança dele antes de publicar. O Cerberus nunca extrai para disco (só para memória, na pasta privada do contêiner), o que neutraliza falhas de travessia de caminho na extração, mas não falhas de memória no descompressor.
 
 **Verificação.**
 - `T-SZ-01`: 7z com PE e texto, dentro de ZIP, acima do orçamento de bytes e de entradas, truncado, com nome repetido e pelo worker.
