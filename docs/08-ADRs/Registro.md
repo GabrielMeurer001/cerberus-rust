@@ -16,5 +16,8 @@ updated: 2026-11-17
 | ADR-002 | [Núcleo local e fronteira de parser](ADR-002-Nucleo-e-fronteiras.md) | DECISÃO PROVISÓRIA. Limites do produto e princípio estático registrados separadamente no ADR. | `EXP-01`, isolamento observado e necessidade real de concorrência. |
 | ADR-003 | [Persistência, eventos e projeção](ADR-003-Persistencia-e-Grafo.md) | DECISÃO PROVISÓRIA | `EXP-02`, recuperação e consultas representativas. |
 | ADR-004 | [Evidência, cobertura e classificação](ADR-004-Evidencia-e-Cobertura.md) | DECISÃO PROVISÓRIA | Corpus benigno, contrato e matriz de resultados verificados. |
+| ADR-005 | [Busca offline do Knowledge](ADR-005-Busca-do-Knowledge.md) | DECISÃO PROVISÓRIA | Benchmark de recuperação, recursos e isolamento em K2/K3. |
+| ADR-006 | [Pacotes e atualizações do Knowledge](ADR-006-Pacotes-do-Knowledge.md) | DECISÃO PROVISÓRIA | Formato, licença, assinatura, recuperação e preservação de dados em K5. |
+| ADR-007 | [Acesso do Knowledge a evidências](ADR-007-Knowledge-e-Evidencias.md) | DECISÃO PROVISÓRIA | Contrato do scanner, autorização e separação de origens verificados em K6. |
 
 Use o [modelo de ADR](../99-Templates/Engenharia.md) quando uma mudança alterar um contrato ou cruzar fronteira de confiança. Mantenha decisões substituídas no histórico com link para a sucessora. IDs deste registro pertencem ao repositório. Os PDFs propõem séries de IDs que servem apenas como referência.

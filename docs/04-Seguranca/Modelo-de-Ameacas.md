@@ -25,3 +25,5 @@ Ativos são o host e seus arquivos, o escopo autorizado, a integridade e disponi
 | Detonação em contexto inadequado afeta host | E, I | Análise inerte. AppContainer serve ao confinamento do parser e Job Object às quotas. Pesquisa futura de virtualização exige avaliação própria com fixtures benignas. | SEC-01 |
 
 O aplicativo não pode atestar integridade de um Windows cujo kernel ou administrador já foi comprometido. Diagnóstico preserva estado `unknown` e ausência de sensor. O controle de integridade dos arquivos locais é complemento à autoridade da política assinada. [Microsoft Application Isolation](https://learn.microsoft.com/en-us/windows/security/book/application-security-application-isolation) · [Job Objects](https://learn.microsoft.com/en-us/windows/win32/procthread/job-objects) · [TUF](https://theupdateframework.github.io/specification/latest/).
+
+A trilha futura do Knowledge tem ameaças próprias de ingestão, coleções, citações e geração por modelo. [Segurança e atualização do Cerberus Knowledge](../11-Knowledge/Seguranca-e-Atualizacao.md).

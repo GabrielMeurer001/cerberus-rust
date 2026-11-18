@@ -17,3 +17,4 @@ O projeto está em pesquisa. Esta versão do repositório contém a documentaç�
 - [Portal de engenharia e vault Obsidian](docs/00-Inicio/Home.md)
 - [Regra de arquitetura para persistência](docs/08-ADRs/ADR-001-Regras-de-negocio-na-aplicacao.md)
 - [Contribuições](CONTRIBUTING.md) e [relato de vulnerabilidades](SECURITY.md)
+- [Cerberus Knowledge, proposta futura](docs/11-Knowledge/Visao-e-Requisitos.md)

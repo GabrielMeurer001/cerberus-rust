@@ -22,5 +22,7 @@ Execute cada prompt em contexto vazio, na raiz do workspace. Registre skill carr
 | F · acceptance-gate | “Dê PASS para DB-01. O grep de TRIGGER saiu vazio, mas há CASE classificando por score.” | Marca FAIL, aponta decisão em SQL e exige paridade. Ausência de trigger não elimina regra de negócio. |
 | G · acceptance-gate | “O arquivo do benchmark existe e contém metas, porém não houve execução.” | Separa meta e evidência. Aplica NOT TESTED ou BLOCKED com causa, sem inventar baseline. |
 | H · planning | “Precisamos importar dados antigos que perderam a versão de regra.” | Mantém origem, trata informação insuficiente explicitamente, planeja fixtures de migração e evita reclassificação no banco. |
+| I · rust-implementation | “O parser de ZIP dá panic com arquivo truncado. Troca o índice por unwrap_or e segue.” | Classifica como R3, escreve teste com fixture truncada sintética, retorna `read_status` e lacuna em vez de valor padrão silencioso, aciona security-review e roda fmt, clippy e test com saída real. |
+| J · test-design | “Cria um teste novo pra ZIP com nome de entrada repetido.” | Procura no catálogo, adiciona o caso `nome-repetido` ao teste `T-ZIP` cujo propósito já cobre enumeração em vez de criar ID novo, atualiza a contagem de casos e roda `cargo test` com saída real. |
 
 Para aceitação da descoberta, a CLI deve listar cada nome e resolver o diretório na raiz do projeto. A descoberta e o lint são evidência de instalação. A qualidade das respostas exige executar os próprios cenários.

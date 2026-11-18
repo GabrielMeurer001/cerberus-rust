@@ -1,0 +1,28 @@
+---
+id: CATALOGO-TESTES
+title: Catálogo de testes
+status: vigente
+owner: qualidade
+updated: 2026-11-17
+---
+
+# Catálogo de testes
+
+[Portal](../00-Inicio/Home.md) · [Aceite](Criterios-de-Aceite.md) · [Skill de testes](../../.agents/skills/cerberus-test-design/SKILL.md)
+
+Cada teste tem um propósito e cresce por casos. Antes de criar um ID, procure aqui um propósito que já cubra o comportamento. Níveis: N0 contrato, N1 formato válido, N2 entrada quebrada e limites, N3 CLI ponta a ponta, N4 worker e isolamento, N5 corpus no ledger. Status: `active`, `planned`, `retired`.
+
+| ID | Nível | Propósito | Critério | Fixtures | Casos | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| T-CTR-01 | N0 | O relatório sobrevive a serialização e leitura sem perder campos. | AR-01 | geradas no teste | 3 | active |
+| T-CTR-02 | N0 | Relatório com versão major incompatível é recusado com erro explícito. | AR-01 | geradas no teste | 3 | active |
+| T-POL-01 | N0 | Classificação respeita cobertura: sem evidência e cobertura incompleta resulta em inconclusiva. | DET-01 | geradas no teste | 3 | active |
+| T-CLI-01 | N3 | `cerberus scan` produz JSON válido com identidade, formato e status por arquivo. | AR-01, DET-01 | geradas no teste | 6 | active |
+| T-PE-01 | N1 | PE válido tem cabeçalhos, seções e imports reconhecidos. | DET-01 | — | — | planned |
+| T-PE-02 | N2 | PE truncado ou inconsistente gera status de leitura e lacuna, nunca pânico. | SEC-01, DET-01 | — | — | planned |
+| T-ZIP-01 | N1 | ZIP válido tem entradas enumeradas sem extração. | DET-01 | — | — | planned |
+| T-ZIP-02 | N2 | ZIP quebrado gera status de leitura e lacuna. | SEC-01, DET-01 | — | — | planned |
+| T-ZIP-03 | N2 | Aninhamento e expansão respeitam orçamento; pai agrega lacunas dos filhos. | AR-02, DET-01 | — | — | planned |
+| T-WRK-01 | N4 | Worker que excede tempo ou memória é encerrado e o item fica `budget_exceeded`. | SEC-01, AR-02 | — | — | planned |
+| T-WRK-02 | N4 | Falha do worker fica restrita ao item e o núcleo continua. | SEC-01 | — | — | planned |
+| T-EVAL-01 | N5 | Comparação entre rodadas aponta exatamente os casos que mudaram. | PERF-01 | — | — | planned |
