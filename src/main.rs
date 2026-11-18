@@ -8,7 +8,8 @@ use cerberus::scan::{Isolation, scan_paths_with};
 const USAGE: &str = "uso:
   cerberus scan <arquivo>...
   cerberus eval <manifesto.json> [--out <pasta>]   (padrão: runs/)
-  cerberus eval compare <rodada-antes.json> <rodada-depois.json>";
+  cerberus eval compare <rodada-antes.json> <rodada-depois.json>
+  cerberus sandbox-reset   (remove o perfil AppContainer do worker)";
 
 fn fail(message: &str) -> ExitCode {
     eprintln!("{message}");
@@ -27,6 +28,10 @@ fn main() -> ExitCode {
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     match args.as_slice() {
         ["worker"] => cerberus::worker::serve(),
+        ["sandbox-reset"] => match cerberus::worker::remove_profile() {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(e) => fail(&e),
+        },
         ["scan", files @ ..] if !files.is_empty() => {
             let isolation = match isolation() {
                 Ok(i) => i,

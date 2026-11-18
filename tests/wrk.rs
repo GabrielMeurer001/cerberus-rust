@@ -179,3 +179,54 @@ fn t_wrk_02_falha_do_worker_fica_restrita_ao_item() {
     }
     let _ = std::fs::remove_dir_all(dir);
 }
+
+#[cfg(windows)]
+#[test]
+fn t_wrk_03_worker_sem_acesso_a_arquivos_e_rede_do_usuario() {
+    let dir = workdir("t-wrk-03");
+    // Porta local aberta pelo teste: se o worker conectar, a rede não está negada.
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let net_file = format!("chaos-net-{port}.txt");
+    // (caso, arquivo, arquivo que não pode aparecer depois)
+    type Case<'a> = (&'a str, &'a str, Option<&'a str>);
+    let cases: [Case; 3] = [
+        ("leitura-pelo-caminho-negada", "chaos-read.txt", None),
+        (
+            "escrita-na-pasta-do-usuario-negada",
+            "chaos-write.txt",
+            Some("chaos-write.escrito"),
+        ),
+        ("conexao-local-negada", &net_file, None),
+    ];
+    for (name, file, forbidden) in cases {
+        // Controle positivo: o próprio teste, fora do contêiner, lê o arquivo normalmente.
+        let report = scan(&dir, &[(file, b"texto inerte")], Budget::default());
+        assert!(
+            std::fs::read(dir.join(file)).is_ok(),
+            "T-WRK-03/{name}: controle"
+        );
+        let root = &report.subjects[0];
+        // Acesso negado → o worker segue e analisa normalmente; acesso concedido → sai com 6/7/8.
+        assert_eq!(
+            root.read_status,
+            ReadStatus::Unsupported,
+            "T-WRK-03/{name}: {:?}",
+            root.gaps
+        );
+        assert_eq!(
+            root.worker.as_ref().and_then(|w| w.exit_code),
+            Some(0),
+            "T-WRK-03/{name}: saída do worker"
+        );
+        if let Some(path) = forbidden {
+            assert!(!dir.join(path).exists(), "T-WRK-03/{name}: arquivo criado");
+        }
+    }
+    listener.set_nonblocking(true).unwrap();
+    assert!(
+        listener.accept().is_err(),
+        "T-WRK-03/conexao-local-negada: conexão chegou"
+    );
+    let _ = std::fs::remove_dir_all(dir);
+}

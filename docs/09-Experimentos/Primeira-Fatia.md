@@ -59,4 +59,6 @@ updated: 2026-11-18
 | `SEC-01` | BLOCKED | Recursos, processo único e falha isolada demonstrados; acesso a disco pelo worker ainda não é negado e não houve fuzzing. |
 | `PERF-01` | baseline fixada | Valores acima; meta de não piorar mais de 15% passa a valer contra esta baseline com corpus de pelo menos 20 casos. |
 
-**Próximo passo.** Negar acesso a disco e rede ao worker (AppContainer ou LPAC) para liberar `SEC-01` e a entrada desconhecida. Em paralelo, montar `corpus/local/` com mods e instaladores próprios, que alimentam `DET-02` na F2.
+**Atualização (2026-11-18).** A contenção de disco e rede foi entregue pelo [ADR-009](../08-ADRs/ADR-009-Contencao-do-Worker.md): worker em AppContainer sem capacidades, comprovado por `T-WRK-03` com controle negativo. `SEC-01` passa de `BLOCKED` para `NOT TESTED` porque falta fuzzing. Custo: p50 de cerca de 34 ms por arquivo no corpus de sistema.
+
+**Próximo passo.** Fuzzing do parser e do protocolo do worker para fechar `SEC-01`. Em paralelo, montar `corpus/local/` com mods e instaladores próprios, que alimentam `DET-02` na F2.

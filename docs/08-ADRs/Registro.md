@@ -3,7 +3,7 @@ id: ADR-INDEX
 title: Registro de decisões arquiteturais
 status: vigente
 owner: arquitetura
-updated: 2026-11-17
+updated: 2026-11-18
 ---
 
 # Registro de decisões arquiteturais
@@ -20,5 +20,6 @@ updated: 2026-11-17
 | ADR-006 | [Pacotes e atualizações do Knowledge](ADR-006-Pacotes-do-Knowledge.md) | DECISÃO PROVISÓRIA | Formato, licença, assinatura, recuperação e preservação de dados em K5. |
 | ADR-007 | [Acesso do Knowledge a evidências](ADR-007-Knowledge-e-Evidencias.md) | DECISÃO PROVISÓRIA | Contrato do scanner, autorização e separação de origens verificados em K6. |
 | ADR-008 | [Ledger de avaliação de engenharia](ADR-008-Ledger-de-Avaliacao.md) | DECISÃO PROVISÓRIA | Rodadas reais do corpus local, baseline `PERF-01` e chegada da persistência da F3. |
+| ADR-009 | [Contenção do worker de parsing](ADR-009-Contencao-do-Worker.md) | DECISÃO PROVISÓRIA | Fuzzing de parser e protocolo (`SEC-01`), avaliação de LPAC e custo por item. |
 
 Use o [modelo de ADR](../99-Templates/Engenharia.md) quando uma mudança alterar um contrato ou cruzar fronteira de confiança. Mantenha decisões substituídas no histórico com link para a sucessora. IDs deste registro pertencem ao repositório. Os PDFs propõem séries de IDs que servem apenas como referência.
