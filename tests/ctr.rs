@@ -15,6 +15,7 @@ fn subject(id: &str, status: ReadStatus, sha: Option<&str>) -> Subject {
         gaps: vec!["lacuna sintética".into()],
         pe: None,
         worker: None,
+        scanned_by: vec![],
     }
 }
 

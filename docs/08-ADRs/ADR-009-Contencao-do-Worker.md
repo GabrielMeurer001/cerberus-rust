@@ -24,6 +24,8 @@ updated: 2026-11-18
 
 **Alternativas e custos.** LPAC remove também o acesso concedido a "todos os pacotes de aplicativo" (parte do sistema), mas exige ACEs de pacotes restritos e mais testes de carregamento de DLL; fica como reforço futuro. Token restrito com nível de integridade baixo bloqueia escrita, mas não leitura. Processo por item custa cerca de 15 ms a mais que o Job Object sozinho; um worker reutilizado por sessão reduziria o custo, com o risco de um item contaminar o seguinte.
 
+**Motor de regras.** O YARA-X (com compilação JIT do wasmtime) roda dentro do contêiner sem ajustes: AppContainer não bloqueia código dinâmico. Com regras, o pico do worker sobe para cerca de 122 MiB, dentro do limite de 1 GiB do job.
+
 **Limites.** O fuzzing do parser e da resposta do worker está no [EXP-03](../09-Experimentos/Fuzzing.md); precisa ser repetido a cada mudança de parser ou protocolo. O worker ainda lê o que o sistema libera a todos os pacotes (pastas do Windows). Fora do Windows não há contenção.
 
 **Reavaliação.** Ao avaliar LPAC ou worker reutilizável, ou se uma versão do Windows mudar o comportamento de perfil ou ambiente.

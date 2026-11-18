@@ -1,7 +1,7 @@
 //! Área POL — política de classificação. Catálogo: docs/06-Qualidade/Catalogo-de-Testes.md
 
 use cerberus::domain::contract::*;
-use cerberus::domain::policy::{assess, propagate_threats};
+use cerberus::domain::policy::{assess, propagate_to_containers};
 
 fn subject_with(id: &str, parent: Option<&str>, status: ReadStatus) -> Subject {
     Subject {
@@ -16,6 +16,7 @@ fn subject_with(id: &str, parent: Option<&str>, status: ReadStatus) -> Subject {
         gaps: vec![],
         pe: None,
         worker: None,
+        scanned_by: vec![],
     }
 }
 
@@ -45,6 +46,8 @@ fn t_pol_01_classificacao_respeita_cobertura() {
     let other = evidence("e-outro", "s9", Some(Indicator::KnownMalicious));
     let bad = evidence("e-mal", "s0", Some(Indicator::KnownMalicious));
     let good = evidence("e-bom", "s0", Some(Indicator::KnownBenign));
+    let odd = evidence("e-padrao", "s0", Some(Indicator::SuspiciousPattern));
+    let rule_bad = evidence("e-regra", "s0", Some(Indicator::MaliciousPattern));
     // (caso, leitura, motores, evidências, avaliação esperada, referências esperadas)
     type Case<'a> = (
         &'a str,
@@ -54,7 +57,7 @@ fn t_pol_01_classificacao_respeita_cobertura() {
         Assessment,
         usize,
     );
-    let cases: [Case; 7] = [
+    let cases: [Case; 10] = [
         (
             "leitura-parcial",
             ReadStatus::Partial,
@@ -113,6 +116,31 @@ fn t_pol_01_classificacao_respeita_cobertura() {
             Assessment::Inconclusive,
             1,
         ),
+        (
+            "regra-sem-veredito-e-suspeita",
+            ReadStatus::Complete,
+            &full_plan,
+            vec![odd.clone()],
+            Assessment::Suspicious,
+            1,
+        ),
+        (
+            "regra-maliciosa-com-leitura-parcial",
+            ReadStatus::Partial,
+            &full_plan,
+            vec![rule_bad.clone()],
+            Assessment::ThreatIdentified,
+            1,
+        ),
+        // O sinal mais forte decide; os dois ficam referenciados.
+        (
+            "ameaca-prevalece-sobre-suspeita",
+            ReadStatus::Complete,
+            &full_plan,
+            vec![odd, rule_bad],
+            Assessment::ThreatIdentified,
+            2,
+        ),
     ];
     for (name, status, engines, evidence, expected, refs) in cases {
         let finding = assess(&subject(status), engines, &evidence);
@@ -140,25 +168,53 @@ fn t_pol_02_ameaca_interna_propaga_aos_conteineres() {
         subject_with("s1", None, ReadStatus::Complete),
     ];
     let engines = vec!["hash-list:lista@1".to_string()];
-    // (caso, objeto com hash malicioso, avaliações esperadas na ordem da árvore)
-    type Case<'a> = (&'a str, &'a str, [Assessment; 5]);
-    use Assessment::{Inconclusive as I, ThreatIdentified as T};
-    let cases: [Case; 3] = [
-        ("neto-contamina-pai-e-avo", "s0/0/0", [T, T, T, I, I]),
-        ("filho-nao-contamina-irmao", "s0/1", [T, I, I, T, I]),
-        ("topo-nao-contamina-outro-arquivo", "s1", [I, I, I, I, T]),
+    // (caso, objetos com indicador, avaliações esperadas na ordem da árvore)
+    type Case<'a> = (&'a str, Vec<(&'a str, Indicator)>, [Assessment; 5]);
+    use Assessment::{Inconclusive as I, Suspicious as S, ThreatIdentified as T};
+    let bad = Indicator::KnownMalicious;
+    let odd = Indicator::SuspiciousPattern;
+    let cases: [Case; 5] = [
+        (
+            "neto-contamina-pai-e-avo",
+            vec![("s0/0/0", bad)],
+            [T, T, T, I, I],
+        ),
+        (
+            "filho-nao-contamina-irmao",
+            vec![("s0/1", bad)],
+            [T, I, I, T, I],
+        ),
+        (
+            "topo-nao-contamina-outro-arquivo",
+            vec![("s1", bad)],
+            [I, I, I, I, T],
+        ),
+        (
+            "suspeito-propaga-como-suspeito",
+            vec![("s0/0/0", odd)],
+            [S, S, S, I, I],
+        ),
+        // Suspeita num ramo não rebaixa a ameaça que veio de outro ramo.
+        (
+            "suspeito-nao-rebaixa-ameaca",
+            vec![("s0/1", bad), ("s0/0/0", odd)],
+            [T, S, S, T, I],
+        ),
     ];
-    for (name, bad_id, expected) in cases {
-        let evidence = vec![evidence("e-mal", bad_id, Some(Indicator::KnownMalicious))];
+    for (name, flagged, expected) in cases {
+        let evidence: Vec<Evidence> = flagged
+            .iter()
+            .map(|(id, indicator)| evidence("e-mal", id, Some(*indicator)))
+            .collect();
         let mut findings: Vec<Finding> = tree
             .iter()
             .map(|s| assess(s, &engines, &evidence))
             .collect();
-        propagate_threats(&tree, &mut findings);
+        propagate_to_containers(&tree, &mut findings);
         let got: Vec<Assessment> = findings.iter().map(|f| f.assessment).collect();
         assert_eq!(got, expected, "T-POL-02/{name}");
         for (s, f) in tree.iter().zip(&findings) {
-            if f.assessment == T {
+            if f.assessment != I {
                 assert!(
                     f.evidence_refs.contains(&"e-mal".to_string()),
                     "T-POL-02/{name}: {} sem referência à evidência",

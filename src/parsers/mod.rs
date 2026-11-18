@@ -66,6 +66,9 @@ pub fn analyze_object(
         subject.sha256 = Some(format!("{:x}", Sha256::digest(bytes)));
     }
     classify_format(&mut subject, name, bytes, out);
+    if let Some(scanner) = expansion.scanner.as_deref_mut() {
+        scanner.scan(&mut subject, bytes, out);
+    }
 
     let index = out.subjects.len();
     out.subjects.push(subject.clone());

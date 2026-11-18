@@ -6,8 +6,8 @@ use cerberus::eval::{self, Label};
 use cerberus::scan::{Engines, Isolation, load_engines, scan_paths_with};
 
 const USAGE: &str = "uso:
-  cerberus scan [--hashes <lista.json>]... <arquivo>...
-  cerberus eval <manifesto.json> [--out <pasta>] [--hashes <lista.json>]...   (padrão: runs/)
+  cerberus scan [--hashes <lista.json>]... [--rules <regras.yar>]... <arquivo>...
+  cerberus eval <manifesto.json> [--out <pasta>] [--hashes <lista.json>]... [--rules <regras.yar>]...   (padrão: runs/)
   cerberus eval compare <rodada-antes.json> <rodada-depois.json>
   cerberus corpus init <pasta> [--label benign|malicious|synthetic] [--origin <texto>] [--out <manifesto.json>]
       (padrão: benign, corpus/local/manifest.json)
@@ -56,11 +56,8 @@ fn values<'a>(options: &[(&str, &'a str)], name: &str) -> Vec<&'a str> {
 }
 
 fn engines(options: &[(&str, &str)]) -> Result<Engines, String> {
-    let lists: Vec<&Path> = values(options, "--hashes")
-        .into_iter()
-        .map(Path::new)
-        .collect();
-    load_engines(&lists)
+    let paths = |name| -> Vec<&Path> { values(options, name).into_iter().map(Path::new).collect() };
+    load_engines(&paths("--hashes"), &paths("--rules"))
 }
 
 fn main() -> ExitCode {
@@ -74,7 +71,7 @@ fn main() -> ExitCode {
         },
         ["scan", rest @ ..] => {
             let run = || -> Result<String, String> {
-                let (files, options) = split_options(rest, &["--hashes"])?;
+                let (files, options) = split_options(rest, &["--hashes", "--rules"])?;
                 if files.is_empty() {
                     return Err(USAGE.to_string());
                 }
@@ -105,7 +102,7 @@ fn main() -> ExitCode {
         }
         ["eval", rest @ ..] => {
             let run = || -> Result<(eval::RunRecord, std::path::PathBuf), String> {
-                let (positional, options) = split_options(rest, &["--out", "--hashes"])?;
+                let (positional, options) = split_options(rest, &["--out", "--hashes", "--rules"])?;
                 let [manifest] = positional.as_slice() else {
                     return Err(USAGE.to_string());
                 };

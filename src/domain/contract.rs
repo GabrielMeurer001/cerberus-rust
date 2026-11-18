@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 /// Versão do esquema do relatório. Mudança de major exige suporte explícito ou erro recuperável.
-pub const SCHEMA_VERSION: &str = "0.4.0";
+pub const SCHEMA_VERSION: &str = "0.5.0";
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -50,6 +50,10 @@ pub enum Indicator {
     KnownMalicious,
     /// Conteúdo idêntico a item conhecido como benigno numa fonte curada; contexto, não veredito.
     KnownBenign,
+    /// Regra casou sem declarar veredito: justifica investigação (desde 0.5.0).
+    SuspiciousPattern,
+    /// Regra casou e declara `cerberus = "malicious"` nos metadados (desde 0.5.0).
+    MaliciousPattern,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -71,6 +75,9 @@ pub struct Subject {
     /// Execução no worker isolado (desde 0.3.0). Presente só no objeto de topo analisado nele.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub worker: Option<WorkerStats>,
+    /// Motores que examinaram o conteúdo deste objeto no worker (desde 0.5.0).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub scanned_by: Vec<String>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -99,6 +106,7 @@ impl Subject {
             gaps: Vec::new(),
             pe: None,
             worker: None,
+            scanned_by: Vec::new(),
         }
     }
 }

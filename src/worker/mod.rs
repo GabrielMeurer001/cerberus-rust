@@ -11,8 +11,9 @@ use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
-use crate::domain::budget::{Budget, Collected, Expansion};
-use crate::domain::contract::{ReadStatus, Subject, WorkerStats};
+use crate::domain::budget::{Budget, Collected, ContentScanner, Expansion};
+use crate::domain::contract::{Indicator, ReadStatus, Subject, WorkerStats};
+use crate::engines::yara::RuleSet;
 use crate::parsers::{analyze_object, check_tree, classify_format};
 
 mod sandbox;
@@ -23,13 +24,18 @@ pub use sandbox::remove_profile;
 const MAX_RESPONSE_BYTES: u64 = 64 * 1024 * 1024;
 const MAX_HEADER_BYTES: u64 = 1024 * 1024;
 const MAX_STDERR_BYTES: u64 = 64 * 1024;
+/// Teto das regras compiladas enviadas ao worker.
+const MAX_RULES_SERIALIZED: u64 = 256 * 1024 * 1024;
 
+/// Cabeçalho do pedido; seguem `len` bytes do objeto e `rules_len` bytes de regras compiladas.
 #[derive(Serialize, Deserialize)]
 struct Request {
     subject: Subject,
     name: String,
     len: u64,
     budget: Budget,
+    rules_id: Option<String>,
+    rules_len: u64,
 }
 
 /// Lado do worker: lê um pedido do stdin, analisa e escreve a resposta no stdout.
@@ -46,30 +52,46 @@ pub fn serve() -> ExitCode {
     let Ok(request) = serde_json::from_str::<Request>(&header) else {
         return ExitCode::from(3);
     };
-    if request.len > request.budget.max_parse_bytes {
+    if request.len > request.budget.max_parse_bytes || request.rules_len > MAX_RULES_SERIALIZED {
         return ExitCode::from(3);
     }
-    let mut bytes = Vec::new();
-    if (&mut stdin)
-        .take(request.len)
-        .read_to_end(&mut bytes)
-        .is_err()
-        || bytes.len() as u64 != request.len
-    {
+    let mut read_exact = |len: u64| {
+        let mut buf = Vec::new();
+        match (&mut stdin).take(len).read_to_end(&mut buf) {
+            Ok(n) if n as u64 == len => Some(buf),
+            _ => None,
+        }
+    };
+    let (Some(bytes), Some(rules)) = (read_exact(request.len), read_exact(request.rules_len))
+    else {
         return ExitCode::from(3);
-    }
+    };
+    let rule_set = match request.rules_id {
+        Some(id) => match RuleSet::deserialize(id, &rules) {
+            Ok(r) => Some(r),
+            Err(_) => return ExitCode::from(3),
+        },
+        None => None,
+    };
+    let mut scanner = rule_set
+        .as_ref()
+        .map(|r| r.scanner(Duration::from_millis(request.budget.max_item_ms)));
 
     #[cfg(debug_assertions)]
     chaos::trigger(&request.name);
 
     let mut out = Collected::default();
+    let mut expansion = Expansion {
+        scanner: scanner.as_mut().map(|s| s as &mut dyn ContentScanner),
+        ..Expansion::default()
+    };
     analyze_object(
         request.subject,
         &request.name,
         &bytes,
         0,
         &request.budget,
-        &mut Expansion::default(),
+        &mut expansion,
         &mut out,
     );
     let mut stdout = std::io::stdout().lock();
@@ -90,17 +112,18 @@ pub fn analyze_in_worker(
     name: &str,
     bytes: &[u8],
     budget: &Budget,
+    rules: Option<&RuleSet>,
     out: &mut Collected,
 ) {
     let clock = Instant::now();
-    let outcome = run_worker(exe, &subject, name, bytes, budget);
+    let outcome = run_worker(exe, &subject, name, bytes, budget, rules);
     let stats = WorkerStats {
         peak_memory_bytes: outcome.peak_memory,
         duration_ms: clock.elapsed().as_millis() as u64,
         exit_code: outcome.exit_code,
     };
     let response = match outcome.result {
-        Ok(stdout) => parse_response(&subject, &stdout, budget),
+        Ok(stdout) => parse_response(&subject, &stdout, budget, rules.map(RuleSet::engine_id)),
         Err(failure) => Err(failure),
     };
     match response {
@@ -132,7 +155,14 @@ struct Outcome {
     exit_code: Option<i32>,
 }
 
-fn run_worker(exe: &Path, subject: &Subject, name: &str, bytes: &[u8], budget: &Budget) -> Outcome {
+fn run_worker(
+    exe: &Path,
+    subject: &Subject,
+    name: &str,
+    bytes: &[u8],
+    budget: &Budget,
+    rules: Option<&RuleSet>,
+) -> Outcome {
     let failed = |gap: String| Outcome {
         result: Err(gap),
         peak_memory: None,
@@ -143,6 +173,8 @@ fn run_worker(exe: &Path, subject: &Subject, name: &str, bytes: &[u8], budget: &
         name: name.to_string(),
         len: bytes.len() as u64,
         budget: *budget,
+        rules_id: rules.map(|r| r.engine_id().to_string()),
+        rules_len: rules.map_or(0, |r| r.serialized().len() as u64),
     }) {
         Ok(h) => h,
         Err(e) => return failed(format!("pedido ao worker não serializou: {e}")),
@@ -159,6 +191,7 @@ fn run_worker(exe: &Path, subject: &Subject, name: &str, bytes: &[u8], budget: &
 
     let mut stdin = std::mem::replace(&mut child.stdin, Box::new(std::io::sink()));
     let payload = bytes.to_vec();
+    let rule_bytes = rules.map(|r| r.serialized().to_vec()).unwrap_or_default();
     let writer = std::thread::spawn(move || {
         // Falha de escrita significa worker encerrado; o código de saída explica o motivo.
         let _ = stdin
@@ -169,7 +202,8 @@ fn run_worker(exe: &Path, subject: &Subject, name: &str, bytes: &[u8], budget: &
 ",
                 )
             })
-            .and_then(|_| stdin.write_all(&payload));
+            .and_then(|_| stdin.write_all(&payload))
+            .and_then(|_| stdin.write_all(&rule_bytes));
     });
     let stdout = std::mem::replace(&mut child.stdout, Box::new(std::io::empty()));
     let reader = std::thread::spawn(move || {
@@ -230,13 +264,25 @@ fn run_worker(exe: &Path, subject: &Subject, name: &str, bytes: &[u8], budget: &
 
 /// Confere a resposta do worker contra o pedido. O núcleo mantém identidade e hash do topo.
 /// Interpreta e valida a saída do worker. Pública para fuzzing da fronteira (alvo `worker_response`).
-pub fn parse_response(sent: &Subject, stdout: &[u8], budget: &Budget) -> Result<Collected, String> {
+/// `rules` é o identificador das regras enviadas, se houver: só ele pode aparecer como motor
+/// aplicado e como origem de indicadores de padrão.
+pub fn parse_response(
+    sent: &Subject,
+    stdout: &[u8],
+    budget: &Budget,
+    rules: Option<&str>,
+) -> Result<Collected, String> {
     serde_json::from_slice::<Collected>(stdout)
         .map_err(|e| format!("resposta do worker inválida: {e}"))
-        .and_then(|response| validate(sent, response, budget))
+        .and_then(|response| validate(sent, response, budget, rules))
 }
 
-fn validate(sent: &Subject, mut response: Collected, budget: &Budget) -> Result<Collected, String> {
+fn validate(
+    sent: &Subject,
+    mut response: Collected,
+    budget: &Budget,
+    rules: Option<&str>,
+) -> Result<Collected, String> {
     let fail = |why: &str| Err(format!("resposta do worker violou o contrato: {why}"));
     let Some(root) = response.subjects.first_mut() else {
         return fail("nenhum objeto");
@@ -278,6 +324,24 @@ fn validate(sent: &Subject, mut response: Collected, budget: &Budget) -> Result<
         .any(|e| !ids.contains(e.subject_id.as_str()))
     {
         return fail("evidência de objeto desconhecido");
+    }
+    // Motor aplicado e indicador de padrão só podem vir das regras enviadas; indicadores de
+    // hash são exclusivos do núcleo.
+    if response
+        .subjects
+        .iter()
+        .flat_map(|s| &s.scanned_by)
+        .any(|engine| Some(engine.as_str()) != rules)
+    {
+        return fail("motor aplicado diferente do enviado");
+    }
+    for e in &response.evidence {
+        match e.indicator {
+            None => {}
+            Some(Indicator::SuspiciousPattern | Indicator::MaliciousPattern)
+                if Some(e.origin.as_str()) == rules => {}
+            Some(_) => return fail("indicador que o worker não pode emitir"),
+        }
     }
     // Também recusa objeto incompleto sem lacuna: lacuna oculta não entra no relatório.
     check_tree(&response, budget)

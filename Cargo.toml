@@ -18,6 +18,9 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # SHA-256 de identidade do conteúdo. MIT/Apache-2.0. Sem equivalente na std.
 sha2 = "0.10"
+# Motor de regras YARA-X (VirusTotal). BSD-3-Clause. Sucessor oficial do YARA em Rust puro; a
+# alternativa (libyara) exige toolchain C. Só módulos usados; sem regenerar código protobuf.
+yara-x = { version = "1.23", default-features = false, features = ["constant-folding", "exact-atoms", "fast-regexp", "pe-module", "dotnet-module", "hash-module", "math-module", "string-module", "time-module"] }
 
 [dev-dependencies]
 # Só para montar ZIPs sintéticos nos testes; a leitura usa parser próprio (src/parsers/zip.rs).

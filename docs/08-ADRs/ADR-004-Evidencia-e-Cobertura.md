@@ -32,3 +32,21 @@ updated: 2026-11-18
 **Riscos aceitos.** O hash do arquivo selecionado é calculado pelo núcleo; o de objetos internos vem do worker contido ([ADR-009](ADR-009-Contencao-do-Worker.md)) e um worker comprometido poderia forjá-lo. Hash exato não reconhece variantes; falso positivo só ocorre com lista errada, e a lista é responsabilidade de quem a fornece. Eficácia de detecção (`DET-02`, `DET-03`) segue sem medição até existir corpus local com rótulos.
 
 **Evidência.** `T-POL-01`, `T-POL-02`, `T-HASH-01`, `T-HASH-02`, `T-CLI-03`. Sem lista carregada, as rodadas do corpus sintético e do corpus de sistema batem com a baseline do [EXP-01](../09-Experimentos/Primeira-Fatia.md): mesmos acertos, zero falsos positivos.
+
+## Revisão 2026-11-18: regras YARA-X e plano mínimo completo
+
+**Motor.** `cerberus scan --rules <regras.yar>` (também em `eval`). As regras são configuração local: compiladas no núcleo, cada arquivo num namespace próprio, e recusadas por inteiro em qualquer erro. O identificador `yara-x:regras@<12 hex>` deriva do conteúdo das fontes. O casamento roda **no worker contido** ([ADR-009](ADR-009-Contencao-do-Worker.md)), porque módulos como `pe` interpretam bytes não confiáveis; cada objeto lido (arquivo e entradas de ZIP) é examinado durante a própria leitura e registra o motor em `scanned_by` (esquema 0.5.0). No máximo 64 evidências por objeto.
+
+**Indicadores e política 0.3.0.**
+
+- Regra com metadado `cerberus = "malicious"` gera `malicious_pattern`, avaliado como **ameaça**.
+- Qualquer outra regra que casa gera `suspicious_pattern`, avaliado como **suspeito**. Os dois valem mesmo com leitura parcial, e o sinal mais forte decide.
+- O contêiner recebe a avaliação mais grave dos objetos internos; suspeita num ramo não rebaixa ameaça vinda de outro.
+- "Ausência de evidências detectadas" exige leitura **completa** com `hash-list` e `yara-x` aplicados. Formato não reconhecido (`unsupported`) continua inconclusivo: regras sobre bytes de um 7z ou RAR que não abrimos não sustentam "limpo".
+- ZIP armazenado sem compressão expõe o conteúdo das entradas nos próprios bytes; uma regra pode casar no ZIP e na entrada ao mesmo tempo.
+
+**Fronteira.** A validação da resposta do worker só aceita, como motor aplicado e como origem de indicador de padrão, o identificador das regras enviadas. Indicadores de hash são exclusivos do núcleo. Um worker comprometido ainda poderia omitir casamentos; o risco é o mesmo dos hashes internos.
+
+**Custo medido** (Windows de referência, 3 regras simples, corpus de sistema): p50 de cerca de 34 ms para 62 ms por arquivo; pico de memória do worker de 13,7 MiB para 122 MiB; binário de release com 20 MiB. Dependência `yara-x` 1.23 (BSD-3-Clause) só com os módulos usados; `rsa` fixado em `0.10.0-rc.19` no lockfile, porque a versão final 0.10.0 colocou `Pkcs1v15Sign` atrás de uma feature e quebra a compilação do yara-x.
+
+**Evidência.** `T-YARA-01`, `T-YARA-02`, `T-POL-01`, `T-POL-02`, `T-CLI-04`, `T-FUZ-02` (motor e indicador forjados), mais 254 mil execuções do fuzzer da resposta do worker sem falha. Sem regras, os corpora sintético e de sistema batem com a baseline do [EXP-01](../09-Experimentos/Primeira-Fatia.md). Com regras, as expectativas de avaliação do corpus de sistema (gravadas para "sem motores") deixam de valer e precisam ser regravadas por configuração.

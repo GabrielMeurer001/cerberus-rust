@@ -331,3 +331,107 @@ fn t_cli_03_hashes_e_corpus_local_pela_cli() {
     );
     let _ = std::fs::remove_dir_all(dir);
 }
+
+#[test]
+fn t_cli_04_regras_yara_pelo_worker_contido() {
+    let dir = workdir("t-cli-04");
+    let rules = dir.join("regras.yar");
+    std::fs::write(
+        &rules,
+        "rule marcador { strings: $a = \"marcador-suspeito\" condition: $a }\n",
+    )
+    .unwrap();
+    let bad_rules = dir.join("ruim.yar");
+    std::fs::write(&bad_rules, "rule quebrada { condition: ").unwrap();
+    let empty_list = dir.join("lista.json");
+    std::fs::write(
+        &empty_list,
+        br#"{"name":"vazia","version":"1","entries":[]}"#,
+    )
+    .unwrap();
+    let pe = common::minimal_pe64();
+    let zip = common::zip_of(&[
+        ("mod/tool.exe", pe.as_slice(), common::DEFLATED),
+        (
+            "mod/script.txt",
+            b"xx marcador-suspeito xx".as_slice(),
+            common::DEFLATED,
+        ),
+    ]);
+    std::fs::write(dir.join("mod.zip"), &zip).unwrap();
+    std::fs::write(dir.join("limpo.exe"), &pe).unwrap();
+    std::fs::write(dir.join("limpo.txt"), b"texto comum e completo").unwrap();
+    let p = |name: &str| dir.join(name).to_string_lossy().into_owned();
+    let (rules_s, list_s) = (rules.to_str().unwrap(), empty_list.to_str().unwrap());
+
+    let (code, out) = cerberus(&[
+        "scan",
+        "--rules",
+        rules_s,
+        "--hashes",
+        list_s,
+        &p("mod.zip"),
+        &p("limpo.exe"),
+        &p("limpo.txt"),
+    ]);
+    assert_eq!(code, Some(0), "T-CLI-04/scan-com-regras");
+    let report = ScanReport::from_json(&out).unwrap();
+    let find = |id: &str| {
+        let i = report
+            .subjects
+            .iter()
+            .position(|s| s.subject_id == id)
+            .unwrap();
+        (&report.subjects[i], &report.findings[i])
+    };
+    // (caso, objeto, avaliação esperada)
+    let expectations: [(&str, &str, Assessment); 5] = [
+        ("entrada-casa-no-worker", "s0/1", Assessment::Suspicious),
+        (
+            "zip-recebe-suspeita-da-entrada",
+            "s0",
+            Assessment::Suspicious,
+        ),
+        // PE lido por completo, hash e regras aplicados, nada casou: plano mínimo satisfeito.
+        (
+            "plano-minimo-completo-sem-sinal",
+            "s1",
+            Assessment::NoEvidenceDetected,
+        ),
+        (
+            "pe-no-zip-sem-sinal",
+            "s0/0",
+            Assessment::NoEvidenceDetected,
+        ),
+        // Formato não reconhecido: regras sobre bytes que não entendemos não bastam para "limpo".
+        (
+            "formato-desconhecido-continua-inconclusivo",
+            "s2",
+            Assessment::Inconclusive,
+        ),
+    ];
+    for (name, id, expected) in expectations {
+        let (subject, finding) = find(id);
+        assert_eq!(
+            finding.assessment, expected,
+            "T-CLI-04/{name}: {}",
+            finding.reason
+        );
+        assert!(
+            subject
+                .scanned_by
+                .iter()
+                .any(|e| e.starts_with("yara-x:regras@")),
+            "T-CLI-04/{name}: worker não registrou o motor"
+        );
+    }
+
+    let (bad_code, _) = cerberus(&[
+        "scan",
+        "--rules",
+        bad_rules.to_str().unwrap(),
+        &p("limpo.txt"),
+    ]);
+    assert_eq!(bad_code, Some(2), "T-CLI-04/regras-invalidas-sai-2");
+    let _ = std::fs::remove_dir_all(dir);
+}

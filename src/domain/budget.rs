@@ -38,11 +38,18 @@ impl Default for Budget {
     }
 }
 
-/// Orçamento já consumido ao expandir contêineres de um arquivo selecionado.
-#[derive(Debug, Default)]
-pub struct Expansion {
+/// Inspeção do conteúdo de cada objeto lido (ex.: motor de regras). Recebe só bytes em memória.
+pub trait ContentScanner {
+    fn scan(&mut self, subject: &mut Subject, bytes: &[u8], out: &mut Collected);
+}
+
+/// Estado de um percurso sobre um arquivo selecionado: orçamento já consumido ao expandir
+/// contêineres e o inspetor de conteúdo opcional aplicado a cada objeto.
+#[derive(Default)]
+pub struct Expansion<'s> {
     pub expanded_bytes: u64,
     pub entries: usize,
+    pub scanner: Option<&'s mut dyn ContentScanner>,
 }
 
 /// Objetos e evidências acumulados; o pai sempre antecede os filhos.

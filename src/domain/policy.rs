@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use super::contract::{Assessment, Evidence, Finding, Indicator, ReadStatus, Subject};
 
-pub const POLICY_VERSION: &str = "0.2.0";
+pub const POLICY_VERSION: &str = "0.3.0";
 
 /// Motores que, juntos, formam o plano mínimo para afirmar "ausência de evidências detectadas"
 /// (ADR-004). Lista de hashes sozinha é fraca demais: um arquivo novo nunca está nela.
@@ -15,8 +15,9 @@ fn engine_kind(engine: &str) -> &str {
     engine.split(':').next().unwrap_or(engine)
 }
 
-/// Avalia um objeto. Indicador malicioso forte vale mesmo com leitura parcial. Sem ele, só há
-/// "ausência de evidências" com leitura completa e plano mínimo aplicado; senão, inconclusivo.
+/// Avalia um objeto. Indicador malicioso (hash ou regra) vale mesmo com leitura parcial; padrão
+/// suspeito idem. Sem eles, só há "ausência de evidências" com leitura completa e plano mínimo
+/// aplicado; senão, inconclusivo.
 pub fn assess(subject: &Subject, engines_applied: &[String], evidence: &[Evidence]) -> Finding {
     let own: Vec<&Evidence> = evidence
         .iter()
@@ -28,53 +29,60 @@ pub fn assess(subject: &Subject, engines_applied: &[String], evidence: &[Evidenc
         .filter(|m| !engines_applied.iter().any(|e| engine_kind(e) == *m))
         .collect();
 
-    let (assessment, reason) = if let Some(bad) = own
-        .iter()
-        .find(|e| e.indicator == Some(Indicator::KnownMalicious))
-    {
-        let coverage = if subject.read_status == ReadStatus::Complete {
-            String::new()
-        } else {
-            format!(
-                "; leitura {:?}, outras lacunas permanecem",
-                subject.read_status
-            )
-        };
-        (
-            Assessment::ThreatIdentified,
-            format!("{}{coverage}", bad.description),
-        )
-    } else if subject.read_status != ReadStatus::Complete {
-        (
-            Assessment::Inconclusive,
-            format!(
-                "leitura {:?}: cobertura incompleta e nenhuma evidência forte",
-                subject.read_status
-            ),
-        )
-    } else if engines_applied.is_empty() {
-        (
-            Assessment::Inconclusive,
-            "nenhum motor de detecção aplicado ao objeto".to_string(),
-        )
-    } else if !missing.is_empty() {
-        (
-            Assessment::Inconclusive,
-            format!(
-                "plano mínimo incompleto: falta {}; aplicado: {}",
-                missing.join(", "),
-                engines_applied.join(", ")
-            ),
-        )
+    let coverage = if subject.read_status == ReadStatus::Complete {
+        String::new()
     } else {
-        (
-            Assessment::NoEvidenceDetected,
-            format!(
-                "plano mínimo satisfeito com motores: {}",
-                engines_applied.join(", ")
-            ),
+        format!(
+            "; leitura {:?}, outras lacunas permanecem",
+            subject.read_status
         )
     };
+    let with = |wanted: &[Indicator]| {
+        own.iter()
+            .find(|e| e.indicator.is_some_and(|i| wanted.contains(&i)))
+    };
+    let (assessment, reason) =
+        if let Some(bad) = with(&[Indicator::KnownMalicious, Indicator::MaliciousPattern]) {
+            (
+                Assessment::ThreatIdentified,
+                format!("{}{coverage}", bad.description),
+            )
+        } else if let Some(odd) = with(&[Indicator::SuspiciousPattern]) {
+            (
+                Assessment::Suspicious,
+                format!("{}{coverage}", odd.description),
+            )
+        } else if subject.read_status != ReadStatus::Complete {
+            (
+                Assessment::Inconclusive,
+                format!(
+                    "leitura {:?}: cobertura incompleta e nenhuma evidência forte",
+                    subject.read_status
+                ),
+            )
+        } else if engines_applied.is_empty() {
+            (
+                Assessment::Inconclusive,
+                "nenhum motor de detecção aplicado ao objeto".to_string(),
+            )
+        } else if !missing.is_empty() {
+            (
+                Assessment::Inconclusive,
+                format!(
+                    "plano mínimo incompleto: falta {}; aplicado: {}",
+                    missing.join(", "),
+                    engines_applied.join(", ")
+                ),
+            )
+        } else {
+            (
+                Assessment::NoEvidenceDetected,
+                format!(
+                    "plano mínimo satisfeito com motores: {}",
+                    engines_applied.join(", ")
+                ),
+            )
+        };
 
     Finding {
         finding_id: format!("finding-{}", subject.subject_id),
@@ -87,26 +95,40 @@ pub fn assess(subject: &Subject, engines_applied: &[String], evidence: &[Evidenc
     }
 }
 
-/// Um contêiner que entrega uma ameaça é avaliado como ameaça, apontando o objeto interno.
-/// `findings` está na mesma ordem de `subjects`.
-pub fn propagate_threats(subjects: &[Subject], findings: &mut [Finding]) {
+fn severity(a: Assessment) -> u8 {
+    match a {
+        Assessment::ThreatIdentified => 2,
+        Assessment::Suspicious => 1,
+        _ => 0,
+    }
+}
+
+/// Um contêiner que entrega um objeto suspeito ou uma ameaça recebe pelo menos a mesma avaliação,
+/// apontando o objeto interno e suas evidências. `findings` está na mesma ordem de `subjects`.
+pub fn propagate_to_containers(subjects: &[Subject], findings: &mut [Finding]) {
     let index: HashMap<&str, usize> = subjects
         .iter()
         .enumerate()
         .map(|(i, s)| (s.subject_id.as_str(), i))
         .collect();
-    let threats: Vec<usize> = (0..findings.len())
-        .filter(|&i| findings[i].assessment == Assessment::ThreatIdentified)
+    let flagged: Vec<usize> = (0..findings.len())
+        .filter(|&i| severity(findings[i].assessment) > 0)
         .collect();
-    for child in threats {
+    for child in flagged {
+        let assessment = findings[child].assessment;
         let refs = findings[child].evidence_refs.clone();
         let child_id = subjects[child].subject_id.clone();
+        let label = if assessment == Assessment::ThreatIdentified {
+            "identificado como ameaça"
+        } else {
+            "suspeito"
+        };
         let mut parent = subjects[child].parent_id.as_deref();
         while let Some(&p) = parent.and_then(|id| index.get(id)) {
             let finding = &mut findings[p];
-            if finding.assessment != Assessment::ThreatIdentified {
-                finding.assessment = Assessment::ThreatIdentified;
-                finding.reason = format!("contém objeto identificado como ameaça: {child_id}");
+            if severity(finding.assessment) < severity(assessment) {
+                finding.assessment = assessment;
+                finding.reason = format!("contém objeto {label}: {child_id}");
             }
             for r in &refs {
                 if !finding.evidence_refs.contains(r) {

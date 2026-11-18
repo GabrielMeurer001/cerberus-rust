@@ -10,8 +10,9 @@ use sha2::{Digest, Sha256};
 use crate::TOOL_VERSION;
 use crate::domain::budget::{Budget, Collected, Expansion};
 use crate::domain::contract::{Format, ReadStatus, SCHEMA_VERSION, ScanReport, Subject};
-use crate::domain::policy::{POLICY_VERSION, assess, propagate_threats};
+use crate::domain::policy::{POLICY_VERSION, assess, propagate_to_containers};
 use crate::engines::hash::HashIndex;
+use crate::engines::yara::{MAX_RULES_BYTES, RuleSet};
 use crate::parsers::{analyze_object, classify_format};
 use crate::worker::analyze_in_worker;
 
@@ -28,13 +29,16 @@ pub enum Isolation {
 #[derive(Default)]
 pub struct Engines {
     pub hashes: HashIndex,
+    /// Regras YARA-X compiladas no núcleo; o casamento roda onde os bytes são interpretados.
+    pub rules: Option<RuleSet>,
 }
 
 /// Maior lista de hashes aceita; acima disso a configuração é recusada.
 const MAX_HASH_LIST_BYTES: u64 = 512 * 1024 * 1024;
 
-/// Lê e valida listas de hashes locais. Qualquer falha recusa a configuração inteira.
-pub fn load_engines(hash_lists: &[&Path]) -> Result<Engines, String> {
+/// Lê e valida listas de hashes e arquivos de regras locais. Qualquer falha recusa a
+/// configuração inteira.
+pub fn load_engines(hash_lists: &[&Path], rule_files: &[&Path]) -> Result<Engines, String> {
     let mut sources = Vec::with_capacity(hash_lists.len());
     for path in hash_lists {
         let label = path.display().to_string();
@@ -50,8 +54,27 @@ pub fn load_engines(hash_lists: &[&Path]) -> Result<Engines, String> {
             std::fs::read(path).map_err(|e| format!("lista de hashes {label}: {}", e.kind()))?;
         sources.push((label, bytes));
     }
+    let mut rule_sources = Vec::with_capacity(rule_files.len());
+    for path in rule_files {
+        let label = path.display().to_string();
+        let len = std::fs::metadata(path)
+            .map_err(|e| format!("regras {label}: {}", e.kind()))?
+            .len();
+        if len > MAX_RULES_BYTES as u64 {
+            return Err(format!("regras {label}: acima de {MAX_RULES_BYTES} bytes"));
+        }
+        let text =
+            std::fs::read_to_string(path).map_err(|e| format!("regras {label}: {}", e.kind()))?;
+        rule_sources.push((label, text));
+    }
+    let rules = if rule_sources.is_empty() {
+        None
+    } else {
+        Some(RuleSet::compile(&rule_sources)?)
+    };
     Ok(Engines {
         hashes: HashIndex::from_sources(&sources)?,
+        rules,
     })
 }
 
@@ -72,7 +95,14 @@ pub fn scan_paths_with(
     let clock = Instant::now();
     let mut out = Collected::default();
     for (index, path) in paths.iter().enumerate() {
-        scan_file(path, &format!("s{index}"), &budget, isolation, &mut out);
+        scan_file(
+            path,
+            &format!("s{index}"),
+            &budget,
+            isolation,
+            engines,
+            &mut out,
+        );
     }
     // Motores rodam no núcleo sobre objetos já validados; a política decide em Rust.
     out.evidence.extend(engines.hashes.apply(&out.subjects));
@@ -81,16 +111,17 @@ pub fn scan_paths_with(
         .subjects
         .iter()
         .map(|s| {
-            // O motor só se aplica a objetos com conteúdo lido (hash calculado).
-            let applied: &[String] = if s.sha256.is_some() {
-                &hash_engines
+            // Hash só se aplica a objeto com conteúdo lido; regras, onde o worker as aplicou.
+            let mut applied = if s.sha256.is_some() {
+                hash_engines.clone()
             } else {
-                &[]
+                Vec::new()
             };
-            assess(s, applied, &out.evidence)
+            applied.extend(s.scanned_by.iter().cloned());
+            assess(s, &applied, &out.evidence)
         })
         .collect();
-    propagate_threats(&out.subjects, &mut findings);
+    propagate_to_containers(&out.subjects, &mut findings);
     ScanReport {
         schema_version: SCHEMA_VERSION.to_string(),
         scan_id: format!("scan-{started}"),
@@ -109,6 +140,7 @@ fn scan_file(
     subject_id: &str,
     budget: &Budget,
     isolation: &Isolation,
+    engines: &Engines,
     out: &mut Collected,
 ) {
     let mut subject = Subject::new(subject_id, None, path.display().to_string());
@@ -180,17 +212,27 @@ fn scan_file(
     match kept {
         Some(bytes) => match isolation {
             Isolation::InProcess => {
-                analyze_object(
-                    subject,
-                    &name,
-                    &bytes,
-                    0,
-                    budget,
-                    &mut Expansion::default(),
-                    out,
-                );
+                let mut scanner = engines
+                    .rules
+                    .as_ref()
+                    .map(|r| r.scanner(std::time::Duration::from_millis(budget.max_item_ms)));
+                let mut expansion = Expansion {
+                    scanner: scanner
+                        .as_mut()
+                        .map(|s| s as &mut dyn crate::domain::budget::ContentScanner),
+                    ..Expansion::default()
+                };
+                analyze_object(subject, &name, &bytes, 0, budget, &mut expansion, out);
             }
-            Isolation::Worker(exe) => analyze_in_worker(exe, subject, &name, &bytes, budget, out),
+            Isolation::Worker(exe) => analyze_in_worker(
+                exe,
+                subject,
+                &name,
+                &bytes,
+                budget,
+                engines.rules.as_ref(),
+                out,
+            ),
         },
         None => {
             classify_format(&mut subject, &name, &prefix, out);

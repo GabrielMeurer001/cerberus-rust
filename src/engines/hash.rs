@@ -26,11 +26,19 @@ struct ListFile {
     entries: Vec<EntryFile>,
 }
 
+/// Vereditos aceitos numa lista de hashes; padrões de regra não cabem aqui.
+#[derive(Deserialize, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+enum Verdict {
+    KnownMalicious,
+    KnownBenign,
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct EntryFile {
     sha256: String,
-    verdict: Indicator,
+    verdict: Verdict,
     #[serde(default)]
     note: String,
 }
@@ -38,7 +46,7 @@ struct EntryFile {
 struct List {
     name: String,
     version: String,
-    entries: HashMap<String, (Indicator, String)>,
+    entries: HashMap<String, (Verdict, String)>,
 }
 
 /// Listas carregadas e validadas.
@@ -120,12 +128,12 @@ impl HashIndex {
             };
             let sha = sha.to_ascii_lowercase();
             for (i, list) in self.lists.iter().enumerate() {
-                let Some((indicator, note)) = list.entries.get(&sha) else {
+                let Some((verdict, note)) = list.entries.get(&sha) else {
                     continue;
                 };
-                let verdict = match indicator {
-                    Indicator::KnownMalicious => "conhecido malicioso",
-                    Indicator::KnownBenign => "conhecido benigno",
+                let (indicator, verdict) = match verdict {
+                    Verdict::KnownMalicious => (Indicator::KnownMalicious, "conhecido malicioso"),
+                    Verdict::KnownBenign => (Indicator::KnownBenign, "conhecido benigno"),
                 };
                 let note = if note.is_empty() {
                     String::new()
@@ -142,7 +150,7 @@ impl HashIndex {
                         "SHA-256 consta como {verdict} na lista {}@{}{note}",
                         list.name, list.version
                     ),
-                    indicator: Some(*indicator),
+                    indicator: Some(indicator),
                 });
             }
         }
