@@ -52,9 +52,12 @@ export class TauriScanPort implements ScanPort<Scenario> {
   private runs = new Map<string, Run>()
   private id = 0
 
-  /** Diálogo de arquivos do sistema: a interface nunca recebe caminhos digitados. */
-  async pickFiles(): Promise<string[]> {
-    const chosen = await open({ multiple: true, directory: false, title: 'Escolher arquivos para análise' })
+  /** Diálogo do sistema: a interface nunca recebe caminhos digitados. Pastas o núcleo abre. */
+  async pickFiles(kind: 'files' | 'folders' = 'files'): Promise<string[]> {
+    const folders = kind === 'folders'
+    const chosen = await open({
+      multiple: true, directory: folders, title: folders ? 'Escolher pastas para análise' : 'Escolher arquivos para análise',
+    })
     if (!chosen) return []
     return Array.isArray(chosen) ? chosen : [chosen]
   }
@@ -74,7 +77,8 @@ export class TauriScanPort implements ScanPort<Scenario> {
     }
     const rest = paths.length > 1 ? ` e mais ${paths.length - 1}` : ''
     const session: Session = {
-      id: 'desktop-' + Date.now() + '-' + ++this.id, selections: paths, title: fileName(paths[0]) + rest,
+      // Mesmo formato do núcleo: o relatório volta com este ID, que a tela de resultado confere.
+      id: 'scan-' + Date.now() + '-' + ++this.id, selections: paths, title: fileName(paths[0]) + rest,
       started: Date.now(), elapsedMs: 0, state: 'created', phase: 'Preparação', total: null, examined: 0,
     }
     const run: Run = { data: this.packet(session, 0), deltas: [], listeners: new Set() }
@@ -120,7 +124,7 @@ export class TauriScanPort implements ScanPort<Scenario> {
     this.publish(run, { state: 'running', phase: 'Análise estática' }, 'Análise iniciada',
       `${paths.length} arquivo(s) enviados ao núcleo, um por vez, no worker contido.`)
     try {
-      const report = adaptReport(await invoke('scan_files', { paths }))
+      const report = adaptReport(await invoke('scan_files', { paths, scanId: run.data.session.id }))
       run.report = report
       const failed = report.subjects.some(s => s.read_status === 'io_error' || s.read_status === 'parser_error')
       const count = report.subjects.length

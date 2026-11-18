@@ -79,6 +79,55 @@ pub fn load_engines(hash_lists: &[&Path], rule_files: &[&Path]) -> Result<Engine
     })
 }
 
+/// Maior seleção depois de abrir as pastas; acima disso a análise é recusada.
+pub const MAX_SELECTED_FILES: usize = 10_000;
+/// Níveis de subpasta percorridos a partir de cada pasta escolhida.
+const MAX_FOLDER_DEPTH: usize = 32;
+
+/// Troca cada pasta da seleção pelos arquivos dentro dela, em ordem estável (CLI e desktop).
+/// Links e junções são ignorados: podem apontar para fora da pasta escolhida. Pasta que não abre
+/// entra como está, e a análise registra a lacuna dela em vez de sumir com ela.
+pub fn expand_selection(paths: &[&Path]) -> Result<Vec<PathBuf>, String> {
+    let mut files = Vec::new();
+    for root in paths {
+        match root.symlink_metadata() {
+            Ok(m) if m.is_dir() => {
+                let mut pending = vec![(root.to_path_buf(), 0usize)];
+                while let Some((dir, depth)) = pending.pop() {
+                    let Ok(entries) = std::fs::read_dir(&dir) else {
+                        files.push(dir);
+                        continue;
+                    };
+                    let mut children: Vec<PathBuf> =
+                        entries.filter_map(|e| e.ok().map(|e| e.path())).collect();
+                    children.sort();
+                    // Pilha: subpastas entram ao contrário para sair na ordem alfabética.
+                    let mut subdirs = Vec::new();
+                    for child in children {
+                        match child.symlink_metadata() {
+                            Ok(m) if m.file_type().is_symlink() => {}
+                            Ok(m) if m.is_dir() => {
+                                if depth < MAX_FOLDER_DEPTH {
+                                    subdirs.push((child, depth + 1));
+                                }
+                            }
+                            _ => files.push(child),
+                        }
+                    }
+                    pending.extend(subdirs.into_iter().rev());
+                }
+            }
+            _ => files.push(root.to_path_buf()),
+        }
+        if files.len() > MAX_SELECTED_FILES {
+            return Err(format!(
+                "a seleção passa de {MAX_SELECTED_FILES} arquivos; escolha pastas menores"
+            ));
+        }
+    }
+    Ok(files)
+}
+
 pub fn scan_paths(paths: &[&Path], budget: Budget) -> ScanReport {
     scan_paths_with(paths, budget, &Isolation::InProcess, &Engines::default())
 }

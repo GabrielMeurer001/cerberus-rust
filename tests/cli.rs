@@ -122,6 +122,41 @@ fn t_cli_01_scan_produz_json_por_arquivo() {
         );
     }
 
+    // pasta-vira-arquivos: a pasta escolhida é trocada pelos arquivos dela, em ordem estável.
+    let folder = dir.join("pasta");
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(folder.join("sub")).unwrap();
+    std::fs::write(folder.join("b.txt"), b"texto inerte").unwrap();
+    std::fs::write(folder.join("a.txt"), b"texto inerte").unwrap();
+    std::fs::write(
+        folder.join("sub").join("c.zip"),
+        b"PK\x05\x06\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0",
+    )
+    .unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_cerberus"))
+        .arg("scan")
+        .arg(&folder)
+        .output()
+        .unwrap();
+    let report = ScanReport::from_json(&String::from_utf8_lossy(&out.stdout)).unwrap();
+    let names: Vec<String> = report
+        .subjects
+        .iter()
+        .map(|s| {
+            s.locator
+                .replace('\\', "/")
+                .rsplit("pasta/")
+                .next()
+                .unwrap()
+                .to_string()
+        })
+        .collect();
+    assert_eq!(
+        names,
+        ["a.txt", "b.txt", "sub/c.zip"],
+        "T-CLI-01/pasta-vira-arquivos"
+    );
+
     // Processos simultâneos preparam o mesmo perfil AppContainer; nenhum pode perder o isolamento.
     let zip = paths[1].clone();
     let runs: Vec<_> = (0..16)

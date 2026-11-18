@@ -16,21 +16,24 @@ const scenarios: { id: Scenario; label: string }[] = [
 ]
 
 type Start = (selected: string[], scenario: Scenario) => Promise<void>
+type Pick = (kind: 'files' | 'folders') => Promise<string[]>
 
-export function NewScan({ start, pickFiles }: { start: Start, pickFiles?: () => Promise<string[]> }) {
+export function NewScan({ start, pickFiles }: { start: Start, pickFiles?: Pick }) {
   return pickFiles ? <DesktopScan start={start} pickFiles={pickFiles} /> : <ExampleScan start={start} />
 }
 
 /** Aplicativo desktop (F4): arquivos reais escolhidos no diálogo do sistema e analisados pelo núcleo. */
-function DesktopScan({ start, pickFiles }: { start: Start, pickFiles: () => Promise<string[]> }) {
+function DesktopScan({ start, pickFiles }: { start: Start, pickFiles: Pick }) {
   const [chosen, setChosen] = useState<string[]>([])
+  const [folders, setFolders] = useState<string[]>([])
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
 
-  async function choose() {
+  async function choose(kind: 'files' | 'folders') {
     setError('')
     try {
-      const paths = await pickFiles()
+      const paths = await pickFiles(kind)
+      if (kind === 'folders') setFolders([...new Set([...folders, ...paths])])
       if (paths.length) setChosen([...new Set([...chosen, ...paths])])
     } catch (error) { setError(error instanceof Error ? error.message : 'Não foi possível abrir a seleção de arquivos.') }
   }
@@ -45,20 +48,24 @@ function DesktopScan({ start, pickFiles }: { start: Start, pickFiles: () => Prom
   }
 
   return <>
-    <PageHeading title="Nova análise">Escolha arquivos, mods ou instaladores do computador. Nada é executado: os bytes são lidos num processo isolado.</PageHeading>
+    <PageHeading title="Nova análise">Escolha arquivos ou pastas de mods e instaladores do computador. Nada é executado: os bytes são lidos num processo isolado.</PageHeading>
     <form className="setup-panels" onSubmit={event => { event.preventDefault(); void submit() }}>
       <section className="panel sample-panel">
         <PanelTitle title="Arquivos do computador" icon={<FolderOpen size={20} aria-hidden="true" />} />
-        <button className="button" type="button" disabled={pending} onClick={() => void choose()}>
-          <FolderOpen aria-hidden="true" />Escolher arquivos…
+        <p>Pastas são abertas pelo núcleo, com subpastas, até 10.000 arquivos. Links e atalhos de pasta são ignorados.</p>
+        <button className="button" type="button" disabled={pending} onClick={() => void choose('files')}>
+          <FileText aria-hidden="true" />Escolher arquivos…
         </button>
-        {chosen.length > 0 && <button className="button" type="button" disabled={pending} onClick={() => setChosen([])}>Limpar seleção</button>}
+        <button className="button" type="button" disabled={pending} onClick={() => void choose('folders')}>
+          <FolderOpen aria-hidden="true" />Escolher pasta…
+        </button>
+        {chosen.length > 0 && <button className="button" type="button" disabled={pending} onClick={() => { setChosen([]); setFolders([]) }}>Limpar seleção</button>}
       </section>
       <section className="panel scope">
         <PanelTitle title="Escopo da análise" icon={<Crosshair size={20} aria-hidden="true" />} />
         <div className="scope-content">
-          {chosen.length ? <ul>{chosen.map(path => <li key={path} title={path}><FileText size={18} aria-hidden="true" /> {fileName(path)}</li>)}</ul> :
-            <Empty title="Seleção vazia">Escolha pelo menos um arquivo para continuar.</Empty>}
+          {chosen.length ? <ul>{chosen.map(path => <li key={path} title={path}>{folders.includes(path) ? <FolderOpen size={18} aria-label="Pasta" /> : <FileText size={18} aria-hidden="true" />} {fileName(path)}</li>)}</ul> :
+            <Empty title="Seleção vazia">Escolha arquivos ou uma pasta para continuar.</Empty>}
           {error && <Banner tone="danger">{error}</Banner>}
           <button className="button primary" type="submit" disabled={!chosen.length || pending}><ScanLine />{pending ? 'Preparando análise…' : 'Iniciar análise'}<ArrowRight /></button>
           {pending && <span role="status" className="sr-only">Preparando análise</span>}

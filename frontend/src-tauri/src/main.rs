@@ -10,7 +10,7 @@ use cerberus::domain::budget::Budget;
 use cerberus::domain::contract::ScanReport;
 use cerberus::engines::hash::HashIndex;
 use cerberus::engines::yara::RuleSet;
-use cerberus::scan::{Engines, Isolation, scan_paths_with};
+use cerberus::scan::{Engines, Isolation, expand_selection, scan_paths_with};
 
 /// Pacote base embutido: a GUI aplica as mesmas regras que `cerberus scan --rules`.
 const RULES: &str = include_str!("../../../rules/cerberus-base.yar");
@@ -27,26 +27,41 @@ fn engines() -> Result<Engines, String> {
     })
 }
 
+/// ID que a janela dá à sessão: o relatório leva o mesmo, e a tela de resultado confere os dois.
+fn valid_scan_id(id: &str) -> bool {
+    id.len() <= 64
+        && id.starts_with("scan-")
+        && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+}
+
 /// Analisa os arquivos escolhidos no diálogo do sistema com as mesmas funções da CLI.
-fn scan(paths: &[String], worker: PathBuf) -> Result<ScanReport, String> {
+fn scan(paths: &[String], worker: PathBuf, scan_id: &str) -> Result<ScanReport, String> {
     if paths.is_empty() {
         return Err("nenhum arquivo selecionado".into());
     }
+    if !valid_scan_id(scan_id) {
+        return Err(format!("identificador de análise inválido: {scan_id}"));
+    }
     let engines = engines()?;
-    let paths: Vec<&Path> = paths.iter().map(Path::new).collect();
-    Ok(scan_paths_with(
+    // Pastas viram os arquivos dentro delas, como na CLI.
+    let selected: Vec<&Path> = paths.iter().map(Path::new).collect();
+    let expanded = expand_selection(&selected)?;
+    let paths: Vec<&Path> = expanded.iter().map(PathBuf::as_path).collect();
+    let mut report = scan_paths_with(
         &paths,
         Budget::default(),
         &Isolation::Worker(worker),
         &engines,
-    ))
+    );
+    report.scan_id = scan_id.to_string();
+    Ok(report)
 }
 
 #[tauri::command]
-async fn scan_files(paths: Vec<String>) -> Result<ScanReport, String> {
+async fn scan_files(paths: Vec<String>, scan_id: String) -> Result<ScanReport, String> {
     let worker = std::env::current_exe().map_err(|e| format!("executável do worker: {e}"))?;
     // A análise bloqueia por arquivo: fica fora da thread da interface.
-    tauri::async_runtime::spawn_blocking(move || scan(&paths, worker))
+    tauri::async_runtime::spawn_blocking(move || scan(&paths, worker, &scan_id))
         .await
         .map_err(|e| format!("análise interrompida: {e}"))?
 }
@@ -89,9 +104,18 @@ mod tests {
             "T-GUI-01/lista-de-hashes"
         );
         assert!(
-            scan(&[], PathBuf::new()).is_err(),
+            scan(&[], PathBuf::new(), "scan-1").is_err(),
             "T-GUI-01/selecao-vazia-recusada"
         );
+        // id-da-sessao: só o formato da CLI (`scan-...`) entra no relatório.
+        for (id, ok) in [
+            ("scan-1795035854602-1", true),
+            ("desktop-1", false),
+            ("scan-../x", false),
+            ("", false),
+        ] {
+            assert_eq!(valid_scan_id(id), ok, "T-GUI-01/id-da-sessao: {id}");
+        }
         let _ = std::fs::remove_dir_all(dir);
     }
 }

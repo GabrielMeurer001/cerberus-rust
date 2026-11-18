@@ -1,3 +1,4 @@
+import { isDesktop } from '../../adapters/tauri-scan'
 import { Activity, BarChart3, FileCheck2, ListFilter, ScanLine, Search } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { adaptReport, assessmentLabels, coverageLabels, fileName, stateLabels, summarize, type Assessment, type ReadStatus, type ScanReport, type ScanResult, type Session } from '../../domain/contracts'
@@ -86,7 +87,7 @@ export function ResultPage({ id, port, inspect }: {
       {session.title} · {date(report.started_unix_ms)} · {duration(report.duration_ms)}
     </PageHeading>
     <div className="metrics">
-      <Metric icon={<ScanLine />} tone="info" label="Estado da execução" value={stateLabels[session.state]} detail={session.reason ?? 'Análise estática simulada'} />
+      <Metric icon={<ScanLine />} tone="info" label="Estado da execução" value={stateLabels[session.state]} detail={session.reason ?? (isDesktop() ? 'Análise estática no worker isolado' : 'Análise estática simulada')} />
       <Metric icon={<Activity />} tone="warning" label="Achados para investigar" value={number(stats.attention)}
         detail={number(threatCount) + ' ameaças identificadas · ' + number(stats.attention - threatCount) + ' suspeitos'} />
       <Metric icon={<FileCheck2 />} tone="purple" label="Objetos com leitura completa" value={number(stats.complete) + ' / ' + number(stats.count)}

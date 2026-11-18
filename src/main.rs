@@ -1,4 +1,4 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use cerberus::domain::budget::Budget;
@@ -10,7 +10,7 @@ use cerberus::store::ledger::LedgerDb;
 use cerberus::store::sqlite::SqliteHistory;
 
 const USAGE: &str = "uso:
-  cerberus scan [--hashes <lista.json>]... [--rules <regras.yar>]... [--history <banco.sqlite>] <arquivo>...
+  cerberus scan [--hashes <lista.json>]... [--rules <regras.yar>]... [--history <banco.sqlite>] <arquivo ou pasta>...
   cerberus history list <banco.sqlite> [--offset <n>] [--limit <n>]   (padrão: 0, 20)
   cerberus history show <banco.sqlite> <scan_id>
   cerberus history hash <banco.sqlite> <sha256>
@@ -88,7 +88,9 @@ fn main() -> ExitCode {
                     return Err(USAGE.to_string());
                 }
                 let engines = engines(&options)?;
-                let paths: Vec<&Path> = files.iter().map(Path::new).collect();
+                let selected: Vec<&Path> = files.iter().map(Path::new).collect();
+                let expanded = cerberus::scan::expand_selection(&selected)?;
+                let paths: Vec<&Path> = expanded.iter().map(PathBuf::as_path).collect();
                 let report = scan_paths_with(&paths, Budget::default(), &isolation()?, &engines);
                 Ok((report, values(&options, "--history").last().copied()))
             };

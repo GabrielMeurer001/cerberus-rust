@@ -228,7 +228,7 @@ export function App() {
       return <ScanPage key={session.id} session={session} data={view.data} sync={view.sync} syncError={view.syncError}
         animateBatch={view.renderSource === 'delta'} retry={() => void controller.resync()} cancel={() => controller.port.cancel(session.id)} inspect={inspect} />
     }
-    if (section === 'varreduras') return <NewScan start={start} pickFiles={desktop && (() => desktop.pickFiles())} />
+    if (section === 'varreduras') return <NewScan start={start} pickFiles={desktop && (kind => desktop.pickFiles(kind))} />
     if (section === 'resultado' && id) return <ResultPage key={id} id={id} port={controller.port} inspect={inspect} />
     if (section === 'quarentena') return <QuarantinePage />
     if (section === 'knowledge') return <KnowledgePage
@@ -289,7 +289,7 @@ export function App() {
         <div className="breadcrumb"><span>{displayHomeName}</span><ChevronRight size={16} aria-hidden="true" /><span>{pageLabel}</span></div>
         <div className="topbar-status">
           {active && <a href={scanHref} className="active-link"><Radio size={18} aria-hidden="true" /> Sessão em andamento</a>}
-          <Badge tone="info">Dados simulados</Badge>
+          <Badge tone="info">{desktop ? 'Análise real · chat e quarentena simulados' : 'Dados simulados'}</Badge>
         </div>
       </header>
       <main ref={main} id="conteudo" tabIndex={-1}>
