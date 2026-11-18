@@ -1,0 +1,85 @@
+//! Área CTR — contrato do relatório. Catálogo: docs/06-Qualidade/Catalogo-de-Testes.md
+
+use cerberus::contract::*;
+
+fn subject(id: &str, status: ReadStatus, sha: Option<&str>) -> Subject {
+    Subject {
+        subject_id: id.into(),
+        parent_id: None,
+        locator: format!("C:/fixtures/{id}"),
+        size: sha.map(|_| 2),
+        sha256: sha.map(Into::into),
+        format: Format::Pe,
+        read_status: status,
+        bytes_read: 2,
+        gaps: vec!["lacuna sintética".into()],
+    }
+}
+
+fn report(subjects: Vec<Subject>, evidence: Vec<Evidence>) -> ScanReport {
+    ScanReport {
+        schema_version: SCHEMA_VERSION.into(),
+        scan_id: "scan-teste".into(),
+        tool_version: "0.0.0".into(),
+        policy_version: "0.0.0".into(),
+        started_unix_ms: 1,
+        duration_ms: 0,
+        subjects,
+        evidence,
+        findings: vec![],
+    }
+}
+
+#[test]
+fn t_ctr_01_round_trip_preserva_campos() {
+    let ev = Evidence {
+        evidence_id: "e1".into(),
+        subject_id: "s0".into(),
+        origin: "sintetico".into(),
+        origin_version: "1".into(),
+        category: EvidenceCategory::Observation,
+        description: "observação sintética".into(),
+    };
+    let cases = [
+        ("relatorio-vazio", report(vec![], vec![])),
+        (
+            "pe-com-evidencia",
+            report(
+                vec![subject("s0", ReadStatus::Partial, Some("ab"))],
+                vec![ev],
+            ),
+        ),
+        (
+            "campos-opcionais-nulos",
+            report(vec![subject("s0", ReadStatus::IoError, None)], vec![]),
+        ),
+    ];
+    for (name, original) in cases {
+        let back = ScanReport::from_json(&original.to_json())
+            .unwrap_or_else(|e| panic!("T-CTR-01/{name}: {e}"));
+        assert_eq!(back, original, "T-CTR-01/{name}");
+    }
+}
+
+#[test]
+fn t_ctr_02_versao_major_incompativel_recusada() {
+    let json = report(vec![], vec![]).to_json();
+    let minor_newer = json.replace(SCHEMA_VERSION, "0.99.0");
+    let major_newer = json.replace(SCHEMA_VERSION, "1.0.0");
+    let cases: [(&str, &str, bool); 3] = [
+        ("minor-mais-novo-aceito", &minor_newer, true),
+        ("major-diferente", &major_newer, false),
+        ("sem-schema-version", "{\"scan_id\":\"x\"}", false),
+    ];
+    for (name, source, accepted) in cases {
+        let result = ScanReport::from_json(source);
+        assert_eq!(result.is_ok(), accepted, "T-CTR-02/{name}: {result:?}");
+    }
+    assert!(
+        matches!(
+            ScanReport::from_json(&major_newer),
+            Err(ContractError::IncompatibleVersion { .. })
+        ),
+        "T-CTR-02/major-diferente deve ser IncompatibleVersion"
+    );
+}
