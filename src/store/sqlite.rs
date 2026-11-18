@@ -8,7 +8,7 @@ use rusqlite::{Connection, ErrorCode, OptionalExtension, params};
 use sha2::{Digest, Sha256};
 
 use crate::domain::contract::ScanReport;
-use crate::domain::history::{HistoryStore, ScanRecord, StoreError};
+use crate::domain::history::{HistoryStore, ScanRecord, Sighting, StoreError};
 
 /// Versão do esquema gravada em `PRAGMA user_version`.
 pub const SCHEMA: i64 = 1;
@@ -240,13 +240,48 @@ impl HistoryStore for SqliteHistory {
         tx.commit().map_err(backend)
     }
 
-    fn with_sha256(&self, sha256: &str) -> Result<Vec<ScanRecord>, StoreError> {
-        self.records(
-            "SELECT report_sha256, report_json FROM scans
-             WHERE scan_id IN (SELECT scan_id FROM subjects WHERE sha256 = ?1)
-             ORDER BY started_unix_ms DESC, scan_id ASC",
-            [sha256],
-        )
+    fn sightings(&self, sha256: &str) -> Result<Vec<Sighting>, StoreError> {
+        // JOIN estrutural sobre fatos gravados (ADR-001): o achado volta como foi gravado.
+        let mut stmt = self
+            .conn
+            .prepare(
+                "SELECT s.scan_id, sc.started_unix_ms, s.subject_id, s.locator,
+                        f.assessment, f.policy_version
+                 FROM subjects s
+                 JOIN scans sc ON sc.scan_id = s.scan_id
+                 LEFT JOIN findings f ON f.scan_id = s.scan_id AND f.subject_id = s.subject_id
+                 WHERE s.sha256 = ?1
+                 ORDER BY sc.started_unix_ms DESC, s.scan_id ASC, s.subject_id ASC",
+            )
+            .map_err(backend)?;
+        let rows = stmt
+            .query_map([sha256], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, i64>(1)?,
+                    r.get::<_, String>(2)?,
+                    r.get::<_, String>(3)?,
+                    r.get::<_, Option<String>>(4)?,
+                    r.get::<_, Option<String>>(5)?,
+                ))
+            })
+            .map_err(backend)?;
+        rows.map(|row| {
+            let (scan_id, started, subject_id, locator, assessment, policy_version) =
+                row.map_err(backend)?;
+            Ok(Sighting {
+                scan_id,
+                started_unix_ms: u64::try_from(started).map_err(backend)?,
+                subject_id,
+                locator,
+                assessment: assessment
+                    .map(|a| serde_json::from_value(serde_json::Value::String(a)))
+                    .transpose()
+                    .map_err(backend)?,
+                policy_version,
+            })
+        })
+        .collect()
     }
 
     fn page(&self, offset: usize, limit: usize) -> Result<Vec<ScanRecord>, StoreError> {

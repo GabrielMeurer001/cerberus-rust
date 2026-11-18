@@ -1,5 +1,6 @@
 //! EXP-02, F3.5: carga sintética determinística sobre o histórico SQLite.
 //! Uso: cargo run --release --example history_bench -- <pasta-de-trabalho> [relatorios-cenario-b]
+//!     [repeticoes-cenario-a]   (padrão: 100000 e 5)
 //! Imprime um JSON com as medições; a pasta recebe bancos descartáveis.
 
 use std::path::Path;
@@ -141,11 +142,12 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let dir = Path::new(args.first().expect("uso: history_bench <pasta> [n]"));
     let n_b: u64 = args.get(1).map_or(100_000, |v| v.parse().unwrap());
+    let reps_a: u64 = args.get(2).map_or(5, |v| v.parse().unwrap());
     std::fs::create_dir_all(dir).unwrap();
 
-    // Cenário A: latência de gravação, 5 repetições em banco novo.
+    // Cenário A: latência de gravação, repetições em banco novo.
     let mut a = Vec::new();
-    for rep in 0..5 {
+    for rep in 0..reps_a {
         let (lat, objects, secs) = load(&dir.join("a.sqlite"), 10_000);
         eprintln!("A{rep}: {secs:.1} s");
         a.push(

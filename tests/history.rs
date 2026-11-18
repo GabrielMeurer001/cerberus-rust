@@ -7,7 +7,7 @@ use cerberus::domain::contract::{
     Assessment, Evidence, EvidenceCategory, Finding, Format, Indicator, ReadStatus, SCHEMA_VERSION,
     ScanReport, Subject,
 };
-use cerberus::domain::history::{HistoryStore, ScanRecord, StoreError};
+use cerberus::domain::history::{HistoryStore, ScanRecord, Sighting, StoreError};
 use cerberus::history::{self, HistoryError, Recorded};
 use cerberus::store::memory::MemoryHistory;
 use cerberus::store::sqlite::{self as sqlite_store, SqliteHistory};
@@ -90,8 +90,8 @@ impl HistoryStore for Racy {
     fn insert(&mut self, record: &ScanRecord) -> Result<(), StoreError> {
         self.inner.insert(record)
     }
-    fn with_sha256(&self, sha256: &str) -> Result<Vec<ScanRecord>, StoreError> {
-        self.inner.with_sha256(sha256)
+    fn sightings(&self, sha256: &str) -> Result<Vec<Sighting>, StoreError> {
+        self.inner.sightings(sha256)
     }
     fn page(&self, offset: usize, limit: usize) -> Result<Vec<ScanRecord>, StoreError> {
         self.inner.page(offset, limit)
@@ -144,7 +144,7 @@ fn t_hist_01_cases(store: &mut impl HistoryStore) {
 
     // Relatórios recusados pelo domínio: (caso, mutação). Nada pode ser gravado.
     type Mutation = fn(&mut ScanReport);
-    let invalid: [(&str, Mutation); 8] = [
+    let invalid: [(&str, Mutation); 9] = [
         ("versao-incompativel", |r| r.schema_version = "1.0.0".into()),
         ("scan-id-vazio", |r| r.scan_id = " ".into()),
         ("objeto-repetido", |r| {
@@ -165,6 +165,11 @@ fn t_hist_01_cases(store: &mut impl HistoryStore) {
         }),
         ("achado-com-referencia-quebrada", |r| {
             r.findings[0].evidence_refs = vec!["e9".into()]
+        }),
+        ("dois-achados-no-mesmo-objeto", |r| {
+            let mut copy = r.findings[0].clone();
+            copy.finding_id = "f2".into();
+            r.findings.push(copy)
         }),
     ];
     for (name, mutate) in invalid {

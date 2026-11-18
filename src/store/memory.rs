@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::domain::history::{HistoryStore, ScanRecord, StoreError};
+use crate::domain::history::{HistoryStore, ScanRecord, Sighting, StoreError};
 
 #[derive(Default)]
 pub struct MemoryHistory {
@@ -32,18 +32,29 @@ impl HistoryStore for MemoryHistory {
         Ok(())
     }
 
-    fn with_sha256(&self, sha256: &str) -> Result<Vec<ScanRecord>, StoreError> {
-        Ok(self
-            .ordered()
-            .into_iter()
-            .filter(|r| {
-                r.report
-                    .subjects
-                    .iter()
-                    .any(|s| s.sha256.as_deref() == Some(sha256))
-            })
-            .cloned()
-            .collect())
+    fn sightings(&self, sha256: &str) -> Result<Vec<Sighting>, StoreError> {
+        let mut out = Vec::new();
+        for record in self.ordered() {
+            let r = &record.report;
+            let mut subjects: Vec<_> = r
+                .subjects
+                .iter()
+                .filter(|s| s.sha256.as_deref() == Some(sha256))
+                .collect();
+            subjects.sort_by(|a, b| a.subject_id.cmp(&b.subject_id));
+            for s in subjects {
+                let finding = r.findings.iter().find(|f| f.subject_id == s.subject_id);
+                out.push(Sighting {
+                    scan_id: r.scan_id.clone(),
+                    started_unix_ms: r.started_unix_ms,
+                    subject_id: s.subject_id.clone(),
+                    locator: s.locator.clone(),
+                    assessment: finding.map(|f| f.assessment),
+                    policy_version: finding.map(|f| f.policy_version.clone()),
+                });
+            }
+        }
+        Ok(out)
     }
 
     fn page(&self, offset: usize, limit: usize) -> Result<Vec<ScanRecord>, StoreError> {

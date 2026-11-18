@@ -1,7 +1,21 @@
 //! Porta do histórico de análises (F3, ADR-001). O caso de uso em `crate::history` decide;
 //! o adaptador só guarda e devolve registros prontos.
 
-use super::contract::ScanReport;
+use serde::Serialize;
+
+use super::contract::{Assessment, ScanReport};
+
+/// Um objeto com o hash procurado, numa análise do histórico: só fatos já gravados.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Sighting {
+    pub scan_id: String,
+    pub started_unix_ms: u64,
+    pub subject_id: String,
+    pub locator: String,
+    /// Avaliação gravada para o objeto, se a análise produziu achado para ele.
+    pub assessment: Option<Assessment>,
+    pub policy_version: Option<String>,
+}
 
 /// Relatório validado e serializado pelo caso de uso, pronto para persistir.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -33,12 +47,13 @@ impl std::fmt::Display for StoreError {
 impl std::error::Error for StoreError {}
 
 /// Operações estruturais do histórico. Ordem das listas: `started_unix_ms` decrescente, depois
-/// `scan_id` crescente, igual em todo adaptador (paridade, DB-01).
+/// `scan_id` crescente (e `subject_id` crescente nas ocorrências), igual em todo adaptador
+/// (paridade, DB-01).
 pub trait HistoryStore {
     fn get(&self, scan_id: &str) -> Result<Option<ScanRecord>, StoreError>;
     /// Grava o registro inteiro ou nada; `Duplicate` se o `scan_id` já existe.
     fn insert(&mut self, record: &ScanRecord) -> Result<(), StoreError>;
-    /// Registros com algum objeto cujo `sha256` é exatamente o informado.
-    fn with_sha256(&self, sha256: &str) -> Result<Vec<ScanRecord>, StoreError>;
+    /// Objetos cujo `sha256` é exatamente o informado, com o achado gravado para cada um.
+    fn sightings(&self, sha256: &str) -> Result<Vec<Sighting>, StoreError>;
     fn page(&self, offset: usize, limit: usize) -> Result<Vec<ScanRecord>, StoreError>;
 }

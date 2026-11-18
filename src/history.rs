@@ -46,17 +46,7 @@ pub enum Recorded {
     AlreadyPresent,
 }
 
-/// Um objeto com o hash procurado, numa análise do histórico.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct Sighting {
-    pub scan_id: String,
-    pub started_unix_ms: u64,
-    pub subject_id: String,
-    pub locator: String,
-    /// Avaliação gravada para o objeto, se a análise produziu achado para ele.
-    pub assessment: Option<Assessment>,
-    pub policy_version: Option<String>,
-}
+pub use crate::domain::history::Sighting;
 
 /// Linha da listagem: a análise e a avaliação gravada de cada arquivo selecionado (objetos de topo).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -136,9 +126,17 @@ fn validate(report: &ScanReport) -> Result<(), String> {
         }
     }
     let mut findings = HashSet::new();
+    // A política emite uma avaliação por objeto; duas tornariam a consulta por hash ambígua.
+    let mut assessed = HashSet::new();
     for f in &report.findings {
         if !findings.insert(f.finding_id.as_str()) {
             return Err(format!("finding_id repetido: {}", f.finding_id));
+        }
+        if !assessed.insert(f.subject_id.as_str()) {
+            return Err(format!(
+                "{}: segundo achado para {}",
+                f.finding_id, f.subject_id
+            ));
         }
         if !subjects.contains(f.subject_id.as_str()) {
             return Err(format!(
@@ -227,28 +225,5 @@ pub fn find_by_sha256(
     if sha256.len() != 64 || !sha256.bytes().all(|b| b.is_ascii_hexdigit()) {
         return Err(HistoryError::Invalid(format!("sha256 inválido: {sha256}")));
     }
-    let sha256 = sha256.to_ascii_lowercase();
-    let mut sightings = Vec::new();
-    for record in store.with_sha256(&sha256)? {
-        let report = record.report;
-        for s in report
-            .subjects
-            .iter()
-            .filter(|s| s.sha256.as_deref() == Some(sha256.as_str()))
-        {
-            let finding = report
-                .findings
-                .iter()
-                .find(|f| f.subject_id == s.subject_id);
-            sightings.push(Sighting {
-                scan_id: report.scan_id.clone(),
-                started_unix_ms: report.started_unix_ms,
-                subject_id: s.subject_id.clone(),
-                locator: s.locator.clone(),
-                assessment: finding.map(|f| f.assessment),
-                policy_version: finding.map(|f| f.policy_version.clone()),
-            });
-        }
-    }
-    Ok(sightings)
+    Ok(store.sightings(&sha256.to_ascii_lowercase())?)
 }

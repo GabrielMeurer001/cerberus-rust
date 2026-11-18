@@ -18,7 +18,7 @@ updated: 2026-11-18
 - **O banco guarda o JSON canônico como fonte da verdade.** As colunas de `scans`, `subjects`, `evidence` e `findings` são cópias dos campos, para consulta e índice.
 - **Esquema permitido.** Só tabelas `STRICT`, chaves primárias, FKs que rejeitam e índices. Sem `CHECK`, `DEFAULT`, trigger, view, coluna gerada, UPSERT nem ação referencial.
 - **Versão do esquema** em `PRAGMA user_version`. O adaptador recusa versão futura e arquivo SQLite que não é do Cerberus, em vez de migrar por cima.
-- **Integridade na leitura.** Cada leitura confere o SHA-256 do JSON; corrupção vira erro, nunca relatório adulterado.
+- **Integridade na leitura.** Toda leitura de relatório (`show`, `list`) confere o SHA-256 do JSON; corrupção vira erro, nunca relatório adulterado. A busca por hash lê só as colunas de `subjects` e `findings` num JOIN estrutural e devolve a avaliação como foi gravada. Ela não confere o JSON, porque decodificar o relatório inteiro de cada ocorrência estourou o orçamento do `EXP-02`. O caso de uso exige um achado por objeto para essa leitura não ser ambígua.
 - **Durabilidade.** `journal_mode=WAL` e `synchronous=FULL`, uma transação por relatório.
 
 **Alternativas.** redb: Rust puro e sem C, mas índices e consultas mantidos à mão; fica para o `EXP-02`. Arquivos JSON por análise: simples, mas a busca por hash exigiria varrer tudo. Banco com colunas apenas, sem o JSON: perde campos que o esquema não projeta e torna a migração arriscada.

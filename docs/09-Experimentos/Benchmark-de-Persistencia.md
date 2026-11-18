@@ -40,7 +40,7 @@ Rodada bruta em [history-sqlite-f35.json](baselines/EXP-02/history-sqlite-f35.js
 | Gravar relatório, p95 | ≤ 25 ms | 12,5 a 13,3 ms nas 5 repetições de 10 mil; 19,1 ms ao crescer até 100 mil | dentro |
 | `show`, p95 | ≤ 5 ms | 0,10 a 0,18 ms | dentro |
 | Primeira página, p95 | ≤ 5 ms | 0,16 a 0,22 ms | dentro |
-| Busca por hash, p95 | ≤ 5 ms | **25,6 a 33,0 ms** (p50 18 a 20 ms), com 42 ocorrências por hash em média | **fora** |
+| Busca por hash, p95 | ≤ 5 ms | 25,6 a 33,0 ms na primeira versão; **2,5 a 2,7 ms** com a consulta estrutural (p50 1,6 a 1,9 ms), mesmas 42 ocorrências por hash | dentro após correção |
 | Reabrir com 100 mil análises | ≤ 1 s | 1,3 a 1,9 ms | dentro |
 | Disco | ≤ 4 KiB por objeto | 572 B por objeto (1,16 GB para 100 mil análises e 2,1 milhões de objetos) | dentro |
 
@@ -51,8 +51,8 @@ Outras observações:
 
 **Leitura.**
 - **Custo do `--history`.** No caso típico, o histórico acrescenta cerca de 1,4 ms ao `scan`, que custa 42 ms por arquivo (3%). No p95 acrescenta de 12 a 19 ms.
-- **A busca por hash estoura o orçamento.** O motivo é desenho, não engine: a porta devolve o relatório inteiro de cada análise onde o hash aparece, e o caso de uso decodifica e confere o JSON de cada uma, a cerca de 0,8 ms por análise. A correção candidata é uma consulta estrutural que devolva só as linhas de `subjects` e `findings` daquele hash (JOIN sobre fatos já gravados, permitido pelo ADR-001), mantendo a avaliação como valor gravado, sem reinterpretar. A carga também exagera: com 50 mil hashes para 2,1 milhões de objetos, cada hash aparece 42 vezes, bem mais que num histórico real.
-- **Nenhuma métrica aponta para trocar o SQLite.** O único estouro vem do formato da consulta. redb e Fjall continuam fora.
+- **A busca por hash estourava o orçamento por desenho, não por engine.** A primeira versão devolvia o relatório inteiro de cada análise onde o hash aparece e decodificava e conferia o JSON de cada uma, a cerca de 0,8 ms por análise. A porta passou a devolver ocorrências (`sightings`), lidas num JOIN estrutural sobre `subjects` e `findings` (permitido pelo ADR-001); a avaliação volta como foi gravada. O caso de uso passou a recusar dois achados para o mesmo objeto, para o JOIN não ser ambíguo. A paridade com a memória continua no T-HIST-01. A nova rodada, só com o cenário B, está em [history-sqlite-f35-busca-estrutural.json](baselines/EXP-02/history-sqlite-f35-busca-estrutural.json). A carga também exagera: com 50 mil hashes para 2,1 milhões de objetos, cada hash aparece 42 vezes, bem mais que num histórico real.
+- **Nenhuma métrica aponta para trocar o SQLite.** Com a correção, todo o orçamento é cumprido. redb e Fjall continuam fora.
 
 **Não medido.** Cache frio (exige administrador), CPU e I/O por cenário, 1 milhão de análises, `scan --history` ponta a ponta no ledger, queda de energia, disco cheio, restore e migração. O `DB-02` segue parcial.
 
