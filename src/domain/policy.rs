@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use super::contract::{Assessment, Evidence, Finding, Indicator, ReadStatus, Subject};
 
-pub const POLICY_VERSION: &str = "0.3.0";
+pub const POLICY_VERSION: &str = "0.4.0";
 
 /// Motores que, juntos, formam o plano mínimo para afirmar "ausência de evidências detectadas"
 /// (ADR-004). Lista de hashes sozinha é fraca demais: um arquivo novo nunca está nela.
@@ -41,48 +41,59 @@ pub fn assess(subject: &Subject, engines_applied: &[String], evidence: &[Evidenc
         own.iter()
             .find(|e| e.indicator.is_some_and(|i| wanted.contains(&i)))
     };
-    let (assessment, reason) =
-        if let Some(bad) = with(&[Indicator::KnownMalicious, Indicator::MaliciousPattern]) {
-            (
-                Assessment::ThreatIdentified,
-                format!("{}{coverage}", bad.description),
-            )
-        } else if let Some(odd) = with(&[Indicator::SuspiciousPattern]) {
-            (
-                Assessment::Suspicious,
-                format!("{}{coverage}", odd.description),
-            )
-        } else if subject.read_status != ReadStatus::Complete {
-            (
-                Assessment::Inconclusive,
-                format!(
-                    "leitura {:?}: cobertura incompleta e nenhuma evidência forte",
-                    subject.read_status
-                ),
-            )
-        } else if engines_applied.is_empty() {
-            (
-                Assessment::Inconclusive,
-                "nenhum motor de detecção aplicado ao objeto".to_string(),
-            )
-        } else if !missing.is_empty() {
-            (
-                Assessment::Inconclusive,
-                format!(
-                    "plano mínimo incompleto: falta {}; aplicado: {}",
-                    missing.join(", "),
-                    engines_applied.join(", ")
-                ),
-            )
+    // Empacotamento em executável com assinatura válida é prática comum de editores legítimos:
+    // vira contexto. Padrão malicioso e suspeito comum nunca são rebaixados (ADR-012).
+    let signed = with(&[Indicator::ValidSignature]).is_some();
+    let packing = with(&[Indicator::PackingPattern]);
+    let (assessment, reason) = if let Some(bad) =
+        with(&[Indicator::KnownMalicious, Indicator::MaliciousPattern])
+    {
+        (
+            Assessment::ThreatIdentified,
+            format!("{}{coverage}", bad.description),
+        )
+    } else if let Some(odd) = with(&[Indicator::SuspiciousPattern]).or(packing.filter(|_| !signed))
+    {
+        (
+            Assessment::Suspicious,
+            format!("{}{coverage}", odd.description),
+        )
+    } else if subject.read_status != ReadStatus::Complete {
+        (
+            Assessment::Inconclusive,
+            format!(
+                "leitura {:?}: cobertura incompleta e nenhuma evidência forte",
+                subject.read_status
+            ),
+        )
+    } else if engines_applied.is_empty() {
+        (
+            Assessment::Inconclusive,
+            "nenhum motor de detecção aplicado ao objeto".to_string(),
+        )
+    } else if !missing.is_empty() {
+        (
+            Assessment::Inconclusive,
+            format!(
+                "plano mínimo incompleto: falta {}; aplicado: {}",
+                missing.join(", "),
+                engines_applied.join(", ")
+            ),
+        )
+    } else {
+        let note = if packing.is_some() {
+            "; empacotamento tratado como contexto: assinatura válida"
         } else {
-            (
-                Assessment::NoEvidenceDetected,
-                format!(
-                    "plano mínimo satisfeito com motores: {}",
-                    engines_applied.join(", ")
-                ),
-            )
+            ""
         };
+        (
+            Assessment::NoEvidenceDetected,
+            format!(
+                "plano mínimo satisfeito com motores: {}{note}",
+                engines_applied.join(", ")
+            ),
+        )
+    };
 
     Finding {
         finding_id: format!("finding-{}", subject.subject_id),

@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 /// Versão do esquema do relatório. Mudança de major exige suporte explícito ou erro recuperável.
-pub const SCHEMA_VERSION: &str = "0.5.0";
+pub const SCHEMA_VERSION: &str = "0.6.0";
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -54,6 +54,11 @@ pub enum Indicator {
     SuspiciousPattern,
     /// Regra casou e declara `cerberus = "malicious"` nos metadados (desde 0.5.0).
     MaliciousPattern,
+    /// Regra de empacotamento ou cifragem (`cerberus = "packing"`): suspeito, salvo assinatura
+    /// válida no mesmo objeto (desde 0.6.0).
+    PackingPattern,
+    /// Assinatura Authenticode válida verificada no núcleo; contexto, nunca veredito (desde 0.6.0).
+    ValidSignature,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]

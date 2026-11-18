@@ -589,3 +589,59 @@ fn t_hist_03_queda_do_processo_deixa_lote_inteiro_ou_nada() {
         }
     }
 }
+
+#[test]
+fn t_hist_04_falta_de_espaco_recusa_o_lote_sem_estragar_o_banco() {
+    let path = temp_db("t-hist-04");
+    let mut store = SqliteHistory::open(&path).unwrap();
+    let small = report("scan-pequeno", 1, SHA_A, Assessment::Suspicious);
+    history::record_scan(&mut store, &small).unwrap();
+    let pages: u64 = rusqlite::Connection::open(&path)
+        .unwrap()
+        .query_row("PRAGMA page_count", [], |r| r.get::<_, i64>(0))
+        .unwrap() as u64;
+
+    // lote-grande-recusado: o banco cheio devolve erro e não grava parte do lote.
+    store.limit_pages(pages + 2).unwrap();
+    let big = big_report("scan-sem-espaco");
+    assert!(
+        matches!(
+            history::record_scan(&mut store, &big),
+            Err(HistoryError::Store(StoreError::Backend(_)))
+        ),
+        "T-HIST-04/lote-grande-recusado"
+    );
+    assert_eq!(
+        history::show(&store, "scan-sem-espaco"),
+        Ok(None),
+        "T-HIST-04/nada-parcial"
+    );
+
+    // dados-anteriores-intactos e integridade, lidos por outra conexão.
+    assert_eq!(
+        history::show(&store, "scan-pequeno"),
+        Ok(Some(small)),
+        "T-HIST-04/dados-anteriores-intactos"
+    );
+    let conn = rusqlite::Connection::open(&path).unwrap();
+    let check: String = conn
+        .query_row("PRAGMA integrity_check", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(check, "ok", "T-HIST-04/integridade");
+    let orphans: i64 = conn
+        .query_row(
+            "SELECT count(*) FROM subjects WHERE scan_id = 'scan-sem-espaco'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(orphans, 0, "T-HIST-04/nada-parcial");
+
+    // volta-a-gravar: com espaço de novo, o mesmo lote entra inteiro.
+    store.limit_pages(1 << 30).unwrap();
+    assert_eq!(
+        history::record_scan(&mut store, &big),
+        Ok(Recorded::New),
+        "T-HIST-04/volta-a-gravar"
+    );
+}

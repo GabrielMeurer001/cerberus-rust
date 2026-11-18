@@ -338,8 +338,11 @@ fn validate(
     for e in &response.evidence {
         match e.indicator {
             None => {}
-            Some(Indicator::SuspiciousPattern | Indicator::MaliciousPattern)
-                if Some(e.origin.as_str()) == rules => {}
+            Some(
+                Indicator::SuspiciousPattern
+                | Indicator::MaliciousPattern
+                | Indicator::PackingPattern,
+            ) if Some(e.origin.as_str()) == rules => {}
             Some(_) => return fail("indicador que o worker não pode emitir"),
         }
     }
@@ -386,7 +389,11 @@ mod chaos {
         {
             let addr = std::net::SocketAddr::from(([127, 0, 0, 1], port));
             let timeout = std::time::Duration::from_secs(2);
-            if std::net::TcpStream::connect_timeout(&addr, timeout).is_ok() {
+            // Em LPAC o Winsock nem inicializa e a std entra em pânico: também é rede negada.
+            let connected = std::panic::catch_unwind(|| {
+                std::net::TcpStream::connect_timeout(&addr, timeout).is_ok()
+            });
+            if connected.unwrap_or(false) {
                 std::process::exit(7);
             }
         } else if name.contains("chaos-spawn") {

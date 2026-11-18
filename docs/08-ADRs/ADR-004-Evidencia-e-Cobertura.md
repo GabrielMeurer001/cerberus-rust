@@ -45,6 +45,8 @@ updated: 2026-11-18
 - "Ausência de evidências detectadas" exige leitura **completa** com `hash-list` e `yara-x` aplicados. Formato não reconhecido (`unsupported`) continua inconclusivo: regras sobre bytes de um 7z ou RAR que não abrimos não sustentam "limpo".
 - ZIP armazenado sem compressão expõe o conteúdo das entradas nos próprios bytes; uma regra pode casar no ZIP e na entrada ao mesmo tempo.
 
+**Política 0.4.0 ([ADR-012](ADR-012-Assinatura-Authenticode.md)).** Regras com `cerberus = "packing"` geram `packing_pattern`, suspeito salvo quando o mesmo objeto tem `valid_signature` (assinatura Authenticode válida, verificada no núcleo); aí vira contexto. A assinatura nunca rebaixa ameaça nem `suspicious_pattern` comum.
+
 **Fronteira.** A validação da resposta do worker só aceita, como motor aplicado e como origem de indicador de padrão, o identificador das regras enviadas. Indicadores de hash são exclusivos do núcleo. Um worker comprometido ainda poderia omitir casamentos; o risco é o mesmo dos hashes internos.
 
 **Custo medido** (Windows de referência, 3 regras simples, corpus de sistema): p50 de cerca de 34 ms para 62 ms por arquivo; pico de memória do worker de 13,7 MiB para 122 MiB; binário de release com 20 MiB. Dependência `yara-x` 1.23 (BSD-3-Clause) só com os módulos usados; `rsa` fixado em `0.10.0-rc.19` no lockfile, porque a versão final 0.10.0 colocou `Pkcs1v15Sign` atrás de uma feature e quebra a compilação do yara-x.

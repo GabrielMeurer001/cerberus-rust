@@ -14,6 +14,7 @@ use crate::domain::policy::{POLICY_VERSION, assess, propagate_to_containers};
 use crate::engines::hash::HashIndex;
 use crate::engines::yara::{MAX_RULES_BYTES, RuleSet};
 use crate::parsers::{analyze_object, classify_format};
+use crate::signature;
 use crate::worker::analyze_in_worker;
 
 /// Onde os bytes não confiáveis são interpretados.
@@ -248,5 +249,19 @@ fn scan_file(
             };
             out.subjects.push(subject);
         }
+    }
+    // Assinatura só no arquivo selecionado, pelo handle já aberto e hasheado, e só quando a
+    // política vai usá-la: há padrão de empacotamento nele. Verificar todo PE dobrava o p95 (ADR-012).
+    let is_pe = out
+        .subjects
+        .iter()
+        .any(|s| s.subject_id == subject_id && s.format == Format::Pe);
+    let packed = out.evidence.iter().any(|e| {
+        e.subject_id == subject_id
+            && e.indicator == Some(crate::domain::contract::Indicator::PackingPattern)
+    });
+    if is_pe && packed {
+        out.evidence
+            .push(signature::evidence(subject_id, &signature::verify(&file)));
     }
 }

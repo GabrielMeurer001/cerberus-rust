@@ -9,6 +9,8 @@ pub mod eval;
 pub mod history;
 pub mod parsers;
 pub mod scan;
+/// Assinatura Authenticode do arquivo selecionado, verificada no núcleo (ADR-012).
+pub mod signature;
 /// Adaptadores de persistência do histórico (F3, ADR-001).
 pub mod store;
 /// Worker isolado para interpretar bytes não confiáveis (F1b).

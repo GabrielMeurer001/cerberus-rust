@@ -150,6 +150,8 @@ rule CRB_0008_pe_empacotado_upx
         id = "CRB-0008"
         description = "executável comprimido com UPX: esconde o código do exame estático"
         false_positives = "ferramentas pequenas e cracks de jogos distribuídos com UPX"
+        // Empacotamento: vira contexto quando o arquivo tem assinatura válida (ADR-012).
+        cerberus = "packing"
     condition:
         pe.is_pe and for any s in pe.sections : (s.name == "UPX0" or s.name == "UPX1")
 }
@@ -160,6 +162,7 @@ rule CRB_0009_pe_cifrado_com_poucos_imports
         id = "CRB-0009"
         description = "executável com seção executável grande, de entropia muito alta, e quase nenhum import"
         false_positives = "protetores comerciais de software e DRM"
+        cerberus = "packing"
     condition:
         // Só seções executáveis: DLLs só de recursos têm dados comprimidos sem código (EXP-04).
         // Assemblies .NET (cabeçalho CLR) não têm imports nativos e guardam recursos

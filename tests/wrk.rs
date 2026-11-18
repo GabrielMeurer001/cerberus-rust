@@ -228,5 +228,25 @@ fn t_wrk_03_worker_sem_acesso_a_arquivos_e_rede_do_usuario() {
         listener.accept().is_err(),
         "T-WRK-03/conexao-local-negada: conexão chegou"
     );
+
+    // lpac-nega-todos-os-pacotes: arquivo que só "ALL APPLICATION PACKAGES" (S-1-15-2-1) pode
+    // ler. Um AppContainer comum lê; o worker em LPAC não pode (ADR-009).
+    let lpac = "chaos-read-lpac.txt";
+    std::fs::write(dir.join(lpac), b"texto inerte").unwrap();
+    let user = std::env::var("USERNAME").unwrap();
+    let acl = std::process::Command::new("icacls")
+        .arg(dir.join(lpac))
+        .args(["/inheritance:r", "/grant:r", "*S-1-15-2-1:(R)", "/grant:r"])
+        .arg(format!("{user}:(F)"))
+        .output()
+        .unwrap();
+    assert!(acl.status.success(), "T-WRK-03/lpac: icacls {acl:?}");
+    let report = scan(&dir, &[(lpac, b"texto inerte")], Budget::default());
+    let root = &report.subjects[0];
+    assert_eq!(
+        root.worker.as_ref().and_then(|w| w.exit_code),
+        Some(0),
+        "T-WRK-03/lpac-nega-todos-os-pacotes: o worker leu o arquivo liberado a todos os pacotes"
+    );
     let _ = std::fs::remove_dir_all(dir);
 }

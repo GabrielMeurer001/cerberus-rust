@@ -113,11 +113,10 @@ impl ContentScanner for RuleScanner<'_> {
                     _ => None,
                 })
             };
-            let malicious = meta_text("cerberus") == Some("malicious");
-            let (indicator, kind) = if malicious {
-                (Indicator::MaliciousPattern, "maliciosa")
-            } else {
-                (Indicator::SuspiciousPattern, "suspeita")
+            let (indicator, kind) = match meta_text("cerberus") {
+                Some("malicious") => (Indicator::MaliciousPattern, "maliciosa"),
+                Some("packing") => (Indicator::PackingPattern, "de empacotamento"),
+                _ => (Indicator::SuspiciousPattern, "suspeita"),
             };
             // Metadados vêm das regras (configuração local); limitados antes de entrar no relatório.
             let about: String = meta_text("description")

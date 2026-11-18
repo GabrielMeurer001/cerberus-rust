@@ -259,16 +259,14 @@ fn t_yara_03_pacote_base_casa_so_onde_deve() {
             .iter()
             .filter(|e| e.origin.starts_with("yara-x:"))
         {
-            let malicious = e.description.contains("CRB_0006");
-            assert_eq!(
-                e.indicator,
-                Some(if malicious {
-                    Indicator::MaliciousPattern
-                } else {
-                    Indicator::SuspiciousPattern
-                }),
-                "T-YARA-03/{name}: veredito"
-            );
+            let expected = if e.description.contains("CRB_0006") {
+                Indicator::MaliciousPattern
+            } else if e.description.contains("CRB_0008") || e.description.contains("CRB_0009") {
+                Indicator::PackingPattern
+            } else {
+                Indicator::SuspiciousPattern
+            };
+            assert_eq!(e.indicator, Some(expected), "T-YARA-03/{name}: veredito");
             assert!(
                 e.description.contains(": "),
                 "T-YARA-03/{name}: descrição da regra"

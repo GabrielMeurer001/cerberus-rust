@@ -87,7 +87,8 @@ mod imp {
     use windows_sys::Win32::System::Threading::{
         CREATE_NO_WINDOW, CREATE_SUSPENDED, CREATE_UNICODE_ENVIRONMENT, CreateMutexW,
         CreateProcessW, DeleteProcThreadAttributeList, EXTENDED_STARTUPINFO_PRESENT,
-        GetExitCodeProcess, InitializeProcThreadAttributeList, PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
+        GetExitCodeProcess, InitializeProcThreadAttributeList,
+        PROC_THREAD_ATTRIBUTE_ALL_APPLICATION_PACKAGES_POLICY, PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
         PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES, PROCESS_INFORMATION, ReleaseMutex,
         ResumeThread, STARTF_USESTDHANDLES, STARTUPINFOEXW, TerminateProcess,
         UpdateProcThreadAttribute, WaitForSingleObject,
@@ -362,16 +363,18 @@ mod imp {
             Reserved: 0,
         };
         let inherited = [stdin_child.0, stdout_child.0, stderr_child.0];
+        // PROCESS_CREATION_ALL_APPLICATION_PACKAGES_OPT_OUT
+        let lpac_opt_out: u32 = 1;
         let mut size = 0usize;
         // SAFETY: primeira chamada só consulta o tamanho necessário (falha esperada).
-        unsafe { InitializeProcThreadAttributeList(std::ptr::null_mut(), 2, 0, &mut size) };
+        unsafe { InitializeProcThreadAttributeList(std::ptr::null_mut(), 3, 0, &mut size) };
         let mut attr_buf = vec![0usize; size.div_ceil(std::mem::size_of::<usize>())];
         let attrs = attr_buf.as_mut_ptr().cast();
         // SAFETY: buffer alinhado e com o tamanho informado pela API.
-        if unsafe { InitializeProcThreadAttributeList(attrs, 2, 0, &mut size) } == 0 {
+        if unsafe { InitializeProcThreadAttributeList(attrs, 3, 0, &mut size) } == 0 {
             return Err(last_error("InitializeProcThreadAttributeList"));
         }
-        // SAFETY: `caps` e `inherited` vivem até depois de CreateProcessW.
+        // SAFETY: `caps`, `inherited` e `lpac_opt_out` vivem até depois de CreateProcessW.
         let ok = unsafe {
             UpdateProcThreadAttribute(
                 attrs,
@@ -388,6 +391,17 @@ mod imp {
                     PROC_THREAD_ATTRIBUTE_HANDLE_LIST as usize,
                     inherited.as_ptr().cast(),
                     std::mem::size_of_val(&inherited),
+                    std::ptr::null_mut(),
+                    std::ptr::null(),
+                ) != 0
+                // LPAC: sem o SID de todos os pacotes, o que só libera acesso a qualquer AppContainer
+                // fica fora de alcance (T-WRK-03/lpac-nega-todos-os-pacotes).
+                && UpdateProcThreadAttribute(
+                    attrs,
+                    0,
+                    PROC_THREAD_ATTRIBUTE_ALL_APPLICATION_PACKAGES_POLICY as usize,
+                    (&raw const lpac_opt_out).cast(),
+                    std::mem::size_of::<u32>(),
                     std::ptr::null_mut(),
                     std::ptr::null(),
                 ) != 0

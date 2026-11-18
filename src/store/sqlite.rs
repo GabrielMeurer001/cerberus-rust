@@ -137,6 +137,14 @@ impl SqliteHistory {
         Ok(Self { conn })
     }
 
+    /// Limita o tamanho do banco nesta conexão (`PRAGMA max_page_count`). Passado o limite, a
+    /// gravação falha com o mesmo `SQLITE_FULL` de disco cheio e o lote não entra.
+    pub fn limit_pages(&self, pages: u64) -> Result<(), StoreError> {
+        self.conn
+            .pragma_update(None, "max_page_count", int(pages)?)
+            .map_err(backend)
+    }
+
     fn records(
         &self,
         sql: &str,

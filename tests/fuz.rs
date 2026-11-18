@@ -144,7 +144,7 @@ fn t_fuz_02_resposta_do_worker_so_aceita_arvore_do_pedido() {
         f(&mut v);
         serde_json::to_vec(&v).unwrap()
     };
-    let directed: [(&str, Vec<u8>); 8] = [
+    let directed: [(&str, Vec<u8>); 9] = [
         (
             "topo-trocado",
             forged(&|v| v["subjects"][0]["subject_id"] = "s9".into()),
@@ -192,6 +192,17 @@ fn t_fuz_02_resposta_do_worker_so_aceita_arvore_do_pedido() {
                     "evidence_id": "e", "subject_id": "s0", "origin": "hash-list:x",
                     "origin_version": "1", "category": "observation", "description": "x",
                     "indicator": "known_benign"
+                }])
+            }),
+        ),
+        // Assinatura válida rebaixa empacotamento: só o núcleo verifica (ADR-012).
+        (
+            "assinatura-forjada",
+            forged(&|v| {
+                v["evidence"] = serde_json::json!([{
+                    "evidence_id": "e", "subject_id": "s0", "origin": "authenticode:wintrust",
+                    "origin_version": "wintrust", "category": "observation", "description": "x",
+                    "indicator": "valid_signature"
                 }])
             }),
         ),

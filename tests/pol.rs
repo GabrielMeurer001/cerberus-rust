@@ -48,6 +48,8 @@ fn t_pol_01_classificacao_respeita_cobertura() {
     let good = evidence("e-bom", "s0", Some(Indicator::KnownBenign));
     let odd = evidence("e-padrao", "s0", Some(Indicator::SuspiciousPattern));
     let rule_bad = evidence("e-regra", "s0", Some(Indicator::MaliciousPattern));
+    let packing = evidence("e-upx", "s0", Some(Indicator::PackingPattern));
+    let signed = evidence("e-assinatura", "s0", Some(Indicator::ValidSignature));
     // (caso, leitura, motores, evidências, avaliação esperada, referências esperadas)
     type Case<'a> = (
         &'a str,
@@ -57,7 +59,7 @@ fn t_pol_01_classificacao_respeita_cobertura() {
         Assessment,
         usize,
     );
-    let cases: [Case; 10] = [
+    let cases: [Case; 15] = [
         (
             "leitura-parcial",
             ReadStatus::Partial,
@@ -137,9 +139,53 @@ fn t_pol_01_classificacao_respeita_cobertura() {
             "ameaca-prevalece-sobre-suspeita",
             ReadStatus::Complete,
             &full_plan,
-            vec![odd, rule_bad],
+            vec![odd.clone(), rule_bad.clone()],
             Assessment::ThreatIdentified,
             2,
+        ),
+        // Empacotamento: suspeito sem assinatura, contexto com assinatura válida (ADR-012).
+        (
+            "empacotamento-sem-assinatura-e-suspeito",
+            ReadStatus::Complete,
+            &full_plan,
+            vec![packing.clone()],
+            Assessment::Suspicious,
+            1,
+        ),
+        (
+            "empacotamento-assinado-vira-contexto",
+            ReadStatus::Complete,
+            &full_plan,
+            vec![packing.clone(), signed.clone()],
+            Assessment::NoEvidenceDetected,
+            2,
+        ),
+        (
+            "assinatura-nao-rebaixa-regra-maliciosa",
+            ReadStatus::Complete,
+            &full_plan,
+            vec![rule_bad, signed.clone()],
+            Assessment::ThreatIdentified,
+            2,
+        ),
+        (
+            "assinatura-nao-rebaixa-padrao-suspeito",
+            ReadStatus::Complete,
+            &full_plan,
+            vec![odd, signed.clone()],
+            Assessment::Suspicious,
+            2,
+        ),
+        (
+            "assinatura-de-outro-objeto-nao-vale",
+            ReadStatus::Complete,
+            &full_plan,
+            vec![
+                packing,
+                evidence("e-ass-s9", "s9", Some(Indicator::ValidSignature)),
+            ],
+            Assessment::Suspicious,
+            1,
         ),
     ];
     for (name, status, engines, evidence, expected, refs) in cases {
