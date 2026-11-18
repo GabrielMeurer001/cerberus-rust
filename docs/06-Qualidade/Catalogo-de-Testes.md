@@ -20,9 +20,9 @@ Cada teste tem um propósito e cresce por casos. Antes de criar um ID, procure a
 | T-CLI-01 | N3 | `cerberus scan` produz JSON válido com identidade, formato e status por arquivo. | AR-01, DET-01 | geradas no teste | 6 | active |
 | T-PE-01 | N1 | PE válido tem cabeçalhos, seções e imports reconhecidos. | DET-01 | PE mínimo sintético e binário do próprio Cerberus | 3 | active |
 | T-PE-02 | N2 | PE truncado, inconsistente ou acima do orçamento gera status de leitura e lacuna, nunca pânico. | SEC-01, DET-01 | PE mínimo sintético corrompido e binário do próprio Cerberus | 5 | active |
-| T-ZIP-01 | N1 | ZIP válido tem entradas enumeradas sem extração. | DET-01 | — | — | planned |
-| T-ZIP-02 | N2 | ZIP quebrado gera status de leitura e lacuna. | SEC-01, DET-01 | — | — | planned |
-| T-ZIP-03 | N2 | Aninhamento e expansão respeitam orçamento; pai agrega lacunas dos filhos. | AR-02, DET-01 | — | — | planned |
+| T-ZIP-01 | N1 | ZIP válido tem entradas enumeradas em memória, sem gravar em disco, com IDs distintos e formato de cada entrada. | DET-01 | ZIPs montados no teste e binário do próprio Cerberus | 3 | active |
+| T-ZIP-02 | N2 | ZIP quebrado, cifrado, com método não suportado ou com entrada oculta gera status de leitura e lacuna. | SEC-01, DET-01 | ZIPs montados e corrompidos no teste | 6 | active |
+| T-ZIP-03 | N2 | Aninhamento, expansão e número de entradas respeitam orçamento; pai agrega lacunas dos filhos. | AR-02, DET-01 | ZIPs aninhados e bomba de zeros montados no teste | 5 | active |
 | T-WRK-01 | N4 | Worker que excede tempo ou memória é encerrado e o item fica `budget_exceeded`. | SEC-01, AR-02 | — | — | planned |
 | T-WRK-02 | N4 | Falha do worker fica restrita ao item e o núcleo continua. | SEC-01 | — | — | planned |
 | T-EVAL-01 | N5 | Comparação entre rodadas aponta exatamente os casos que mudaram. | PERF-01 | — | — | planned |

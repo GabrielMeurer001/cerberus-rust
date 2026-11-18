@@ -35,11 +35,11 @@ fn t_cli_01_scan_produz_json_por_arquivo() {
             0,
         ),
         (
-            "zip-por-magic",
+            "zip-vazio-valido",
             "b.zip",
-            Some(b"PK\x05\x06\0\0\0\0"),
+            Some(b"PK\x05\x06\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0"),
             Format::Zip,
-            ReadStatus::Partial,
+            ReadStatus::Complete,
             0,
         ),
         (
@@ -98,7 +98,12 @@ fn t_cli_01_scan_produz_json_por_arquivo() {
         let s = &report.subjects[i];
         assert_eq!(s.format, *format, "T-CLI-01/{name}: formato");
         assert_eq!(s.read_status, *status, "T-CLI-01/{name}: read_status");
-        assert!(!s.gaps.is_empty(), "T-CLI-01/{name}: lacuna oculta");
+        assert_eq!(
+            s.gaps.is_empty(),
+            *status == ReadStatus::Complete,
+            "T-CLI-01/{name}: lacunas {:?}",
+            s.gaps
+        );
         let sha = content.map(|b| format!("{:x}", Sha256::digest(b)));
         assert_eq!(s.sha256, sha, "T-CLI-01/{name}: sha256");
         let ev = report

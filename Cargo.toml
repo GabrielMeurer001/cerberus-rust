@@ -14,3 +14,5 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # SHA-256 de identidade do conteúdo. MIT/Apache-2.0. Sem equivalente na std.
 sha2 = "0.10"
+# Leitura de ZIP (diretório central, inflate em memória). MIT. Só deflate via zlib-rs (Rust puro).
+zip = { version = "9.7", default-features = false, features = ["deflate-flate2-zlib-rs"] }
