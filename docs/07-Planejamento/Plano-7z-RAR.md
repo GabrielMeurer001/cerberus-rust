@@ -1,7 +1,7 @@
 ---
 id: PLANO-7Z-RAR
 title: Plano de leitura de 7z e RAR
-status: planejado
+status: vigente
 owner: deteccao
 updated: 2026-11-18
 ---
@@ -33,7 +33,11 @@ No corpus de mods ([EXP-05](../09-Experimentos/Corpus-de-Mods.md)), 25 instalado
 | **C. Recomendada** | extrair com crate em Rust puro (`sevenz-rust2`, Apache-2.0) | listar com leitor próprio de RAR 5; conteúdo como lacuna | Médio a alto. O 7z ganha cobertura real; o RAR fica com listagem e lacuna explícita. |
 | D. Extrair os dois | `sevenz-rust2` | `unrar` (bindings do UnRAR em C++) | Alto. Código C++ de terceiro dentro do worker e licença do UnRAR a revisar para distribuição. |
 
-## Recomendação e decisões pendentes do mantenedor
+## Decisão (2026-11-18)
+
+O mantenedor escolheu a opção D: `sevenz-rust2` para 7z e UnRAR em C++ para RAR, implementados conforme o [ADR-013](../08-ADRs/ADR-013-Leitura-de-7z-e-RAR.md).
+
+## Recomendação original
 
 Opção C, em fatias:
 

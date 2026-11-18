@@ -43,13 +43,35 @@ pub trait ContentScanner {
     fn scan(&mut self, subject: &mut Subject, bytes: &[u8], out: &mut Collected);
 }
 
+/// Entrada de RAR já extraída pela orquestração: conteúdo ou lacuna.
+pub struct ExtractedEntry {
+    pub name: String,
+    pub content: Result<Vec<u8>, (super::contract::ReadStatus, String)>,
+}
+
+/// Extração de RAR fornecida pela orquestração (ADR-013): o UnRAR só lê de arquivo, então quem
+/// implementa grava os bytes numa pasta privada do worker. A camada de parsers segue sem disco.
+pub trait RarExtractor {
+    /// Até `max_entries` entradas, cada uma com no máximo `per_entry` bytes e todas somando no
+    /// máximo `total`; entrada acima do limite volta como `BudgetExceeded` sem ser descomprimida.
+    /// Devolve as entradas e quantos arquivos o RAR declara.
+    fn extract(
+        &mut self,
+        bytes: &[u8],
+        max_entries: usize,
+        per_entry: u64,
+        total: u64,
+    ) -> Result<(Vec<ExtractedEntry>, usize), (super::contract::ReadStatus, String)>;
+}
+
 /// Estado de um percurso sobre um arquivo selecionado: orçamento já consumido ao expandir
-/// contêineres e o inspetor de conteúdo opcional aplicado a cada objeto.
+/// contêineres, o inspetor de conteúdo opcional aplicado a cada objeto e o extrator de RAR.
 #[derive(Default)]
 pub struct Expansion<'s> {
     pub expanded_bytes: u64,
     pub entries: usize,
     pub scanner: Option<&'s mut dyn ContentScanner>,
+    pub rar: Option<&'s mut dyn RarExtractor>,
 }
 
 /// Objetos e evidências acumulados; o pai sempre antecede os filhos.

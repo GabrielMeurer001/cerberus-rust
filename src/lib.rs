@@ -8,6 +8,8 @@ pub mod eval;
 /// Histórico de análises: casos de uso sobre a porta `domain::history` (F3).
 pub mod history;
 pub mod parsers;
+/// Extração de RAR com o UnRAR numa pasta de rascunho (ADR-013).
+pub mod rar;
 pub mod scan;
 /// Assinatura Authenticode do arquivo selecionado, verificada no núcleo (ADR-012).
 pub mod signature;

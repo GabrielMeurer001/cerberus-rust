@@ -123,3 +123,58 @@ pub fn run(bytes: &[u8], budget: Budget) -> Collected {
 pub fn own_binary() -> Vec<u8> {
     std::fs::read(env!("CARGO_BIN_EXE_cerberus")).expect("binário do cerberus gerado pelo cargo")
 }
+
+/// 7z sintético gerado com o escritor do `sevenz-rust2` (habilitado só nos testes).
+pub fn seven_zip(entries: &[(&str, &[u8])]) -> Vec<u8> {
+    let mut w = sevenz_rust2::ArchiveWriter::new(Cursor::new(Vec::new())).unwrap();
+    for (name, content) in entries {
+        w.push_archive_entry(sevenz_rust2::ArchiveEntry::new_file(name), Some(*content))
+            .unwrap();
+    }
+    w.finish().unwrap().into_inner()
+}
+
+fn vint(mut v: u64, out: &mut Vec<u8>) {
+    loop {
+        let byte = (v & 0x7F) as u8;
+        v >>= 7;
+        if v == 0 {
+            out.push(byte);
+            return;
+        }
+        out.push(byte | 0x80);
+    }
+}
+
+/// Bloco RAR 5: CRC32 do tamanho + dados do cabeçalho, seguido dos dados do bloco.
+fn rar_block(header: &[u8], data: &[u8], out: &mut Vec<u8>) {
+    let mut sized = Vec::new();
+    vint(header.len() as u64, &mut sized);
+    sized.extend_from_slice(header);
+    out.extend_from_slice(&crc32fast::hash(&sized).to_le_bytes());
+    out.extend_from_slice(&sized);
+    out.extend_from_slice(data);
+}
+
+/// RAR 5 com as entradas armazenadas sem compressão (método "store"): não depende do WinRAR.
+pub fn rar5(entries: &[(&str, &[u8])]) -> Vec<u8> {
+    let mut out = b"Rar!\x1A\x07\x01\x00".to_vec();
+    rar_block(&[1, 0, 0], &[], &mut out); // cabeçalho principal
+    for (name, content) in entries {
+        let mut h = Vec::new();
+        vint(2, &mut h); // tipo: arquivo
+        vint(0x02, &mut h); // flags: tem área de dados
+        vint(content.len() as u64, &mut h); // tamanho dos dados
+        vint(0x04, &mut h); // flags do arquivo: CRC32 presente
+        vint(content.len() as u64, &mut h); // tamanho descomprimido
+        vint(0x20, &mut h); // atributos
+        h.extend_from_slice(&crc32fast::hash(content).to_le_bytes());
+        vint(0, &mut h); // compressão: versão 0, método 0 (store)
+        vint(0, &mut h); // sistema: Windows
+        vint(name.len() as u64, &mut h);
+        h.extend_from_slice(name.as_bytes());
+        rar_block(&h, content, &mut out);
+    }
+    rar_block(&[5, 0, 0], &[], &mut out); // fim do arquivo
+    out
+}

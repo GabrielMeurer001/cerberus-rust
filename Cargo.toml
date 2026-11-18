@@ -19,15 +19,22 @@ rusqlite = { version = "0.43", default-features = false, features = ["bundled"] 
 # Serialização do contrato (ScanReport). MIT/Apache-2.0. Sem equivalente na std.
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# Leitura de 7z em memória (ADR-013). Apache-2.0, Rust puro; só descompressão (sem `compress`).
+sevenz-rust2 = { version = "0.25", default-features = false, features = ["bzip2", "ppmd"] }
 # SHA-256 de identidade do conteúdo. MIT/Apache-2.0. Sem equivalente na std.
 sha2 = "0.10"
+# Extração de RAR pelo UnRAR em C++ (ADR-013), compilado com o MSVC. MIT/Apache-2.0 nos bindings;
+# o código do UnRAR tem licença própria (extração permitida, recriar o compressor não).
+unrar = "0.5.8"
 # Motor de regras YARA-X (VirusTotal). BSD-3-Clause. Sucessor oficial do YARA em Rust puro; a
 # alternativa (libyara) exige toolchain C. Só módulos usados; sem regenerar código protobuf.
 yara-x = { version = "1.23", default-features = false, features = ["constant-folding", "exact-atoms", "fast-regexp", "pe-module", "dotnet-module", "hash-module", "math-module", "string-module", "time-module"] }
 
 [dev-dependencies]
+# Só para montar 7z sintéticos nos testes.
+sevenz-rust2 = { version = "0.25", default-features = false, features = ["compress"] }
 # Só para montar ZIPs sintéticos nos testes; a leitura usa parser próprio (src/parsers/zip.rs).
 zip = { version = "9.7", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 
 [target."cfg(windows)".dependencies]
-windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_Security_Cryptography", "Win32_Security_Cryptography_Catalog", "Win32_Security_Cryptography_Sip", "Win32_Security_Isolation", "Win32_Security_WinTrust", "Win32_System_JobObjects", "Win32_System_Pipes", "Win32_System_Threading"] }
+windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_Security_Cryptography", "Win32_Security_Cryptography_Catalog", "Win32_Security_Cryptography_Sip", "Win32_Security_Isolation", "Win32_Security_WinTrust", "Win32_System_Com", "Win32_System_JobObjects", "Win32_System_Pipes", "Win32_System_Threading"] }

@@ -7,11 +7,10 @@ use std::io::Read;
 
 use flate2::read::DeflateDecoder;
 
-use crate::TOOL_VERSION;
 use crate::domain::budget::{Budget, Collected, Expansion};
-use crate::domain::contract::{Evidence, EvidenceCategory, ReadStatus, Subject};
+use crate::domain::contract::{ReadStatus, Subject};
 
-use super::{analyze_object, truncate_error};
+use super::{add_entry, truncate_error};
 
 const EOCD_SIG: &[u8] = b"PK\x05\x06";
 const CENTRAL_SIG: &[u8] = b"PK\x01\x02";
@@ -250,60 +249,19 @@ pub fn analyze(
         if record.name.ends_with('/') && record.compressed == 0 {
             continue;
         }
-        let mut child = Subject::new(
-            format!("{}/{i}", parent.subject_id),
-            Some(parent.subject_id.clone()),
-            format!("{}!/{}", parent.locator, record.name),
+        let incomplete_entry = add_entry(
+            parent,
+            i,
+            &record.name,
+            ("zip-reader", "ZIP"),
+            &mut seen,
+            |limit| read_entry_bytes(bytes, record, limit),
+            depth,
+            budget,
+            expansion,
+            out,
         );
-        if !seen.insert(record.name.as_str()) {
-            out.evidence.push(Evidence {
-                evidence_id: format!("e-{}-dup", child.subject_id),
-                subject_id: child.subject_id.clone(),
-                origin: "zip-reader".to_string(),
-                origin_version: TOOL_VERSION.to_string(),
-                category: EvidenceCategory::Observation,
-                description: format!(
-                    "nome de entrada repetido no ZIP: {}; extratores podem entregar outro conteúdo",
-                    record.name
-                ),
-                indicator: None,
-            });
-        }
-
-        let remaining = budget
-            .max_expanded_bytes
-            .saturating_sub(expansion.expanded_bytes);
-        let limit = budget.max_parse_bytes.min(remaining);
-        match read_entry_bytes(bytes, record, limit) {
-            Ok(content) => {
-                let len = content.len() as u64;
-                expansion.expanded_bytes = expansion.expanded_bytes.saturating_add(len);
-                child.size = Some(len);
-                child.bytes_read = len;
-                let status = analyze_object(
-                    child,
-                    &record.name,
-                    &content,
-                    depth + 1,
-                    budget,
-                    expansion,
-                    out,
-                );
-                if !matches!(status, ReadStatus::Complete | ReadStatus::Unsupported) {
-                    incomplete += 1;
-                }
-            }
-            Err((status, gap)) => {
-                if status == ReadStatus::BudgetExceeded {
-                    expansion.expanded_bytes = expansion.expanded_bytes.saturating_add(limit);
-                    child.bytes_read = limit;
-                }
-                child.read_status = status;
-                child.gaps.push(gap);
-                out.subjects.push(child);
-                incomplete += 1;
-            }
-        }
+        incomplete += usize::from(incomplete_entry);
     }
 
     if incomplete == 0 {

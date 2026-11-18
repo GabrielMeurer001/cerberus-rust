@@ -43,6 +43,12 @@ pub fn remove_profile() -> Result<(), String> {
     imp::remove_profile()
 }
 
+/// Pasta privada do AppContainer (`...\Packages\<perfil>\AC\Temp`), a única em que o worker pode
+/// escrever. Usada como rascunho do extrator de RAR (ADR-013).
+pub fn scratch_dir() -> Result<std::path::PathBuf, String> {
+    imp::scratch_dir()
+}
+
 type Spawned = (
     imp::Process,
     Box<dyn Write + Send>,
@@ -146,6 +152,41 @@ mod imp {
             // SAFETY: SID alocado por DeriveAppContainerSidFromAppContainerName.
             unsafe { FreeSid(self.0) };
         }
+    }
+
+    pub fn scratch_dir() -> Result<std::path::PathBuf, String> {
+        use std::os::windows::ffi::OsStringExt;
+        use windows_sys::Win32::Security::Authorization::ConvertSidToStringSidW;
+        use windows_sys::Win32::Security::Isolation::GetAppContainerFolderPath;
+        use windows_sys::Win32::System::Com::CoTaskMemFree;
+
+        static DIR: OnceLock<Result<std::path::PathBuf, String>> = OnceLock::new();
+        DIR.get_or_init(|| {
+            let sid = cached_sid()?;
+            let mut text: *mut u16 = std::ptr::null_mut();
+            // SAFETY: SID válido; a API aloca a string, liberada com LocalFree.
+            if unsafe { ConvertSidToStringSidW(sid.0, &mut text) } == 0 {
+                return Err(last_error("ConvertSidToStringSidW"));
+            }
+            let mut folder: *mut u16 = std::ptr::null_mut();
+            // SAFETY: `text` é a string do SID terminada em zero; a API aloca `folder`.
+            let hr = unsafe { GetAppContainerFolderPath(text, &mut folder) };
+            // SAFETY: alocada por ConvertSidToStringSidW.
+            unsafe { LocalFree(text.cast()) };
+            if hr < 0 || folder.is_null() {
+                return Err(format!("GetAppContainerFolderPath: HRESULT {hr:#x}"));
+            }
+            // SAFETY: string terminada em zero alocada pela API, liberada com CoTaskMemFree.
+            let path = unsafe {
+                let len = (0..).take_while(|&i| *folder.add(i) != 0).count();
+                let path = std::ffi::OsString::from_wide(std::slice::from_raw_parts(folder, len));
+                CoTaskMemFree(folder.cast());
+                std::path::PathBuf::from(path)
+            };
+            let temp = path.join("Temp");
+            Ok(if temp.is_dir() { temp } else { path })
+        })
+        .clone()
     }
 
     /// HRESULT_FROM_WIN32(ERROR_ALREADY_EXISTS).
@@ -594,6 +635,10 @@ mod imp {
         pub fn peak_memory(&self) -> Option<u64> {
             None
         }
+    }
+
+    pub fn scratch_dir() -> Result<std::path::PathBuf, String> {
+        Ok(std::env::temp_dir())
     }
 
     pub fn remove_profile() -> Result<(), String> {

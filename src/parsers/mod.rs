@@ -1,6 +1,8 @@
 //! Leitores estáticos e classificação de bytes inertes (sem acesso a disco).
 
 pub mod pe;
+pub mod rar;
+pub mod sevenz;
 pub mod zip;
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -16,6 +18,8 @@ pub fn detect_format(prefix: &[u8]) -> Format {
     match prefix {
         [b'M', b'Z', ..] => Format::Pe,
         [b'P', b'K', 3, 4, ..] | [b'P', b'K', 5, 6, ..] => Format::Zip,
+        [b'7', b'z', 0xBC, 0xAF, 0x27, 0x1C, ..] => Format::SevenZip,
+        [b'R', b'a', b'r', b'!', 0x1A, 0x07, ..] => Format::Rar,
         _ => Format::Unknown,
     }
 }
@@ -25,6 +29,8 @@ fn expected_format_for_extension(name: &str) -> Option<Format> {
     Some(match ext.as_str() {
         "exe" | "dll" | "sys" | "scr" | "ocx" | "cpl" => Format::Pe,
         "zip" | "jar" | "apk" | "nupkg" => Format::Zip,
+        "7z" => Format::SevenZip,
+        "rar" => Format::Rar,
         _ => Format::Unknown,
     })
 }
@@ -89,10 +95,72 @@ pub fn analyze_object(
             outcome.read_status
         }
         Format::Zip => zip::analyze(&mut subject, bytes, depth, budget, expansion, out),
+        Format::SevenZip => sevenz::analyze(&mut subject, bytes, depth, budget, expansion, out),
+        Format::Rar => rar::analyze(&mut subject, bytes, depth, budget, expansion, out),
     };
     let status = subject.read_status;
     out.subjects[index] = subject;
     status
+}
+
+/// Registra uma entrada de contêiner: cria o filho, avisa nome repetido e analisa o conteúdo sob
+/// o orçamento de expansão. `read(limite)` devolve até `limite` bytes ou a lacuna. Comum a ZIP, 7z
+/// e RAR. Retorna `true` quando a entrada ficou incompleta.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn add_entry(
+    parent: &Subject,
+    index: usize,
+    name: &str,
+    (reader, kind): (&str, &str),
+    seen: &mut std::collections::HashSet<String>,
+    read: impl FnOnce(u64) -> Result<Vec<u8>, (ReadStatus, String)>,
+    depth: u32,
+    budget: &Budget,
+    expansion: &mut Expansion,
+    out: &mut Collected,
+) -> bool {
+    let mut child = Subject::new(
+        format!("{}/{index}", parent.subject_id),
+        Some(parent.subject_id.clone()),
+        format!("{}!/{name}", parent.locator),
+    );
+    if !seen.insert(name.to_string()) {
+        out.evidence.push(Evidence {
+            evidence_id: format!("e-{}-dup", child.subject_id),
+            subject_id: child.subject_id.clone(),
+            origin: reader.to_string(),
+            origin_version: TOOL_VERSION.to_string(),
+            category: EvidenceCategory::Observation,
+            description: format!(
+                "nome de entrada repetido no {kind}: {name}; extratores podem entregar outro conteúdo"
+            ),
+            indicator: None,
+        });
+    }
+    let remaining = budget
+        .max_expanded_bytes
+        .saturating_sub(expansion.expanded_bytes);
+    let limit = budget.max_parse_bytes.min(remaining);
+    match read(limit) {
+        Ok(content) => {
+            let len = content.len() as u64;
+            expansion.expanded_bytes = expansion.expanded_bytes.saturating_add(len);
+            child.size = Some(len);
+            child.bytes_read = len;
+            let status = analyze_object(child, name, &content, depth + 1, budget, expansion, out);
+            !matches!(status, ReadStatus::Complete | ReadStatus::Unsupported)
+        }
+        Err((status, gap)) => {
+            if status == ReadStatus::BudgetExceeded {
+                expansion.expanded_bytes = expansion.expanded_bytes.saturating_add(limit);
+                child.bytes_read = limit;
+            }
+            child.read_status = status;
+            child.gaps.push(gap);
+            out.subjects.push(child);
+            true
+        }
+    }
 }
 
 /// Mensagens de erro vêm da entrada; limite o tamanho antes de publicar no relatório.

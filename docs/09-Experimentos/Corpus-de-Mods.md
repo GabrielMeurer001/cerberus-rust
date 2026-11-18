@@ -50,7 +50,7 @@ Os dois estratos ficam abaixo do limite provisório de 0,1% para alerta forte.
 
 ## Limites
 
-- **Cobertura baixa por formato.** 7z e RAR não são abertos, e scripts e pacotes `.archive` não têm leitor estrutural; esses arquivos só passam pelas regras de texto. Os 36 instaladores 7z e RAR do Nexus não tiveram o conteúdo inspecionado.
+- **Cobertura por formato.** Scripts e pacotes `.archive` não têm leitor estrutural e só passam pelas regras de texto. Desde o [ADR-013](../08-ADRs/ADR-013-Leitura-de-7z-e-RAR.md), os instaladores 7z e RAR do Nexus são abertos: na rodada de 2026-11-18, 22 arquivos 7z e 12 RAR foram lidos por completo, todos com ausência de evidências. Os falsos positivos não mudaram (o único continua sendo o MSI do Gale), e o `eval compare` não acusou regressão: p50 de +13,0% e p95 de +11,9%, porque esses arquivos agora são descomprimidos.
 - **Rótulo por origem.** Um mod malicioso que escapou da moderação seria contado como falso positivo. O único alerta foi examinado à mão e é benigno.
 - **Correlação.** Os 1.952 arquivos do Cyberpunk vêm de poucos frameworks (Cyber Engine Tweaks, redscript, ArchiveXL); arquivos do mesmo projeto não são independentes. Os 799 pacotes baixados são de autores diferentes e reduzem esse peso.
 - **Membros de ZIP sem leitor.** Dentro dos ZIPs, recursos, imagens e MSIs não têm leitor estrutural (465 mil lacunas registradas); só passam pelas regras de conteúdo.

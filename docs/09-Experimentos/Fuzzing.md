@@ -49,4 +49,10 @@ Mesmo método, **2 horas por alvo**, a partir do corpus acumulado na primeira se
 
 Nenhum artefato em `fuzz/artifacts`. A primeira tentativa do `worker_response` não rodou: compilou no meio de uma alteração do crate e foi relançada. Continua valendo o limite da seção anterior: libFuzzer com ASan no Windows não roda no CI, então o fuzzing contínuo fica para antes do lançamento (F5).
 
+## 7z e RAR (ADR-013)
+
+**libFuzzer: BLOCKED para 7z.** O `sevenz-rust2` declara `crate-type = ["cdylib", "rlib"]`. O Cargo compila também a DLL da dependência, e o link dela quebra com o `/include:main` que o libFuzzer exige no Windows. Contornar exigiria copiar a crate para o repositório. O alvo `parse_object` roda sem o extrator de RAR, então o UnRAR também não passa pelo libFuzzer aqui.
+
+**No lugar:** o `T-FUZ-01` ganhou 2.000 mutações de 7z e 1.000 de RAR, estas passando pelo UnRAR de verdade, e roda em todo `cargo test`: zero violações de invariante e zero quedas. Isso é mutação determinística, não fuzzing guiado por cobertura.
+
 **Conclusão.** Na matriz registrada, `SEC-01` passa: contenção de recursos, processos, disco e rede ([ADR-009](../08-ADRs/ADR-009-Contencao-do-Worker.md)) e fuzzing sem falhas. A análise de arquivos desconhecidos fica liberada para uso local pela CLI, sempre pelo worker contido. Repetir o fuzzing a cada mudança de parser ou de protocolo e ampliar a duração antes da distribuição pública (F5).

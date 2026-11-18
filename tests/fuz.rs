@@ -70,13 +70,18 @@ fn small_budget() -> Budget {
 
 fn analyze(bytes: &[u8], budget: &Budget) -> Collected {
     let mut out = Collected::default();
+    // RAR mutado passa pelo UnRAR de verdade, como no worker (ADR-013).
+    let mut rar = cerberus::rar::UnrarExtractor::new(std::env::temp_dir());
     analyze_object(
         Subject::new("s0", None, "t.bin"),
         "t.bin",
         bytes,
         0,
         budget,
-        &mut Expansion::default(),
+        &mut Expansion {
+            rar: Some(&mut rar),
+            ..Expansion::default()
+        },
         &mut out,
     );
     out
@@ -88,7 +93,7 @@ fn t_fuz_01_parser_mantem_invariantes_sob_mutacao() {
     let inner = zip_of(&[("a.txt", b"texto inerte", STORED)]);
     let budget = small_budget();
     // (caso, semente do formato, iterações)
-    let cases: [(&str, Vec<u8>, u64); 5] = [
+    let cases: [(&str, Vec<u8>, u64); 7] = [
         ("pe-minimo", pe.clone(), 3000),
         ("zip-com-pe", zip_of(&[("m/tool.exe", &pe, DEFLATED)]), 2000),
         (
@@ -106,6 +111,17 @@ fn t_fuz_01_parser_mantem_invariantes_sob_mutacao() {
             2000,
         ),
         ("bytes-vazios", Vec::new(), 200),
+        // libFuzzer não compila o sevenz-rust2 (cdylib); o 7z é mutado aqui (ADR-013).
+        (
+            "7z-com-pe",
+            common::seven_zip(&[("a.txt", b"texto inerte"), ("m/tool.exe", &pe)]),
+            2000,
+        ),
+        (
+            "rar-com-pe",
+            common::rar5(&[("a.txt", b"texto inerte"), ("m\\tool.exe", &pe)]),
+            1000,
+        ),
     ];
     for (name, seed, iterations) in cases {
         let mut rng = Rng(0x00C0_FFEE ^ seed.len() as u64);

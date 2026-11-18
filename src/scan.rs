@@ -217,10 +217,13 @@ fn scan_file(
                     .rules
                     .as_ref()
                     .map(|r| r.scanner(std::time::Duration::from_millis(budget.max_item_ms)));
+                // Só para testes e fixtures próprias: o rascunho do RAR fica na pasta temporária.
+                let mut rar = crate::rar::UnrarExtractor::new(std::env::temp_dir());
                 let mut expansion = Expansion {
                     scanner: scanner
                         .as_mut()
                         .map(|s| s as &mut dyn crate::domain::budget::ContentScanner),
+                    rar: Some(&mut rar),
                     ..Expansion::default()
                 };
                 analyze_object(subject, &name, &bytes, 0, budget, &mut expansion, out);

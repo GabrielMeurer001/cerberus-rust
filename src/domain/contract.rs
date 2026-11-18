@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 /// Versão do esquema do relatório. Mudança de major exige suporte explícito ou erro recuperável.
-pub const SCHEMA_VERSION: &str = "0.6.0";
+pub const SCHEMA_VERSION: &str = "0.7.0";
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -23,6 +23,10 @@ pub enum ReadStatus {
 pub enum Format {
     Pe,
     Zip,
+    /// Arquivo 7z (desde 0.7.0).
+    SevenZip,
+    /// Arquivo RAR 4 ou 5 (desde 0.7.0).
+    Rar,
     Unknown,
 }
 

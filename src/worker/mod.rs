@@ -36,6 +36,9 @@ struct Request {
     budget: Budget,
     rules_id: Option<String>,
     rules_len: u64,
+    /// Pasta privada do AppContainer para o extrator de RAR (ADR-013); sem ela, RAR vira lacuna.
+    #[serde(default)]
+    scratch: Option<std::path::PathBuf>,
 }
 
 /// Lado do worker: lê um pedido do stdin, analisa e escreve a resposta no stdout.
@@ -81,8 +84,15 @@ pub fn serve() -> ExitCode {
     chaos::trigger(&request.name);
 
     let mut out = Collected::default();
+    let mut rar = request
+        .scratch
+        .as_ref()
+        .map(crate::rar::UnrarExtractor::new);
     let mut expansion = Expansion {
         scanner: scanner.as_mut().map(|s| s as &mut dyn ContentScanner),
+        rar: rar
+            .as_mut()
+            .map(|r| r as &mut dyn crate::domain::budget::RarExtractor),
         ..Expansion::default()
     };
     analyze_object(
@@ -175,6 +185,7 @@ fn run_worker(
         budget: *budget,
         rules_id: rules.map(|r| r.engine_id().to_string()),
         rules_len: rules.map_or(0, |r| r.serialized().len() as u64),
+        scratch: sandbox::scratch_dir().ok(),
     }) {
         Ok(h) => h,
         Err(e) => return failed(format!("pedido ao worker não serializou: {e}")),
