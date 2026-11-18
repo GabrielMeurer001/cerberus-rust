@@ -3,8 +3,15 @@ import cliReport from './fixtures/cli-report.json'
 
 // O comando do núcleo é simulado devolvendo um relatório real da CLI 0.7.0 (paridade de contrato).
 // Como o núcleo, devolve o relatório com o ID que a janela enviou.
+const saved = { ...JSON.parse(JSON.stringify(cliReport)), scan_id: 'scan-9-9', started_unix_ms: 1 }
 vi.mock('@tauri-apps/api/core', () => ({
-  invoke: vi.fn(async (_cmd: string, args: { scanId: string }) => ({ ...JSON.parse(JSON.stringify(cliReport)), scan_id: args.scanId })),
+  invoke: vi.fn(async (cmd: string, args: { scanId: string }) => {
+    if (cmd === 'history_list') {
+      return [{ scan_id: 'scan-9-9', started_unix_ms: 1, duration_ms: 5, files: ['mod.rar', 'notas.txt'], attention: 0, complete: 0, count: 4, errors: true }]
+    }
+    if (cmd === 'history_show') return args.scanId === 'scan-9-9' ? saved : null
+    return { ...JSON.parse(JSON.stringify(cliReport)), scan_id: args.scanId }
+  }),
 }))
 vi.mock('@tauri-apps/plugin-dialog', () => ({ open: vi.fn(async () => ['C:/mods/mod.rar']) }))
 
@@ -37,7 +44,19 @@ describe('porta do aplicativo desktop', () => {
     expect(result.report).toEqual({ ...cliReport, scan_id: session.id })
     expect(packets).toEqual([1, 2])
     const history = await port.list()
+    expect(history.map(h => h.session.id)).toEqual([session.id, 'scan-9-9'])
     expect(history[0].count).toBe(cliReport.subjects.length)
     await expect(port.cancel()).rejects.toThrow('Cancelar')
+  })
+
+  it('reabre análises do histórico local depois de fechar a janela', async () => {
+    const port = new TauriScanPort()
+    const [entry] = await port.list()
+    expect(entry.session).toMatchObject({ id: 'scan-9-9', title: 'mod.rar e mais 1', state: 'completed_with_errors', examined: 4 })
+    const snapshot = await port.snapshot('scan-9-9')
+    expect(snapshot.subjects).toHaveLength(cliReport.subjects.length)
+    expect((await port.result('scan-9-9')).report).toEqual(saved)
+    expect(port.subscribe('scan-desconhecida', 0, () => {})).toBeTypeOf('function')
+    await expect(port.result('scan-1-0')).rejects.toThrow('não encontrada')
   })
 })

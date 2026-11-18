@@ -16,6 +16,8 @@ cerberus = { path = "../.." }
 tauri = { version = "2", features = [] }
 # Diálogo de seleção de arquivos do sistema (MIT/Apache-2.0): a interface nunca recebe caminhos digitados.
 tauri-plugin-dialog = "2"
+# Linhas do histórico enviadas à janela (MIT/Apache-2.0); já vinha como dependência do núcleo.
+serde = { version = "1", features = ["derive"] }
 
 # Crate isolado do pacote principal: o CI do núcleo não compila o shell.
 [workspace]

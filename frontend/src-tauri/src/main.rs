@@ -7,10 +7,12 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use cerberus::domain::budget::Budget;
-use cerberus::domain::contract::ScanReport;
+use cerberus::domain::contract::{Assessment, ReadStatus, ScanReport};
 use cerberus::engines::hash::HashIndex;
 use cerberus::engines::yara::RuleSet;
+use cerberus::history;
 use cerberus::scan::{Engines, Isolation, expand_selection, scan_paths_with};
+use cerberus::store::sqlite::SqliteHistory;
 
 /// Pacote base embutido: a GUI aplica as mesmas regras que `cerberus scan --rules`.
 const RULES: &str = include_str!("../../../rules/cerberus-base.yar");
@@ -57,13 +59,107 @@ fn scan(paths: &[String], worker: PathBuf, scan_id: &str) -> Result<ScanReport, 
     Ok(report)
 }
 
+/// Histórico local da janela (F4.3, ADR-011): só neste computador, em `%LOCALAPPDATA%\Cerberus`.
+fn history_path() -> Result<PathBuf, String> {
+    let base = std::env::var_os("LOCALAPPDATA").ok_or("LOCALAPPDATA indisponível")?;
+    let dir = PathBuf::from(base).join("Cerberus");
+    std::fs::create_dir_all(&dir).map_err(|e| format!("pasta do histórico: {e}"))?;
+    Ok(dir.join("historico.sqlite"))
+}
+
+/// Linha da lista de análises: contagens calculadas em Rust sobre os valores gravados.
+#[derive(serde::Serialize)]
+struct HistoryRow {
+    scan_id: String,
+    started_unix_ms: u64,
+    duration_ms: u64,
+    files: Vec<String>,
+    attention: usize,
+    complete: usize,
+    count: usize,
+    errors: bool,
+}
+
+fn history_rows(db: &Path) -> Result<Vec<HistoryRow>, String> {
+    let store = SqliteHistory::open(db).map_err(|e| e.to_string())?;
+    // shortcut: lê os relatórios inteiros da página; trocar por consulta de contagens se ficar lento.
+    let reports = history::list(&store, 0, 200).map_err(|e| e.to_string())?;
+    Ok(reports
+        .into_iter()
+        .map(|r| HistoryRow {
+            files: r
+                .subjects
+                .iter()
+                .filter(|s| s.parent_id.is_none())
+                .map(|s| s.locator.clone())
+                .collect(),
+            attention: r
+                .findings
+                .iter()
+                .filter(|f| {
+                    matches!(
+                        f.assessment,
+                        Assessment::ThreatIdentified | Assessment::Suspicious
+                    )
+                })
+                .count(),
+            complete: r
+                .subjects
+                .iter()
+                .filter(|s| s.read_status == ReadStatus::Complete)
+                .count(),
+            count: r.subjects.len(),
+            errors: r
+                .subjects
+                .iter()
+                .any(|s| matches!(s.read_status, ReadStatus::IoError | ReadStatus::ParserError)),
+            scan_id: r.scan_id,
+            started_unix_ms: r.started_unix_ms,
+            duration_ms: r.duration_ms,
+        })
+        .collect())
+}
+
+/// Grava a análise no histórico; o relatório sai mesmo se a gravação falhar, como na CLI.
+fn record(db: &Path, report: &ScanReport) {
+    let recorded = SqliteHistory::open(db)
+        .map_err(|e| e.to_string())
+        .and_then(|mut store| history::record_scan(&mut store, report).map_err(|e| e.to_string()));
+    if let Err(e) = recorded {
+        eprintln!("histórico: {e}");
+    }
+}
+
 #[tauri::command]
 async fn scan_files(paths: Vec<String>, scan_id: String) -> Result<ScanReport, String> {
     let worker = std::env::current_exe().map_err(|e| format!("executável do worker: {e}"))?;
     // A análise bloqueia por arquivo: fica fora da thread da interface.
-    tauri::async_runtime::spawn_blocking(move || scan(&paths, worker, &scan_id))
+    tauri::async_runtime::spawn_blocking(move || {
+        let report = scan(&paths, worker, &scan_id)?;
+        if let Ok(db) = history_path() {
+            record(&db, &report);
+        }
+        Ok(report)
+    })
+    .await
+    .map_err(|e| format!("análise interrompida: {e}"))?
+}
+
+#[tauri::command]
+async fn history_list() -> Result<Vec<HistoryRow>, String> {
+    tauri::async_runtime::spawn_blocking(|| history_rows(&history_path()?))
         .await
-        .map_err(|e| format!("análise interrompida: {e}"))?
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn history_show(scan_id: String) -> Result<Option<ScanReport>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let store = SqliteHistory::open(&history_path()?).map_err(|e| e.to_string())?;
+        history::show(&store, &scan_id).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 fn main() -> ExitCode {
@@ -72,7 +168,11 @@ fn main() -> ExitCode {
     }
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![scan_files])
+        .invoke_handler(tauri::generate_handler![
+            scan_files,
+            history_list,
+            history_show
+        ])
         .run(tauri::generate_context!())
         .expect("falha ao iniciar a janela do Cerberus");
     ExitCode::SUCCESS
@@ -116,6 +216,23 @@ mod tests {
         ] {
             assert_eq!(valid_scan_id(id), ok, "T-GUI-01/id-da-sessao: {id}");
         }
+        // historico-local: a análise gravada volta na lista com as contagens dos valores gravados.
+        let db = dir.join("historico.sqlite");
+        let _ = std::fs::remove_file(&db);
+        let text = dir.join("notas.txt");
+        std::fs::write(&text, b"texto inerte").unwrap();
+        let mut report = cerberus::scan::scan_paths(&[text.as_path()], Budget::default());
+        report.scan_id = "scan-1-1".into();
+        record(&db, &report);
+        record(&db, &report);
+        let rows = history_rows(&db).unwrap();
+        assert_eq!(rows.len(), 1, "T-GUI-01/historico-local: idempotente");
+        assert_eq!(rows[0].scan_id, "scan-1-1", "T-GUI-01/historico-local");
+        assert_eq!(
+            (rows[0].count, rows[0].attention),
+            (1, 0),
+            "T-GUI-01/historico-local: contagens"
+        );
         let _ = std::fs::remove_dir_all(dir);
     }
 }

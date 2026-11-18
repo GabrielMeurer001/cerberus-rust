@@ -40,6 +40,26 @@ export function graphFromReport(report: ScanReport): Pick<Packet, 'nodes' | 'rel
   return { nodes, relations }
 }
 
+/** Linha de `history_list`: contagens calculadas no núcleo sobre os valores gravados. */
+interface HistoryRow {
+  scan_id: string
+  started_unix_ms: number
+  duration_ms: number
+  files: string[]
+  attention: number
+  complete: number
+  count: number
+  errors: boolean
+}
+
+function finishedSession(id: string, files: string[], started: number, elapsedMs: number, count: number, errors: boolean): Session {
+  const rest = files.length > 1 ? ` e mais ${files.length - 1}` : ''
+  return {
+    id, selections: files, title: (files[0] ? fileName(files[0]) : 'Análise') + rest, started, elapsedMs,
+    state: errors ? 'completed_with_errors' : 'completed', phase: 'Consolidação', total: count, examined: count,
+  }
+}
+
 interface Run {
   data: Packet
   deltas: Packet[]
@@ -62,11 +82,18 @@ export class TauriScanPort implements ScanPort<Scenario> {
     return Array.isArray(chosen) ? chosen : [chosen]
   }
 
+  /** Análises desta janela mais as do histórico local (F4.3); a desta janela prevalece. */
   async list() {
-    return Array.from(this.runs.values())
+    const current = Array.from(this.runs.values())
       .filter(run => !isActive(run.data.session))
       .map(run => summarize(run.data.session, run.data))
-      .sort((a, b) => b.session.started - a.session.started)
+    const saved = (await invoke<HistoryRow[]>('history_list'))
+      .filter(row => !this.runs.has(row.scan_id))
+      .map(row => ({
+        session: finishedSession(row.scan_id, row.files, row.started_unix_ms, row.duration_ms, row.count, row.errors),
+        attention: row.attention, complete: row.complete, count: row.count,
+      }))
+    return [...current, ...saved].sort((a, b) => b.session.started - a.session.started)
   }
 
   async start(selection: string[]) {
@@ -93,11 +120,13 @@ export class TauriScanPort implements ScanPort<Scenario> {
   }
 
   async snapshot(id: string) {
-    return this.requireRun(id).data
+    return (await this.loaded(id)).data
   }
 
   subscribe(id: string, after: number, receive: Listener) {
-    const run = this.requireRun(id)
+    const run = this.runs.get(id)
+    // Análise do histórico já terminou: não há o que acompanhar.
+    if (!run) return () => {}
     const backlog = run.deltas.filter(item => item.seq > after)
     // Pacotes ao vivo esperam o atraso ser entregue: a ordem de `seq` nunca inverte.
     let queued: Packet[] | undefined = []
@@ -114,7 +143,7 @@ export class TauriScanPort implements ScanPort<Scenario> {
   }
 
   async result(id: string) {
-    const run = this.requireRun(id)
+    const run = await this.loaded(id)
     if (isActive(run.data.session)) throw new Error('A análise ainda está em andamento.')
     if (!run.report) throw new Error(run.data.session.reason ?? 'A análise não produziu relatório.')
     return { report: run.report, reviews: {}, graph: graphFromReport(run.report) }
@@ -162,9 +191,21 @@ export class TauriScanPort implements ScanPort<Scenario> {
     for (const receive of Array.from(run.listeners)) receive(delta)
   }
 
-  private requireRun(id: string) {
-    const run = this.runs.get(id)
-    if (!run) throw new Error('Sessão indisponível.')
+  /** Sessão desta janela ou, se não houver, a análise gravada no histórico local. */
+  private async loaded(id: string) {
+    const known = this.runs.get(id)
+    if (known) return known
+    const saved = await invoke<unknown>('history_show', { scanId: id })
+    if (!saved) throw new Error('Análise não encontrada no histórico.')
+    const report = adaptReport(saved)
+    const files = report.subjects.filter(s => !s.parent_id).map(s => s.locator)
+    const errors = report.subjects.some(s => s.read_status === 'io_error' || s.read_status === 'parser_error')
+    const session = finishedSession(report.scan_id, files, report.started_unix_ms, report.duration_ms, report.subjects.length, errors)
+    const run: Run = {
+      data: this.packet(session, 1, { subjects: report.subjects, evidence: report.evidence, findings: report.findings, ...graphFromReport(report) }),
+      deltas: [], listeners: new Set(), report,
+    }
+    this.runs.set(id, run)
     return run
   }
 }

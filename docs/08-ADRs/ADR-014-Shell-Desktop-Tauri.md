@@ -30,7 +30,11 @@ updated: 2026-11-18
 - **Árvore de dependências grande.** Revisão de licenças pendente para a F5.
 - **WebView2 é superfície extra.** Mitigada pela CSP e pelas capacidades mínimas. Comandos próprios do app não têm ACL fina ainda (F4.4).
 - **Sem cancelamento (`AR-02`).** A análise termina no prazo do worker.
-- **Histórico só na sessão.** O histórico da janela some ao fechar; o SQLite da F3 entra na F4.3.
+- **Histórico ligado por padrão no desktop (F4.3).**
+  - Cada análise da janela vai para `%LOCALAPPDATA%\Cerberus\historico.sqlite` pelo mesmo `record_scan` da CLI, e a lista conta achados e leituras completas em Rust.
+  - O banco guarda caminhos de arquivo. Ele fica só neste computador e nunca é transmitido. Na CLI o histórico continua opcional (`--history`).
+  - O ADR-011 pede revisão de `SEC-02` antes de o histórico virar padrão: fica para o mantenedor confirmar.
+  - Falta, na janela, um botão para apagar o histórico.
 - **WebView2 em Windows 10 antigo.** O executável sem instalador não instala o WebView2, que já vem no Windows 11.
 
 **Verificação.**
@@ -38,4 +42,4 @@ updated: 2026-11-18
 - `tauri-scan.test.ts`: o grafo sai só do relatório; a porta entrega o relatório sem alterar, a sequência de pacotes nunca inverte e o cancelamento falha com mensagem clara.
 - Executável de release gerado e aberto na máquina de referência.
 
-**Reavaliação.** Ao ligar o histórico (F4.3), ao fechar a ACL de comandos (F4.4) ou se o tamanho e o tempo de compilação do shell pesarem na F5.
+**Reavaliação.** Ao fechar a ACL de comandos (F4.4) ou se o tamanho e o tempo de compilação do shell pesarem na F5.
