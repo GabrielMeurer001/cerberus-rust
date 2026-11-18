@@ -1,0 +1,259 @@
+//! Histórico em SQLite (F3, ADR-011). Só estrutura: o JSON canônico é a fonte da verdade e as
+//! colunas são cópia dos campos para consulta. Sem CHECK, DEFAULT, trigger, view, UPSERT nem
+//! ação referencial (ADR-001); as FKs só rejeitam.
+
+use std::path::Path;
+
+use rusqlite::{Connection, ErrorCode, OptionalExtension, params};
+use sha2::{Digest, Sha256};
+
+use crate::domain::contract::ScanReport;
+use crate::domain::history::{HistoryStore, ScanRecord, StoreError};
+
+/// Versão do esquema gravada em `PRAGMA user_version`.
+pub const SCHEMA: i64 = 1;
+
+const MIGRATION_1: &str = "
+CREATE TABLE scans (
+    scan_id TEXT NOT NULL PRIMARY KEY,
+    schema_version TEXT NOT NULL,
+    tool_version TEXT NOT NULL,
+    policy_version TEXT NOT NULL,
+    started_unix_ms INTEGER NOT NULL,
+    duration_ms INTEGER NOT NULL,
+    report_sha256 TEXT NOT NULL,
+    report_json TEXT NOT NULL
+) STRICT;
+CREATE INDEX scans_by_time ON scans (started_unix_ms DESC, scan_id);
+CREATE TABLE subjects (
+    scan_id TEXT NOT NULL REFERENCES scans (scan_id),
+    subject_id TEXT NOT NULL,
+    parent_id TEXT,
+    locator TEXT NOT NULL,
+    sha256 TEXT,
+    format TEXT NOT NULL,
+    read_status TEXT NOT NULL,
+    size INTEGER,
+    PRIMARY KEY (scan_id, subject_id)
+) STRICT;
+CREATE INDEX subjects_by_sha256 ON subjects (sha256);
+CREATE TABLE evidence (
+    scan_id TEXT NOT NULL,
+    evidence_id TEXT NOT NULL,
+    subject_id TEXT NOT NULL,
+    origin TEXT NOT NULL,
+    indicator TEXT,
+    PRIMARY KEY (scan_id, evidence_id),
+    FOREIGN KEY (scan_id, subject_id) REFERENCES subjects (scan_id, subject_id)
+) STRICT;
+CREATE TABLE findings (
+    scan_id TEXT NOT NULL,
+    finding_id TEXT NOT NULL,
+    subject_id TEXT NOT NULL,
+    assessment TEXT NOT NULL,
+    policy_version TEXT NOT NULL,
+    PRIMARY KEY (scan_id, finding_id),
+    FOREIGN KEY (scan_id, subject_id) REFERENCES subjects (scan_id, subject_id)
+) STRICT;
+";
+
+pub struct SqliteHistory {
+    conn: Connection,
+}
+
+fn backend(e: impl std::fmt::Display) -> StoreError {
+    StoreError::Backend(e.to_string())
+}
+
+/// Nome serde de um enum do contrato (`"complete"`, `"zip"`...): cópia de representação.
+fn name<T: serde::Serialize>(value: &T) -> String {
+    match serde_json::to_value(value) {
+        Ok(serde_json::Value::String(s)) => s,
+        other => unreachable!("enum do contrato serializa como texto: {other:?}"),
+    }
+}
+
+fn int(value: u64) -> Result<i64, StoreError> {
+    i64::try_from(value).map_err(|_| backend(format!("{value} não cabe em INTEGER")))
+}
+
+impl SqliteHistory {
+    /// Abre ou cria o banco. Recusa versão futura e arquivo SQLite que não é do Cerberus.
+    pub fn open(path: &Path) -> Result<Self, StoreError> {
+        let conn = Connection::open(path).map_err(backend)?;
+        conn.execute_batch(
+            "PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL;",
+        )
+        .map_err(backend)?;
+        let mut store = Self { conn };
+        store.migrate()?;
+        Ok(store)
+    }
+
+    fn migrate(&mut self) -> Result<(), StoreError> {
+        let version: i64 = self
+            .conn
+            .query_row("PRAGMA user_version", [], |r| r.get(0))
+            .map_err(backend)?;
+        match version {
+            SCHEMA => Ok(()),
+            0 => {
+                let objects: i64 = self
+                    .conn
+                    .query_row("SELECT count(*) FROM sqlite_schema", [], |r| r.get(0))
+                    .map_err(backend)?;
+                if objects > 0 {
+                    return Err(backend("banco SQLite sem versão do Cerberus; recusado"));
+                }
+                let tx = self.conn.transaction().map_err(backend)?;
+                tx.execute_batch(MIGRATION_1).map_err(backend)?;
+                tx.pragma_update(None, "user_version", SCHEMA)
+                    .map_err(backend)?;
+                tx.commit().map_err(backend)
+            }
+            v => Err(backend(format!(
+                "esquema do histórico na versão {v}; esta versão lê até {SCHEMA}"
+            ))),
+        }
+    }
+
+    fn records(
+        &self,
+        sql: &str,
+        args: impl rusqlite::Params,
+    ) -> Result<Vec<ScanRecord>, StoreError> {
+        let mut stmt = self.conn.prepare(sql).map_err(backend)?;
+        let rows = stmt
+            .query_map(args, |r| {
+                Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+            })
+            .map_err(backend)?;
+        rows.map(|row| {
+            let (sha, json) = row.map_err(backend)?;
+            decode(sha, json)
+        })
+        .collect()
+    }
+}
+
+/// Relê o JSON e confere o hash gravado: corrupção vira erro, nunca relatório adulterado.
+fn decode(report_sha256: String, canonical_json: String) -> Result<ScanRecord, StoreError> {
+    if format!("{:x}", Sha256::digest(canonical_json.as_bytes())) != report_sha256 {
+        return Err(backend(
+            "registro corrompido: hash do relatório não confere",
+        ));
+    }
+    let report: ScanReport = serde_json::from_str(&canonical_json).map_err(backend)?;
+    Ok(ScanRecord {
+        report,
+        report_sha256,
+        canonical_json,
+    })
+}
+
+impl HistoryStore for SqliteHistory {
+    fn get(&self, scan_id: &str) -> Result<Option<ScanRecord>, StoreError> {
+        self.conn
+            .query_row(
+                "SELECT report_sha256, report_json FROM scans WHERE scan_id = ?1",
+                [scan_id],
+                |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)),
+            )
+            .optional()
+            .map_err(backend)?
+            .map(|(sha, json)| decode(sha, json))
+            .transpose()
+    }
+
+    fn insert(&mut self, record: &ScanRecord) -> Result<(), StoreError> {
+        let r = &record.report;
+        let tx = self.conn.transaction().map_err(backend)?;
+        let inserted = tx.execute(
+            "INSERT INTO scans (scan_id, schema_version, tool_version, policy_version,
+                started_unix_ms, duration_ms, report_sha256, report_json)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            params![
+                r.scan_id,
+                r.schema_version,
+                r.tool_version,
+                r.policy_version,
+                int(r.started_unix_ms)?,
+                int(r.duration_ms)?,
+                record.report_sha256,
+                record.canonical_json
+            ],
+        );
+        match inserted {
+            Ok(_) => {}
+            Err(rusqlite::Error::SqliteFailure(e, _))
+                if e.code == ErrorCode::ConstraintViolation =>
+            {
+                return Err(StoreError::Duplicate(r.scan_id.clone()));
+            }
+            Err(e) => return Err(backend(e)),
+        }
+        for s in &r.subjects {
+            tx.execute(
+                "INSERT INTO subjects (scan_id, subject_id, parent_id, locator, sha256, format,
+                    read_status, size) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                params![
+                    r.scan_id,
+                    s.subject_id,
+                    s.parent_id,
+                    s.locator,
+                    s.sha256,
+                    name(&s.format),
+                    name(&s.read_status),
+                    s.size.map(int).transpose()?
+                ],
+            )
+            .map_err(backend)?;
+        }
+        for e in &r.evidence {
+            tx.execute(
+                "INSERT INTO evidence (scan_id, evidence_id, subject_id, origin, indicator)
+                 VALUES (?1, ?2, ?3, ?4, ?5)",
+                params![
+                    r.scan_id,
+                    e.evidence_id,
+                    e.subject_id,
+                    e.origin,
+                    e.indicator.as_ref().map(name)
+                ],
+            )
+            .map_err(backend)?;
+        }
+        for f in &r.findings {
+            tx.execute(
+                "INSERT INTO findings (scan_id, finding_id, subject_id, assessment, policy_version)
+                 VALUES (?1, ?2, ?3, ?4, ?5)",
+                params![
+                    r.scan_id,
+                    f.finding_id,
+                    f.subject_id,
+                    name(&f.assessment),
+                    f.policy_version
+                ],
+            )
+            .map_err(backend)?;
+        }
+        tx.commit().map_err(backend)
+    }
+
+    fn with_sha256(&self, sha256: &str) -> Result<Vec<ScanRecord>, StoreError> {
+        self.records(
+            "SELECT report_sha256, report_json FROM scans
+             WHERE scan_id IN (SELECT scan_id FROM subjects WHERE sha256 = ?1)
+             ORDER BY started_unix_ms DESC, scan_id ASC",
+            [sha256],
+        )
+    }
+
+    fn page(&self, offset: usize, limit: usize) -> Result<Vec<ScanRecord>, StoreError> {
+        self.records(
+            "SELECT report_sha256, report_json FROM scans
+             ORDER BY started_unix_ms DESC, scan_id ASC LIMIT ?1 OFFSET ?2",
+            params![int(limit as u64)?, int(offset as u64)?],
+        )
+    }
+}

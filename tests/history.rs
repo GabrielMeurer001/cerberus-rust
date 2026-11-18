@@ -1,6 +1,7 @@
 //! T-HIST: histórico de análises sobre a porta `HistoryStore` (F3, ADR-001, DB-01).
 
 use std::cell::Cell;
+use std::path::PathBuf;
 
 use cerberus::domain::contract::{
     Assessment, Evidence, EvidenceCategory, Finding, Format, Indicator, ReadStatus, SCHEMA_VERSION,
@@ -9,6 +10,7 @@ use cerberus::domain::contract::{
 use cerberus::domain::history::{HistoryStore, ScanRecord, StoreError};
 use cerberus::history::{self, HistoryError, Recorded};
 use cerberus::store::memory::MemoryHistory;
+use cerberus::store::sqlite::{self as sqlite_store, SqliteHistory};
 
 const SHA_A: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 const SHA_B: &str = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
@@ -240,9 +242,27 @@ fn t_hist_01_cases(store: &mut impl HistoryStore) {
     }
 }
 
+fn temp_db(test: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("cerberus-{test}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    dir.join("historico.sqlite")
+}
+
 #[test]
 fn t_hist_01_porta_grava_rele_e_recusa_o_que_o_dominio_recusa() {
-    t_hist_01_cases(&mut MemoryHistory::default());
+    let mut memory = MemoryHistory::default();
+    t_hist_01_cases(&mut memory);
+
+    // paridade-sqlite: a mesma tabela no adaptador durável, e o conteúdo final igual ao da memória.
+    let path = temp_db("t-hist-01");
+    t_hist_01_cases(&mut SqliteHistory::open(&path).unwrap());
+    let reopened = SqliteHistory::open(&path).unwrap();
+    assert_eq!(
+        reopened.page(0, history::MAX_PAGE).unwrap(),
+        memory.page(0, history::MAX_PAGE).unwrap(),
+        "T-HIST-01/paridade-sqlite-apos-reabrir"
+    );
 
     // corrida-entre-escritores: a escrita acha o registro que a leitura não viu e decide de novo.
     let r = report("scan-r", 1, SHA_A, Assessment::Suspicious);
@@ -264,5 +284,114 @@ fn t_hist_01_porta_grava_rele_e_recusa_o_que_o_dominio_recusa() {
         history::record_scan(&mut racy, &other),
         Err(HistoryError::Conflict("scan-r".into())),
         "T-HIST-01/corrida-com-conflito"
+    );
+}
+
+#[test]
+fn t_hist_02_esquema_sqlite_so_estrutural_e_abertura_recusa_banco_alheio() {
+    let path = temp_db("t-hist-02");
+    drop(SqliteHistory::open(&path).unwrap());
+    let conn = rusqlite::Connection::open(&path).unwrap();
+
+    // objetos-instalados: só tabelas e índices; nada de trigger ou view no esquema efetivo.
+    let mut stmt = conn
+        .prepare("SELECT type, name, coalesce(sql, '') FROM sqlite_schema")
+        .unwrap();
+    let objects: Vec<(String, String, String)> = stmt
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+        .unwrap()
+        .map(Result::unwrap)
+        .collect();
+    drop(stmt);
+    let mut tables: Vec<&str> = objects
+        .iter()
+        .filter(|o| o.0 == "table")
+        .map(|o| o.1.as_str())
+        .collect();
+    tables.sort_unstable();
+    assert_eq!(
+        tables,
+        ["evidence", "findings", "scans", "subjects"],
+        "T-HIST-02/objetos-instalados"
+    );
+    for (kind, name, _) in &objects {
+        assert!(
+            kind == "table" || kind == "index",
+            "T-HIST-02/objetos-instalados: {kind} {name}"
+        );
+    }
+
+    // ddl-sem-regra: tokens que escondem decisão no banco (ADR-001). Revisão manual cobre o resto.
+    for (_, name, sql) in &objects {
+        let sql = sql.to_ascii_uppercase();
+        for token in [
+            "CHECK",
+            "DEFAULT",
+            "GENERATED",
+            "CASE",
+            "ON DELETE",
+            "ON UPDATE",
+            "ON CONFLICT",
+            "TRIGGER",
+        ] {
+            assert!(
+                !sql.contains(token),
+                "T-HIST-02/ddl-sem-regra: {token} em {name}"
+            );
+        }
+    }
+    let version: i64 = conn
+        .query_row("PRAGMA user_version", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(version, sqlite_store::SCHEMA, "T-HIST-02/versao-gravada");
+
+    // fk-rejeita: o DDL declara a FK; objeto de análise inexistente é recusado, não corrigido.
+    conn.execute_batch("PRAGMA foreign_keys = ON").unwrap();
+    assert!(
+        conn.execute(
+            "INSERT INTO subjects (scan_id, subject_id, locator, format, read_status)
+             VALUES ('nao-existe', 's0', 'x', 'zip', 'complete')",
+            [],
+        )
+        .is_err(),
+        "T-HIST-02/fk-rejeita"
+    );
+
+    // registro-corrompido: JSON alterado por fora não volta como relatório.
+    let mut store = SqliteHistory::open(&path).unwrap();
+    history::record_scan(
+        &mut store,
+        &report("scan-c", 1, SHA_A, Assessment::Suspicious),
+    )
+    .unwrap();
+    conn.execute(
+        "UPDATE scans SET report_json = replace(report_json, 'sintético', 'adulterado')",
+        [],
+    )
+    .unwrap();
+    assert!(
+        matches!(store.get("scan-c"), Err(StoreError::Backend(_))),
+        "T-HIST-02/registro-corrompido"
+    );
+    drop(store);
+
+    // versao-futura: banco gravado por versão mais nova é recusado sem tocar nele.
+    conn.pragma_update(None, "user_version", sqlite_store::SCHEMA + 1)
+        .unwrap();
+    assert!(
+        matches!(SqliteHistory::open(&path), Err(StoreError::Backend(_))),
+        "T-HIST-02/versao-futura"
+    );
+    drop(conn);
+
+    // banco-alheio: SQLite com tabelas e sem versão do Cerberus não é migrado por cima.
+    let other = temp_db("t-hist-02-alheio");
+    rusqlite::Connection::open(&other)
+        .unwrap()
+        .execute_batch("CREATE TABLE contatos (nome TEXT)")
+        .unwrap();
+    assert!(
+        matches!(SqliteHistory::open(&other), Err(StoreError::Backend(_))),
+        "T-HIST-02/banco-alheio"
     );
 }

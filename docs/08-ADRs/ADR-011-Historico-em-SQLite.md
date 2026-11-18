@@ -1,0 +1,30 @@
+---
+id: ADR-011
+title: Histórico de análises em SQLite
+status: provisorio
+owner: arquitetura
+updated: 2026-11-18
+---
+
+# Histórico de análises em SQLite
+
+[Registro](Registro.md) · [ADR-001](ADR-001-Regras-de-negocio-na-aplicacao.md) · [ADR-003](ADR-003-Persistencia-e-Grafo.md) · [Plano da F3](../07-Planejamento/Plano-F3.md) · [EXP-02](../09-Experimentos/Benchmark-de-Persistencia.md)
+
+**Contexto.** A F3 precisa guardar relatórios de `cerberus scan` e consultá-los depois, por análise, por hash e em lista. O [ADR-003](ADR-003-Persistencia-e-Grafo.md) nomeia SQLite/WAL como baseline e deixa redb e Fjall só para o caso de o SQLite falhar numa medida real. O [ADR-001](ADR-001-Regras-de-negocio-na-aplicacao.md) proíbe regra de negócio no banco.
+
+**Decisão provisória.** O histórico é uma porta no domínio (`HistoryStore`) com dois adaptadores: memória, que é a referência, e SQLite via `rusqlite` com `bundled`.
+
+- **Validação e decisão em Rust.** O caso de uso (`crate::history`) valida o relatório, calcula o JSON canônico e o SHA-256 dele e decide a idempotência. O mesmo conteúdo não muda nada; o mesmo `scan_id` com outro conteúdo é conflito; diante de um duplicado na escrita, relê e decide de novo.
+- **O banco guarda o JSON canônico como fonte da verdade.** As colunas de `scans`, `subjects`, `evidence` e `findings` são cópias dos campos, para consulta e índice.
+- **Esquema permitido.** Só tabelas `STRICT`, chaves primárias, FKs que rejeitam e índices. Sem `CHECK`, `DEFAULT`, trigger, view, coluna gerada, UPSERT nem ação referencial.
+- **Versão do esquema** em `PRAGMA user_version`. O adaptador recusa versão futura e arquivo SQLite que não é do Cerberus, em vez de migrar por cima.
+- **Integridade na leitura.** Cada leitura confere o SHA-256 do JSON; corrupção vira erro, nunca relatório adulterado.
+- **Durabilidade.** `journal_mode=WAL` e `synchronous=FULL`, uma transação por relatório.
+
+**Alternativas.** redb: Rust puro e sem C, mas índices e consultas mantidos à mão; fica para o `EXP-02`. Arquivos JSON por análise: simples, mas a busca por hash exigiria varrer tudo. Banco com colunas apenas, sem o JSON: perde campos que o esquema não projeta e torna a migração arriscada.
+
+**Consequências.** A dependência `rusqlite` compila o SQLite em C com o MSVC que o Rust já exige no Windows; o lockfile do fuzzing não muda. O `locator` traz caminhos do usuário para o banco, por isso o histórico é opcional e local, e o `SEC-02` revisa antes de virar padrão.
+
+**Verificação.** `T-HIST-01` roda a mesma tabela de casos nos dois adaptadores e compara o conteúdo final após reabrir o banco. `T-HIST-02` inspeciona o esquema efetivo e as recusas de abertura. Com eles, o `DB-01` passa no escopo da F3.2.
+
+**Reavaliação.** Quando o `EXP-02` medir carga e recuperação (F3.4 e F3.5), quando entrar reclassificação (escrita condicional por versão esperada) ou se o SQLite falhar no orçamento.

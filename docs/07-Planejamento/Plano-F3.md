@@ -37,7 +37,7 @@ Guardar cada relatório de `cerberus scan` num histórico local durável e consu
 - `scans`: identificação, versões, horários, SHA-256 e JSON canônico.
 - `subjects`: chave (`scan_id`, `subject_id`), mais `parent_id`, `sha256`, `format`, `read_status` e `size`.
 - `findings` e `evidence`: mesma chave composta e FK para `subjects`.
-- `schema_migrations`: versão aplicada.
+- Versão do esquema em `PRAGMA user_version`, gravada na mesma transação da migração.
 - Índice em `subjects.sha256`.
 
 O JSON canônico é a fonte da verdade; as colunas são projeção reconstruível. Sem `CHECK`, `DEFAULT`, trigger, view, coluna gerada, UPSERT nem ação referencial: as FKs só rejeitam. `PRAGMA foreign_keys=ON`, `journal_mode=WAL`, `synchronous=FULL`.
@@ -91,4 +91,4 @@ As fatias F3.1 a F3.5 não dependem dessa escolha.
 | PERF-01 | `eval compare` com e sem `--history` | engenharia | `docs/09-Experimentos/baselines/EXP-02/` |
 | SEC-02 | Revisão do que vai para o banco antes de tornar o histórico padrão | mantenedor | este plano e ADR-011 |
 
-**Pré-requisito de documentação.** O ADR-011 entra no [Registro](../08-ADRs/Registro.md), que hoje está em edição por outra sessão. Coordenar o commit desse arquivo antes da F3.2.
+**Andamento.** F3.1 e F3.2 entregues; [ADR-011](../08-ADRs/ADR-011-Historico-em-SQLite.md) registrado.

@@ -13,6 +13,9 @@ crc32fast = "1.5"
 flate2 = { version = "1.1", default-features = false, features = ["zlib-rs"] }
 # Parser PE (cabeçalhos, seções, imports). MIT. Fuzzado upstream; alternativa seria parser manual.
 goblin = { version = "0.10", default-features = false, features = ["std", "pe32", "pe64"] }
+# Histórico em SQLite (F3, ADR-011). MIT; SQLite em domínio público. `bundled` compila o SQLite com o
+# MSVC que o Rust já exige, sem depender de DLL do sistema. Sem equivalente na std.
+rusqlite = { version = "0.43", default-features = false, features = ["bundled"] }
 # Serialização do contrato (ScanReport). MIT/Apache-2.0. Sem equivalente na std.
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
