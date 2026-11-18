@@ -27,7 +27,7 @@ updated: 2026-11-18
 **Alternativas.** As do plano da F4: `wry` direto (IPC e ciclo de vida feitos à mão), `egui` (reescreve as telas) e servidor local (porta aberta e o navegador do usuário dentro da fronteira).
 
 **Riscos aceitos.**
-- **Árvore de dependências grande.** Revisão de licenças pendente para a F5.
+- **Árvore de dependências grande.** O SBOM do shell lista 426 componentes (`tools/package_release.ps1`); a revisão de licenças deles fica para a F5.
 - **WebView2 é superfície extra.** Mitigada pela CSP e pelas capacidades mínimas. Desde a F4.4, os comandos do app (`scan_files`, `history_list`, `history_show`) são declarados no `build.rs`, viram permissões, e a janela só chama o que a capacidade libera.
 - **Sem cancelamento (`AR-02`).** A análise termina no prazo do worker.
 - **Histórico ligado por padrão no desktop (F4.3).**
