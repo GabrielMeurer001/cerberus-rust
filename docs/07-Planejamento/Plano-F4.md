@@ -36,7 +36,7 @@ A distribuição "só binário, sem instalador" (Roadmap F5) funciona com a opç
 | **F4.1 Paridade de contrato** (feita) | O adaptador do frontend aceita o contrato 0.7.0 (formatos `seven_zip` e `rar`), e a fixture é um relatório real da CLI atual | `contract.test.ts` com a fixture nova | AR-01, DET-01 |
 | **F4.2 Shell** (feita) | Tauri 2 em `frontend/src-tauri/`, fora do workspace da raiz (como `fuzz/`), com `TauriScanPort` real chamando `scan_paths_with` e o worker contido no próprio executável | `T-GUI-01` (motores iguais aos da CLI) e `tauri-scan.test.ts` (relatório entregue sem alteração) | AR-01, SEC-01 |
 | **F4.3 Histórico** (feita, sem a busca por hash) | Toda análise da janela vai para `%LOCALAPPDATA%\Cerberus\historico.sqlite`; o painel e a lista mostram as análises antigas, e o relatório reabre do banco depois de fechar o app. A busca por hash na janela fica para depois | `T-GUI-01/historico-local` e `tauri-scan.test.ts` (reabre do histórico); verificado no app real, fechando e reabrindo | DB-01, AR-01 |
-| F4.4 Fronteira | ACL de comandos, CSP sem rede, seleção de arquivo só pelo diálogo do sistema | Inspeção de tráfego zero; comando fora da ACL recusado | SEC-02, SEC-01 |
+| **F4.4 Fronteira** (feita) | Os três comandos do app declarados no `build.rs` viram permissões; a janela só tem `core:default`, `dialog:allow-open` e esses três; CSP só local | `tools/desktop_smoke.cjs` no executável de release: comandos fora da ACL recusados, `fetch` externo bloqueado, tráfego só `ipc.localhost` | SEC-02, SEC-01 |
 | F4.5 Empacotamento | Executável no GitHub Releases, com `THIRD_PARTY_NOTICES.md` | Smoke test do executável em Windows limpo | REL-01 |
 
 ## Riscos e interrupção

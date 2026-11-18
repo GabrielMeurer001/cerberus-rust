@@ -28,7 +28,7 @@ updated: 2026-11-18
 
 **Riscos aceitos.**
 - **Árvore de dependências grande.** Revisão de licenças pendente para a F5.
-- **WebView2 é superfície extra.** Mitigada pela CSP e pelas capacidades mínimas. Comandos próprios do app não têm ACL fina ainda (F4.4).
+- **WebView2 é superfície extra.** Mitigada pela CSP e pelas capacidades mínimas. Desde a F4.4, os comandos do app (`scan_files`, `history_list`, `history_show`) são declarados no `build.rs`, viram permissões, e a janela só chama o que a capacidade libera.
 - **Sem cancelamento (`AR-02`).** A análise termina no prazo do worker.
 - **Histórico ligado por padrão no desktop (F4.3).**
   - Cada análise da janela vai para `%LOCALAPPDATA%\Cerberus\historico.sqlite` pelo mesmo `record_scan` da CLI, e a lista conta achados e leituras completas em Rust.
@@ -40,6 +40,10 @@ updated: 2026-11-18
 **Verificação.**
 - `T-GUI-01`: os motores da GUI são iguais aos da CLI (mesmo identificador de regras e mesma lista) e seleção vazia é recusada.
 - `tauri-scan.test.ts`: o grafo sai só do relatório; a porta entrega o relatório sem alterar, a sequência de pacotes nunca inverte e o cancelamento falha com mensagem clara.
-- Executável de release gerado e aberto na máquina de referência.
+- `tools/desktop_smoke.cjs` (9 verificações), no executável de release com depuração do WebView2 só no loopback e o diálogo nativo trocado pela pasta de teste:
+  - a análise de pasta termina e o relatório abre;
+  - comandos fora da ACL (`dialog|save`, `dialog|message`, `fs|read_file`) são recusados;
+  - `fetch` externo é bloqueado pela CSP;
+  - todo o tráfego da página fica em `ipc.localhost`.
 
-**Reavaliação.** Ao fechar a ACL de comandos (F4.4) ou se o tamanho e o tempo de compilação do shell pesarem na F5.
+**Reavaliação.** Ao acrescentar comandos (cada um precisa entrar no manifesto e na capacidade) ou se o tamanho e o tempo de compilação do shell pesarem na F5.
