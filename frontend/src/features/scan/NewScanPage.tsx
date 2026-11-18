@@ -1,7 +1,8 @@
-import { ArrowRight, Crosshair, FileBox, ScanLine, SlidersHorizontal } from 'lucide-react'
+import { ArrowRight, Crosshair, FileBox, FileText, FolderOpen, ScanLine, SlidersHorizontal } from 'lucide-react'
 import { useState } from 'react'
 import { examples } from '../../adapters/fixtures'
 import type { Scenario } from '../../adapters/simulator'
+import { fileName } from '../../domain/contracts'
 import { Banner, Empty, FileIcon, PageHeading, PanelTitle } from '../../ui/primitives'
 
 const scenarios: { id: Scenario; label: string }[] = [
@@ -14,7 +15,60 @@ const scenarios: { id: Scenario; label: string }[] = [
   { id: 'burst', label: 'Carga de 1.000 arquivos' },
 ]
 
-export function NewScan({ start }: { start: (selected: string[], scenario: Scenario) => Promise<void> }) {
+type Start = (selected: string[], scenario: Scenario) => Promise<void>
+
+export function NewScan({ start, pickFiles }: { start: Start, pickFiles?: () => Promise<string[]> }) {
+  return pickFiles ? <DesktopScan start={start} pickFiles={pickFiles} /> : <ExampleScan start={start} />
+}
+
+/** Aplicativo desktop (F4): arquivos reais escolhidos no diálogo do sistema e analisados pelo núcleo. */
+function DesktopScan({ start, pickFiles }: { start: Start, pickFiles: () => Promise<string[]> }) {
+  const [chosen, setChosen] = useState<string[]>([])
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState('')
+
+  async function choose() {
+    setError('')
+    try {
+      const paths = await pickFiles()
+      if (paths.length) setChosen([...new Set([...chosen, ...paths])])
+    } catch (error) { setError(error instanceof Error ? error.message : 'Não foi possível abrir a seleção de arquivos.') }
+  }
+
+  async function submit() {
+    if (!chosen.length || pending) return
+    setPending(true)
+    setError('')
+    try { await start(chosen, 'normal') }
+    catch (error) { setError(error instanceof Error ? error.message : 'Não foi possível iniciar a análise.') }
+    finally { setPending(false) }
+  }
+
+  return <>
+    <PageHeading title="Nova análise">Escolha arquivos, mods ou instaladores do computador. Nada é executado: os bytes são lidos num processo isolado.</PageHeading>
+    <form className="setup-panels" onSubmit={event => { event.preventDefault(); void submit() }}>
+      <section className="panel sample-panel">
+        <PanelTitle title="Arquivos do computador" icon={<FolderOpen size={20} aria-hidden="true" />} />
+        <button className="button" type="button" disabled={pending} onClick={() => void choose()}>
+          <FolderOpen aria-hidden="true" />Escolher arquivos…
+        </button>
+        {chosen.length > 0 && <button className="button" type="button" disabled={pending} onClick={() => setChosen([])}>Limpar seleção</button>}
+      </section>
+      <section className="panel scope">
+        <PanelTitle title="Escopo da análise" icon={<Crosshair size={20} aria-hidden="true" />} />
+        <div className="scope-content">
+          {chosen.length ? <ul>{chosen.map(path => <li key={path} title={path}><FileText size={18} aria-hidden="true" /> {fileName(path)}</li>)}</ul> :
+            <Empty title="Seleção vazia">Escolha pelo menos um arquivo para continuar.</Empty>}
+          {error && <Banner tone="danger">{error}</Banner>}
+          <button className="button primary" type="submit" disabled={!chosen.length || pending}><ScanLine />{pending ? 'Preparando análise…' : 'Iniciar análise'}<ArrowRight /></button>
+          {pending && <span role="status" className="sr-only">Preparando análise</span>}
+        </div>
+      </section>
+    </form>
+  </>
+}
+
+function ExampleScan({ start }: { start: Start }) {
   const [selected, setSelected] = useState<string[]>([])
   const [scenario, setScenario] = useState<Scenario>('normal')
   const [pending, setPending] = useState(false)

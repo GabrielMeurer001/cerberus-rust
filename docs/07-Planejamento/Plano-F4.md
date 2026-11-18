@@ -18,7 +18,7 @@ Levar o protótipo web (`frontend/`, ADR-010) a um aplicativo desktop do Windows
 
 **Classe de risco.** R4 na fronteira entre a interface e o núcleo (IPC, permissões); R1 no restante da interface.
 
-## Decisão pendente do mantenedor: o shell
+## O shell (decidido: Tauri 2, [ADR-014](../08-ADRs/ADR-014-Shell-Desktop-Tauri.md))
 
 | Opção | Como | A favor | Contra |
 | --- | --- | --- | --- |
@@ -34,7 +34,7 @@ A distribuição "só binário, sem instalador" (Roadmap F5) funciona com a opç
 | Fatia | Entregável | Testes | Critérios |
 | --- | --- | --- | --- |
 | **F4.1 Paridade de contrato** (feita) | O adaptador do frontend aceita o contrato 0.7.0 (formatos `seven_zip` e `rar`), e a fixture é um relatório real da CLI atual | `contract.test.ts` com a fixture nova | AR-01, DET-01 |
-| F4.2 Shell | Projeto do shell escolhido em `desktop/`, fora do workspace da raiz (como `fuzz/`), com um `ScanPort` real chamando `scan_paths_with` e o worker contido | Paridade: o mesmo arquivo pela CLI e pela GUI dá o mesmo JSON, exceto o horário | AR-01, SEC-01 |
+| **F4.2 Shell** (feita) | Tauri 2 em `frontend/src-tauri/`, fora do workspace da raiz (como `fuzz/`), com `TauriScanPort` real chamando `scan_paths_with` e o worker contido no próprio executável | `T-GUI-01` (motores iguais aos da CLI) e `tauri-scan.test.ts` (relatório entregue sem alteração) | AR-01, SEC-01 |
 | F4.3 Histórico | Telas de histórico e de busca por hash sobre o `SqliteHistory` | Paridade com `history list/show/hash` | DB-01, AR-01 |
 | F4.4 Fronteira | ACL de comandos, CSP sem rede, seleção de arquivo só pelo diálogo do sistema | Inspeção de tráfego zero; comando fora da ACL recusado | SEC-02, SEC-01 |
 | F4.5 Empacotamento | Executável no GitHub Releases, com `THIRD_PARTY_NOTICES.md` | Smoke test do executável em Windows limpo | REL-01 |

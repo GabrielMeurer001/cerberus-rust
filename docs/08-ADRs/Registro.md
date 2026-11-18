@@ -25,5 +25,6 @@ updated: 2026-11-18
 | ADR-011 | [Histórico de análises em SQLite](ADR-011-Historico-em-SQLite.md) | DECISÃO PROVISÓRIA | `EXP-02` (carga e recuperação), reclassificação ou falha do SQLite no orçamento. |
 | ADR-012 | [Assinatura Authenticode verificada no núcleo](ADR-012-Assinatura-Authenticode.md) | DECISÃO PROVISÓRIA | Catálogos do sistema, revogação, objetos internos ou malware assinado empacotado no corpus. |
 | ADR-013 | [Leitura de 7z e RAR no worker](ADR-013-Leitura-de-7z-e-RAR.md) | DECISÃO PROVISÓRIA | Licença do UnRAR antes do lançamento, RAR 4 ou multivolume no corpus, leitor de RAR em Rust puro. |
+| ADR-014 | [Shell desktop com Tauri 2](ADR-014-Shell-Desktop-Tauri.md) | DECISÃO PROVISÓRIA | Histórico na janela (F4.3), ACL de comandos (F4.4), tamanho e tempo de build na F5. |
 
 Use o [modelo de ADR](../99-Templates/Engenharia.md) quando uma mudança alterar um contrato ou cruzar fronteira de confiança. Mantenha decisões substituídas no histórico com link para a sucessora. IDs deste registro pertencem ao repositório. Os PDFs propõem séries de IDs que servem apenas como referência.

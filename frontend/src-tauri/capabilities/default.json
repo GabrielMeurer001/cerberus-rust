@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Janela principal: núcleo da janela e só o diálogo de abrir arquivos (sem salvar, sem shell, sem rede).",
+  "windows": ["main"],
+  "permissions": ["core:default", "dialog:allow-open"]
+}

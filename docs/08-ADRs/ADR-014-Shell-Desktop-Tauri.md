@@ -1,0 +1,41 @@
+---
+id: ADR-014
+title: Shell desktop com Tauri 2
+status: provisorio
+owner: arquitetura
+updated: 2026-11-18
+---
+
+# Shell desktop com Tauri 2
+
+[Registro](Registro.md) · [Plano da F4](../07-Planejamento/Plano-F4.md) · [ADR-010](ADR-010-Prototipo-Web.md) · [ADR-009](ADR-009-Contencao-do-Worker.md) · [ADR-002](ADR-002-Nucleo-e-fronteiras.md)
+
+**Contexto.** A F4 leva o protótipo web (ADR-010) a um aplicativo do Windows que analisa arquivos de verdade. O [plano](../07-Planejamento/Plano-F4.md) comparou Tauri 2, `wry`, `egui` e servidor local. O mantenedor escolheu Tauri 2.
+
+**Decisão provisória.**
+
+- **Onde.** O shell fica em `frontend/src-tauri/` (layout padrão da CLI do Tauri), com `[workspace]` próprio e lockfile próprio, iniciado do lockfile da raiz para herdar o `rsa` fixado. O CI do núcleo não compila o shell. A interface é o mesmo React de `frontend/`, servido de `frontend/dist` dentro do WebView2.
+- **Um executável, dois papéis.** `cerberus-desktop.exe` é a janela e também o worker contido. Com o argumento `worker` ele chama `cerberus::worker::serve()`, o mesmo do `cerberus worker`, então o AppContainer em LPAC, o Job Object e a validação da resposta (ADR-009 e ADR-013) valem iguais.
+- **Comando de varredura.** `scan_files(paths)` chama `scan_paths_with` da biblioteca, com o worker contido, o pacote `cerberus-base.yar` embutido e uma lista de hashes vazia. A configuração é a mesma de `cerberus scan --rules rules/cerberus-base.yar --hashes <lista vazia>` (`T-GUI-01`). A análise roda fora da thread da interface (`spawn_blocking`). A GUI não monta relatório próprio: recebe o `ScanReport`, valida pelo `adaptReport` e deriva o grafo só do que ele traz.
+- **Seleção.** Só pelo diálogo de abrir do sistema (`tauri-plugin-dialog`). A interface não tem campo para digitar caminho.
+- **Fronteira da janela.**
+  - Capacidades: `core:default` e `dialog:allow-open`; sem salvar, sem shell, sem sistema de arquivos e sem rede.
+  - CSP: só recursos locais, mais o canal de IPC (`connect-src ipc: http://ipc.localhost`).
+  - O executável sai sem pacote (`tauri build --no-bundle`), coerente com "só binário, sem instalador".
+- **No navegador nada muda.** Sem o Tauri (`isDesktop()` falso), a interface continua usando o simulador do protótipo, e os testes de ponta a ponta continuam valendo.
+
+**Alternativas.** As do plano da F4: `wry` direto (IPC e ciclo de vida feitos à mão), `egui` (reescreve as telas) e servidor local (porta aberta e o navegador do usuário dentro da fronteira).
+
+**Riscos aceitos.**
+- **Árvore de dependências grande.** Revisão de licenças pendente para a F5.
+- **WebView2 é superfície extra.** Mitigada pela CSP e pelas capacidades mínimas. Comandos próprios do app não têm ACL fina ainda (F4.4).
+- **Sem cancelamento (`AR-02`).** A análise termina no prazo do worker.
+- **Histórico só na sessão.** O histórico da janela some ao fechar; o SQLite da F3 entra na F4.3.
+- **WebView2 em Windows 10 antigo.** O executável sem instalador não instala o WebView2, que já vem no Windows 11.
+
+**Verificação.**
+- `T-GUI-01`: os motores da GUI são iguais aos da CLI (mesmo identificador de regras e mesma lista) e seleção vazia é recusada.
+- `tauri-scan.test.ts`: o grafo sai só do relatório; a porta entrega o relatório sem alterar, a sequência de pacotes nunca inverte e o cancelamento falha com mensagem clara.
+- Executável de release gerado e aberto na máquina de referência.
+
+**Reavaliação.** Ao ligar o histórico (F4.3), ao fechar a ACL de comandos (F4.4) ou se o tamanho e o tempo de compilação do shell pesarem na F5.

@@ -1,0 +1,166 @@
+import { invoke } from '@tauri-apps/api/core'
+import { open } from '@tauri-apps/plugin-dialog'
+import {
+  adaptReport, assessmentLabels, fileName, isActive, STREAM_VERSION, summarize,
+  type GraphNode, type Packet, type Relation, type ScanReport, type Session,
+} from '../domain/contracts'
+import type { ScanPort } from '../domain/port'
+import type { Scenario } from './simulator'
+
+/** Verdadeiro dentro do shell Tauri (F4, ADR-014); no navegador fica o simulador. */
+export const isDesktop = () => typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
+
+type Listener = (packet: Packet) => void
+
+/** Grafo derivado só do relatório: contém (pai → filho), observado em e sustenta. */
+export function graphFromReport(report: ScanReport): Pick<Packet, 'nodes' | 'relations'> {
+  const nodes: GraphNode[] = [
+    ...report.subjects.map(s => ({
+      id: 'n-' + s.subject_id, subjectId: s.subject_id, kind: s.parent_id ? 'object' as const : 'file' as const,
+      label: fileName(s.locator),
+    })),
+    ...report.evidence.map(e => ({
+      id: 'n-' + e.evidence_id, subjectId: e.subject_id, evidenceId: e.evidence_id, kind: 'evidence' as const, label: e.origin,
+    })),
+    ...report.findings.map(f => ({
+      id: 'n-' + f.finding_id, subjectId: f.subject_id, kind: 'finding' as const, label: assessmentLabels[f.assessment],
+    })),
+  ]
+  const relations: Relation[] = [
+    ...report.subjects.filter(s => s.parent_id).map(s => ({
+      id: 'r-contem-' + s.subject_id, from: 'n-' + s.parent_id, to: 'n-' + s.subject_id, label: 'contém' as const, origin: 'leitor de contêiner',
+    })),
+    ...report.evidence.map(e => ({
+      id: 'r-obs-' + e.evidence_id, from: 'n-' + e.evidence_id, to: 'n-' + e.subject_id, label: 'observado em' as const, origin: e.origin,
+    })),
+    ...report.findings.flatMap(f => f.evidence_refs.map(ref => ({
+      id: 'r-sus-' + f.finding_id + '-' + ref, from: 'n-' + ref, to: 'n-' + f.finding_id, label: 'sustenta' as const, origin: f.policy_version,
+    }))),
+  ]
+  return { nodes, relations }
+}
+
+interface Run {
+  data: Packet
+  deltas: Packet[]
+  listeners: Set<Listener>
+  report?: ScanReport
+}
+
+/** Porta real: cada análise é uma chamada ao núcleo Rust, com o worker contido (ADR-009). */
+export class TauriScanPort implements ScanPort<Scenario> {
+  private runs = new Map<string, Run>()
+  private id = 0
+
+  /** Diálogo de arquivos do sistema: a interface nunca recebe caminhos digitados. */
+  async pickFiles(): Promise<string[]> {
+    const chosen = await open({ multiple: true, directory: false, title: 'Escolher arquivos para análise' })
+    if (!chosen) return []
+    return Array.isArray(chosen) ? chosen : [chosen]
+  }
+
+  async list() {
+    return Array.from(this.runs.values())
+      .filter(run => !isActive(run.data.session))
+      .map(run => summarize(run.data.session, run.data))
+      .sort((a, b) => b.session.started - a.session.started)
+  }
+
+  async start(selection: string[]) {
+    const paths = [...new Set(selection)]
+    if (!paths.length) throw new Error('Escolha pelo menos um arquivo.')
+    if (Array.from(this.runs.values()).some(run => isActive(run.data.session))) {
+      throw new Error('Já existe uma análise em andamento.')
+    }
+    const rest = paths.length > 1 ? ` e mais ${paths.length - 1}` : ''
+    const session: Session = {
+      id: 'desktop-' + Date.now() + '-' + ++this.id, selections: paths, title: fileName(paths[0]) + rest,
+      started: Date.now(), elapsedMs: 0, state: 'created', phase: 'Preparação', total: null, examined: 0,
+    }
+    const run: Run = { data: this.packet(session, 0), deltas: [], listeners: new Set() }
+    this.runs.set(session.id, run)
+    queueMicrotask(() => { void this.execute(run, paths) })
+    return session
+  }
+
+  async cancel() {
+    // AR-02: o núcleo ainda não tem cancelamento; a análise termina sozinha no prazo do worker.
+    throw new Error('Cancelar ainda não está disponível no aplicativo desktop.')
+  }
+
+  async snapshot(id: string) {
+    return this.requireRun(id).data
+  }
+
+  subscribe(id: string, after: number, receive: Listener) {
+    const run = this.requireRun(id)
+    const backlog = run.deltas.filter(item => item.seq > after)
+    // Pacotes ao vivo esperam o atraso ser entregue: a ordem de `seq` nunca inverte.
+    let queued: Packet[] | undefined = []
+    const listener: Listener = packet => { if (queued) queued.push(packet); else receive(packet) }
+    run.listeners.add(listener)
+    queueMicrotask(() => {
+      for (const item of [...backlog, ...(queued ?? [])]) {
+        if (!run.listeners.has(listener)) return
+        receive(item)
+      }
+      queued = undefined
+    })
+    return () => { run.listeners.delete(listener) }
+  }
+
+  async result(id: string) {
+    const run = this.requireRun(id)
+    if (isActive(run.data.session)) throw new Error('A análise ainda está em andamento.')
+    if (!run.report) throw new Error(run.data.session.reason ?? 'A análise não produziu relatório.')
+    return { report: run.report, reviews: {}, graph: graphFromReport(run.report) }
+  }
+
+  private async execute(run: Run, paths: string[]) {
+    this.publish(run, { state: 'running', phase: 'Análise estática' }, 'Análise iniciada',
+      `${paths.length} arquivo(s) enviados ao núcleo, um por vez, no worker contido.`)
+    try {
+      const report = adaptReport(await invoke('scan_files', { paths }))
+      run.report = report
+      const failed = report.subjects.some(s => s.read_status === 'io_error' || s.read_status === 'parser_error')
+      const count = report.subjects.length
+      const graph = graphFromReport(report)
+      this.publish(run, {
+        state: failed ? 'completed_with_errors' : 'completed', phase: 'Consolidação', total: count, examined: count,
+      }, failed ? 'Análise concluída com erros' : 'Análise concluída', `${count} objeto(s) examinados. O relatório está disponível.`,
+      { subjects: report.subjects, evidence: report.evidence, findings: report.findings, ...graph },
+      failed ? 'warning' : 'success')
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error)
+      this.publish(run, { state: 'failed', reason }, 'Falha na análise', reason, undefined, 'danger')
+    }
+  }
+
+  private packet(session: Session, seq: number, data?: Partial<Packet>, events: Packet['events'] = []): Packet {
+    return {
+      version: STREAM_VERSION, scanId: session.id, seq, session, events,
+      subjects: data?.subjects ?? [], evidence: data?.evidence ?? [], findings: data?.findings ?? [],
+      nodes: data?.nodes ?? [], relations: data?.relations ?? [],
+    }
+  }
+
+  private publish(run: Run, changes: Partial<Session>, title: string, detail: string, data?: Partial<Packet>,
+    tone: Packet['events'][number]['tone'] = 'info') {
+    const elapsedMs = Math.max(run.data.session.elapsedMs, Date.now() - run.data.session.started)
+    const session = { ...run.data.session, ...changes, elapsedMs }
+    const seq = run.data.seq + 1
+    const delta = this.packet(session, seq, data, [{ seq, elapsedMs, title, detail, tone }])
+    run.data = { ...delta,
+      subjects: [...run.data.subjects, ...delta.subjects], evidence: [...run.data.evidence, ...delta.evidence],
+      findings: [...run.data.findings, ...delta.findings], nodes: [...run.data.nodes, ...delta.nodes],
+      relations: [...run.data.relations, ...delta.relations], events: [...run.data.events, ...delta.events] }
+    run.deltas.push(delta)
+    for (const receive of Array.from(run.listeners)) receive(delta)
+  }
+
+  private requireRun(id: string) {
+    const run = this.runs.get(id)
+    if (!run) throw new Error('Sessão indisponível.')
+    return run
+  }
+}

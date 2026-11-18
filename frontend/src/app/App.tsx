@@ -4,6 +4,7 @@ import { IndexedChatStore, MemoryChatStore } from '../adapters/chat-store'
 import { KnowledgeSimulator } from '../adapters/knowledge-simulator'
 import { LocalProjectStore } from '../adapters/project-store'
 import { Simulator, type Scenario } from '../adapters/simulator'
+import { isDesktop, TauriScanPort } from '../adapters/tauri-scan'
 import { isActive } from '../domain/contracts'
 import type { ChatFont } from '../domain/chat'
 import type { AskScope } from '../domain/knowledge'
@@ -28,7 +29,9 @@ import { navigation, navigationGroups, tips } from './navigation'
 const historyMode = new URLSearchParams(location.search).get('historico')
 const projectStore = new LocalProjectStore()
 const tipOfDay = tips[Math.floor(Date.now() / 86_400_000) % tips.length]
-const controller = new ScanController(new Simulator(historyMode === 'vazio' ? 'empty' : historyMode === 'erro' ? 'error' : 'seed'))
+// No shell desktop (F4) a análise é real; no navegador continua o simulador do protótipo.
+const desktop = isDesktop() ? new TauriScanPort() : undefined
+const controller = new ScanController<Scenario>(desktop ?? new Simulator(historyMode === 'vazio' ? 'empty' : historyMode === 'erro' ? 'error' : 'seed'))
 const chat = new ChatController(new KnowledgeSimulator(), controller.port, new IndexedChatStore(), new MemoryChatStore())
 const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)')
 const motionKey = 'cerberus.motion'
@@ -225,7 +228,7 @@ export function App() {
       return <ScanPage key={session.id} session={session} data={view.data} sync={view.sync} syncError={view.syncError}
         animateBatch={view.renderSource === 'delta'} retry={() => void controller.resync()} cancel={() => controller.port.cancel(session.id)} inspect={inspect} />
     }
-    if (section === 'varreduras') return <NewScan start={start} />
+    if (section === 'varreduras') return <NewScan start={start} pickFiles={desktop && (() => desktop.pickFiles())} />
     if (section === 'resultado' && id) return <ResultPage key={id} id={id} port={controller.port} inspect={inspect} />
     if (section === 'quarentena') return <QuarantinePage />
     if (section === 'knowledge') return <KnowledgePage
