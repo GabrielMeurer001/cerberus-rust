@@ -1,0 +1,100 @@
+{
+  "cases": [
+    {
+      "id": "C-PE-02",
+      "path": "C:/Windows/System32/notepad.exe",
+      "label": "benign",
+      "origin": "Windows instalado na máquina de referência; arquivo do sistema, não versionado",
+      "sha256": null,
+      "expect": {
+        "read_status": "complete",
+        "format": "pe",
+        "assessment": "inconclusive"
+      }
+    },
+    {
+      "id": "C-PE-03",
+      "path": "C:/Windows/System32/kernel32.dll",
+      "label": "benign",
+      "origin": "Windows instalado na máquina de referência; arquivo do sistema, não versionado",
+      "sha256": null,
+      "expect": {
+        "read_status": "complete",
+        "format": "pe",
+        "assessment": "inconclusive"
+      }
+    },
+    {
+      "id": "C-PE-04",
+      "path": "C:/Windows/System32/ntdll.dll",
+      "label": "benign",
+      "origin": "Windows instalado na máquina de referência; arquivo do sistema, não versionado",
+      "sha256": null,
+      "expect": {
+        "read_status": "complete",
+        "format": "pe",
+        "assessment": "inconclusive"
+      }
+    },
+    {
+      "id": "C-PE-05",
+      "path": "C:/Windows/System32/shell32.dll",
+      "label": "benign",
+      "origin": "Windows instalado na máquina de referência; arquivo do sistema, não versionado",
+      "sha256": null,
+      "expect": {
+        "read_status": "complete",
+        "format": "pe",
+        "assessment": "inconclusive"
+      }
+    },
+    {
+      "id": "C-PE-06",
+      "path": "C:/Windows/System32/user32.dll",
+      "label": "benign",
+      "origin": "Windows instalado na máquina de referência; arquivo do sistema, não versionado",
+      "sha256": null,
+      "expect": {
+        "read_status": "complete",
+        "format": "pe",
+        "assessment": "inconclusive"
+      }
+    },
+    {
+      "id": "C-PE-07",
+      "path": "C:/Windows/System32/cmd.exe",
+      "label": "benign",
+      "origin": "Windows instalado na máquina de referência; arquivo do sistema, não versionado",
+      "sha256": null,
+      "expect": {
+        "read_status": "complete",
+        "format": "pe",
+        "assessment": "inconclusive"
+      }
+    },
+    {
+      "id": "C-PE-08",
+      "path": "C:/Windows/System32/msvcrt.dll",
+      "label": "benign",
+      "origin": "Windows instalado na máquina de referência; arquivo do sistema, não versionado",
+      "sha256": null,
+      "expect": {
+        "read_status": "complete",
+        "format": "pe",
+        "assessment": "inconclusive"
+      }
+    },
+    {
+      "id": "C-PE-09",
+      "path": "C:/Windows/explorer.exe",
+      "label": "benign",
+      "origin": "Windows instalado na máquina de referência; arquivo do sistema, não versionado",
+      "sha256": null,
+      "expect": {
+        "read_status": "complete",
+        "format": "pe",
+        "assessment": "inconclusive"
+      }
+    }
+  ]
+}

@@ -19,6 +19,8 @@ pub const LEDGER_VERSION: &str = "0.2.0";
 pub const LATENCY_REGRESSION: f64 = 0.15;
 /// Abaixo disso a variação de p95 é ruído de medição em corpus pequeno.
 pub const LATENCY_FLOOR_US: u64 = 5_000;
+/// Com menos casos, p95 é quase o caso mais lento e oscila ~50% entre rodadas iguais (EXP-01).
+pub const MIN_CASES_FOR_LATENCY: usize = 20;
 /// Abaixo disso a variação de pico de memória é ruído do runtime.
 pub const MEMORY_FLOOR_BYTES: u64 = 16 * 1024 * 1024;
 
@@ -335,6 +337,8 @@ pub struct Comparison {
     pub added: Vec<String>,
     pub removed: Vec<String>,
     pub regression_reasons: Vec<String>,
+    /// Avisos que não são regressão (ex.: métrica não avaliada).
+    pub notes: Vec<String>,
 }
 
 impl Comparison {
@@ -392,7 +396,17 @@ pub fn compare(before: &RunRecord, after: &RunRecord) -> Comparison {
         let kind = match (a_case.matches, b_case.matches) {
             (true, false) => ChangeKind::Regression,
             (false, true) => ChangeKind::Improvement,
-            _ if a_case.actual != b_case.actual => ChangeKind::Changed,
+            // Pico de memória varia alguns KB entre rodadas iguais; mudança de resultado é o resto.
+            _ if Observed {
+                peak_memory_bytes: None,
+                ..a_case.actual.clone()
+            } != Observed {
+                peak_memory_bytes: None,
+                ..b_case.actual.clone()
+            } =>
+            {
+                ChangeKind::Changed
+            }
             _ => continue,
         };
         cmp.changes.push(CaseChange {
@@ -423,7 +437,11 @@ pub fn compare(before: &RunRecord, after: &RunRecord) -> Comparison {
             a.false_positives, b.false_positives
         ));
     }
-    if b.p95_us > a.p95_us.saturating_add(LATENCY_FLOOR_US)
+    if a.cases.min(b.cases) < MIN_CASES_FOR_LATENCY {
+        cmp.notes.push(format!(
+            "latência não avaliada como regressão: menos de {MIN_CASES_FOR_LATENCY} casos"
+        ));
+    } else if b.p95_us > a.p95_us.saturating_add(LATENCY_FLOOR_US)
         && b.p95_us as f64 > a.p95_us as f64 * (1.0 + LATENCY_REGRESSION)
     {
         cmp.regression_reasons
@@ -474,6 +492,13 @@ pub fn render(before: &RunRecord, after: &RunRecord, cmp: &Comparison) -> String
         if !ids.is_empty() {
             s.push_str(&format!("\n{title}: {}\n", ids.join(", ")));
         }
+    }
+    for note in &cmp.notes {
+        s.push_str(&format!(
+            "
+nota: {note}
+"
+        ));
     }
     if before.manifest_sha256 != after.manifest_sha256 {
         s.push_str("\naviso: manifestos diferentes; compare com cautela\n");

@@ -1,0 +1,128 @@
+{
+  "ledger_version": "0.2.0",
+  "run_id": "run-1794971715726-78b2f76",
+  "started_unix_ms": 1794971715726,
+  "tool_version": "0.1.0",
+  "schema_version": "0.3.0",
+  "policy_version": "0.1.0",
+  "git_commit": "78b2f76",
+  "git_dirty": true,
+  "host": {
+    "arch": "x86_64",
+    "cpus": "24",
+    "os": "windows"
+  },
+  "budget": {
+    "max_depth": 3,
+    "max_entries": 10000,
+    "max_expanded_bytes": 268435456,
+    "max_file_bytes": 536870912,
+    "max_imports": 10000,
+    "max_item_ms": 30000,
+    "max_parse_bytes": 67108864,
+    "max_worker_memory": 1073741824
+  },
+  "manifest_sha256": "6a0042cb1862bd13f83e379ec2127d92cb92a5699824b8ca063e873b2f0ec113",
+  "cases": [
+    {
+      "id": "C-POL-01",
+      "label": "synthetic",
+      "sha256_ok": true,
+      "expected": {
+        "read_status": "unsupported",
+        "format": "unknown",
+        "assessment": "inconclusive"
+      },
+      "actual": {
+        "read_status": "unsupported",
+        "format": "unknown",
+        "assessment": "inconclusive",
+        "objects": 1,
+        "objects_complete": 0,
+        "gaps": 1,
+        "peak_memory_bytes": 729088
+      },
+      "matches": true,
+      "duration_us": 19505
+    },
+    {
+      "id": "C-ZIP-01",
+      "label": "synthetic",
+      "sha256_ok": true,
+      "expected": {
+        "read_status": "complete",
+        "format": "zip",
+        "assessment": "inconclusive"
+      },
+      "actual": {
+        "read_status": "complete",
+        "format": "zip",
+        "assessment": "inconclusive",
+        "objects": 1,
+        "objects_complete": 1,
+        "gaps": 0,
+        "peak_memory_bytes": 753664
+      },
+      "matches": true,
+      "duration_us": 9601
+    },
+    {
+      "id": "C-ZIP-02",
+      "label": "synthetic",
+      "sha256_ok": true,
+      "expected": {
+        "read_status": "complete",
+        "format": "zip",
+        "assessment": "inconclusive"
+      },
+      "actual": {
+        "read_status": "complete",
+        "format": "zip",
+        "assessment": "inconclusive",
+        "objects": 2,
+        "objects_complete": 1,
+        "gaps": 1,
+        "peak_memory_bytes": 745472
+      },
+      "matches": true,
+      "duration_us": 13777
+    },
+    {
+      "id": "C-PE-01",
+      "label": "synthetic",
+      "sha256_ok": true,
+      "expected": {
+        "read_status": "parser_error",
+        "format": "pe",
+        "assessment": "inconclusive"
+      },
+      "actual": {
+        "read_status": "parser_error",
+        "format": "pe",
+        "assessment": "inconclusive",
+        "objects": 1,
+        "objects_complete": 0,
+        "gaps": 1,
+        "peak_memory_bytes": 741376
+      },
+      "matches": true,
+      "duration_us": 14920
+    }
+  ],
+  "summary": {
+    "cases": 4,
+    "matches": 4,
+    "match_rate": 1.0,
+    "inconclusive": 4,
+    "false_positives": 0,
+    "false_negatives": 0,
+    "objects": 5,
+    "objects_complete": 2,
+    "coverage_rate": 0.4,
+    "gaps": 3,
+    "p50_us": 13777,
+    "p95_us": 19505,
+    "peak_memory_bytes": 753664,
+    "total_us": 57803
+  }
+}

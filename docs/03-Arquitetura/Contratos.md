@@ -3,7 +3,7 @@ id: CTR
 title: Contratos conceituais
 status: provisorio
 owner: arquitetura
-updated: 2026-11-17
+updated: 2026-11-18
 ---
 
 # Contratos conceituais
@@ -21,6 +21,10 @@ Contrato para a fatia inicial. Os nomes técnicos identificam campos candidatos.
 | Evidence | evidence_id, scan_id, subject_id, origem e versão, regra/modelo quando aplicável, horário, categoria observação/inferência, referência de bytes ou fonte e descrição segura. Uma inferência ML carrega score e versão de calibração se houver. |
 | Finding | finding_id, revisão, versão da política, avaliação, qualidade, severidade, escopo coberto e lacunas, referências de evidências, corroboração, motivo e orientação. Revisar cria outro registro auditável. |
 | Event / GraphDelta | schema_version, scan_id, idempotency_key, seq técnica, timestamp, atos/arestas e evidências de suporte. Snapshot fechado em watermark. Retomada desde último seq conhecido dentro da janela de replay. |
+
+## Serialização da F1
+
+O relatório da CLI está fechado no esquema **0.3.0** (`src/domain/contract.rs`). `ScanReport` traz `schema_version`, `scan_id`, `tool_version`, `policy_version`, horário, duração, `subjects`, `evidence` e `findings`. Cada `Subject` traz identidade (`subject_id`, `parent_id`, `locator`), `size`, `sha256`, `format`, `read_status`, `bytes_read` e `gaps`; `pe` (desde 0.2.0) e `worker` (desde 0.3.0) são opcionais e aparecem só quando existem. Filhos de contêiner usam `subject_id` do pai seguido de `/` e da ordem no diretório central, então nomes repetidos mantêm IDs distintos. Leitura de relatório com major diferente é recusada com erro explícito; minor anterior continua legível. `ScanRequest`, `ScanSession`, `EngineReport` e `Event / GraphDelta` continuam conceituais até haver consumidor.
 
 ## Sessão, leitura e classificação
 

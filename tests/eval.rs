@@ -171,5 +171,66 @@ fn t_eval_01_compare_aponta_exatamente_os_casos_que_mudaram() {
             "T-EVAL-01/{name}: veredito no texto"
         );
     }
+
+    // Casos sobre ruído de medição, montados alterando uma rodada real (EXP-01).
+    let base = eval::run(
+        &write_manifest(&dir, "base.json", base_cases()),
+        Budget::default(),
+        &Isolation::InProcess,
+    )
+    .unwrap();
+    let mut memory_only = base.clone();
+    memory_only.cases[0].actual.peak_memory_bytes = Some(123);
+    let mut slow = base.clone();
+    slow.summary.p95_us += 1_000_000;
+    let mut big_base = base.clone();
+    big_base.summary.cases = eval::MIN_CASES_FOR_LATENCY;
+    let mut big_slow = big_base.clone();
+    big_slow.summary.p95_us += 1_000_000;
+    // (caso, antes, depois, nº de mudanças, regressão, tem nota)
+    type NoiseCase<'a> = (
+        &'a str,
+        &'a eval::RunRecord,
+        eval::RunRecord,
+        usize,
+        bool,
+        bool,
+    );
+    let noise: [NoiseCase; 3] = [
+        (
+            "memoria-variou-sem-mudanca",
+            &base,
+            memory_only,
+            0,
+            false,
+            true,
+        ),
+        (
+            "latencia-corpus-pequeno-ignorada",
+            &base,
+            slow,
+            0,
+            false,
+            true,
+        ),
+        (
+            "latencia-corpus-grande-avaliada",
+            &big_base,
+            big_slow,
+            0,
+            true,
+            false,
+        ),
+    ];
+    for (name, before, after, n_changes, regression, note) in noise {
+        let cmp = eval::compare(before, &after);
+        assert_eq!(cmp.changes.len(), n_changes, "T-EVAL-01/{name}: mudanças");
+        assert_eq!(
+            cmp.has_regression(),
+            regression,
+            "T-EVAL-01/{name}: regressão"
+        );
+        assert_eq!(!cmp.notes.is_empty(), note, "T-EVAL-01/{name}: nota");
+    }
     let _ = std::fs::remove_dir_all(dir);
 }
