@@ -1,6 +1,6 @@
 //! Área CTR — contrato do relatório. Catálogo: docs/06-Qualidade/Catalogo-de-Testes.md
 
-use cerberus::contract::*;
+use cerberus::domain::contract::*;
 
 fn subject(id: &str, status: ReadStatus, sha: Option<&str>) -> Subject {
     Subject {

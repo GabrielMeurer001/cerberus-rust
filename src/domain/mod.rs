@@ -1,0 +1,5 @@
+//! Núcleo puro do domínio: contratos, orçamentos e política de classificação (sem I/O nem parsers).
+
+pub mod budget;
+pub mod contract;
+pub mod policy;

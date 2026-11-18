@@ -20,5 +20,5 @@ serde_json = "1"
 sha2 = "0.10"
 
 [dev-dependencies]
-# Só para montar ZIPs sintéticos nos testes; a leitura usa parser próprio (src/zip.rs).
+# Só para montar ZIPs sintéticos nos testes; a leitura usa parser próprio (src/parsers/zip.rs).
 zip = { version = "9.7", default-features = false, features = ["deflate-flate2-zlib-rs"] }

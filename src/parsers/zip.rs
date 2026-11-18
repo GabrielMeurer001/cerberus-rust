@@ -7,8 +7,11 @@ use std::io::Read;
 
 use flate2::read::DeflateDecoder;
 
-use crate::contract::{Evidence, EvidenceCategory, ReadStatus, Subject};
-use crate::scan::{Budget, Collected, Expansion, TOOL_VERSION, analyze_object, new_subject};
+use crate::TOOL_VERSION;
+use crate::domain::budget::{Budget, Collected, Expansion};
+use crate::domain::contract::{Evidence, EvidenceCategory, ReadStatus, Subject};
+
+use super::{analyze_object, truncate_error};
 
 const EOCD_SIG: &[u8] = b"PK\x05\x06";
 const CENTRAL_SIG: &[u8] = b"PK\x01\x02";
@@ -22,6 +25,7 @@ fn u16_at(b: &[u8], at: usize) -> Option<u16> {
         b.get(at..at.checked_add(2)?)?.try_into().ok()?,
     ))
 }
+
 fn u32_at(b: &[u8], at: usize) -> Option<u32> {
     Some(u32::from_le_bytes(
         b.get(at..at.checked_add(4)?)?.try_into().ok()?,
@@ -140,6 +144,62 @@ fn entry_data<'a>(bytes: &'a [u8], r: &CentralRecord) -> Option<&'a [u8]> {
     bytes.get(start..start.checked_add(r.compressed as usize)?)
 }
 
+fn read_entry_bytes(
+    bytes: &[u8],
+    record: &CentralRecord,
+    limit: u64,
+) -> Result<Vec<u8>, (ReadStatus, String)> {
+    if record.flags & FLAG_ENCRYPTED != 0 {
+        return Err((
+            ReadStatus::Encrypted,
+            "entrada cifrada; conteúdo não examinado".to_string(),
+        ));
+    }
+    let data = entry_data(bytes, record).ok_or((
+        ReadStatus::ParserError,
+        "cabeçalho local ou dados da entrada fora do arquivo".to_string(),
+    ))?;
+    // O tamanho declarado não é confiável: lê até o limite + 1 para detectar expansão.
+    let mut content = Vec::new();
+    match record.method {
+        METHOD_STORED => {
+            content.extend_from_slice(&data[..data.len().min((limit as usize).saturating_add(1))]);
+        }
+        METHOD_DEFLATED => {
+            DeflateDecoder::new(data)
+                .take(limit.saturating_add(1))
+                .read_to_end(&mut content)
+                .map_err(|e| {
+                    (
+                        ReadStatus::ParserError,
+                        format!("falha ao descomprimir: {}", truncate_error(&e.to_string())),
+                    )
+                })?;
+        }
+        other => {
+            return Err((
+                ReadStatus::Unsupported,
+                format!("método de compressão {other} não suportado; conteúdo não examinado"),
+            ));
+        }
+    }
+    if content.len() as u64 > limit {
+        return Err((
+            ReadStatus::BudgetExceeded,
+            format!(
+                "conteúdo expandido passa do orçamento de {limit} bytes; restante não examinado"
+            ),
+        ));
+    }
+    if crc32fast::hash(&content) != record.crc {
+        return Err((
+            ReadStatus::ParserError,
+            "CRC da entrada não confere".to_string(),
+        ));
+    }
+    Ok(content)
+}
+
 /// Enumera as entradas de `parent`, analisa cada uma em memória sob orçamento e devolve o
 /// status do pai. Pai fica `partial` quando alguma entrada não pôde ser examinada por completo.
 pub fn analyze(
@@ -190,7 +250,7 @@ pub fn analyze(
         if record.name.ends_with('/') && record.compressed == 0 {
             continue;
         }
-        let mut child = new_subject(
+        let mut child = Subject::new(
             format!("{}/{i}", parent.subject_id),
             Some(parent.subject_id.clone()),
             format!("{}!/{}", parent.locator, record.name),
@@ -213,60 +273,7 @@ pub fn analyze(
             .max_expanded_bytes
             .saturating_sub(expansion.expanded_bytes);
         let limit = budget.max_parse_bytes.min(remaining);
-        let outcome: Result<Vec<u8>, (ReadStatus, String)> = (|| {
-            if record.flags & FLAG_ENCRYPTED != 0 {
-                return Err((
-                    ReadStatus::Encrypted,
-                    "entrada cifrada; conteúdo não examinado".to_string(),
-                ));
-            }
-            let data = entry_data(bytes, record).ok_or((
-                ReadStatus::ParserError,
-                "cabeçalho local ou dados da entrada fora do arquivo".to_string(),
-            ))?;
-            // O tamanho declarado não é confiável: lê até o limite + 1 para detectar expansão.
-            let mut content = Vec::new();
-            match record.method {
-                METHOD_STORED => content
-                    .extend_from_slice(&data[..data.len().min((limit as usize).saturating_add(1))]),
-                METHOD_DEFLATED => {
-                    DeflateDecoder::new(data)
-                        .take(limit.saturating_add(1))
-                        .read_to_end(&mut content)
-                        .map_err(|e| {
-                            (
-                                ReadStatus::ParserError,
-                                format!("falha ao descomprimir: {e}"),
-                            )
-                        })?;
-                }
-                other => {
-                    return Err((
-                        ReadStatus::Unsupported,
-                        format!(
-                            "método de compressão {other} não suportado; conteúdo não examinado"
-                        ),
-                    ));
-                }
-            }
-            if content.len() as u64 > limit {
-                return Err((
-                    ReadStatus::BudgetExceeded,
-                    format!(
-                        "conteúdo expandido passa do orçamento de {limit} bytes; restante não examinado"
-                    ),
-                ));
-            }
-            if crc32fast::hash(&content) != record.crc {
-                return Err((
-                    ReadStatus::ParserError,
-                    "CRC da entrada não confere".to_string(),
-                ));
-            }
-            Ok(content)
-        })();
-
-        match outcome {
+        match read_entry_bytes(bytes, record, limit) {
             Ok(content) => {
                 let len = content.len() as u64;
                 expansion.expanded_bytes = expansion.expanded_bytes.saturating_add(len);

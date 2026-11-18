@@ -7,103 +7,11 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use sha2::{Digest, Sha256};
 
-use crate::contract::{
-    Evidence, EvidenceCategory, Format, ReadStatus, SCHEMA_VERSION, ScanReport, Subject,
-};
-use crate::pe::{self, PeBudget};
-use crate::policy::{POLICY_VERSION, assess};
-use crate::zip;
-
-pub const TOOL_VERSION: &str = env!("CARGO_PKG_VERSION");
-
-#[derive(Debug, Clone, Copy)]
-pub struct Budget {
-    /// Maior arquivo lido por inteiro. Acima disso o objeto fica `budget_exceeded`.
-    pub max_file_bytes: u64,
-    /// Maior objeto mantido em memória para análise estrutural. Acima disso só há hash e formato.
-    pub max_parse_bytes: u64,
-    pub max_imports: usize,
-    /// Níveis de contêiner abertos abaixo do arquivo selecionado.
-    pub max_depth: u32,
-    /// Bytes descomprimidos somados por arquivo selecionado.
-    pub max_expanded_bytes: u64,
-    /// Entradas de contêiner enumeradas por arquivo selecionado.
-    pub max_entries: usize,
-}
-
-impl Default for Budget {
-    fn default() -> Self {
-        Self {
-            max_file_bytes: 512 * 1024 * 1024,
-            max_parse_bytes: 64 * 1024 * 1024,
-            max_imports: 10_000,
-            max_depth: 3,
-            max_expanded_bytes: 256 * 1024 * 1024,
-            max_entries: 10_000,
-        }
-    }
-}
-
-/// Orçamento já consumido ao expandir contêineres de um arquivo selecionado.
-#[derive(Debug, Default)]
-pub struct Expansion {
-    pub expanded_bytes: u64,
-    pub entries: usize,
-}
-
-/// Objetos e evidências acumulados; o pai sempre antecede os filhos.
-#[derive(Debug, Default)]
-pub struct Collected {
-    pub subjects: Vec<Subject>,
-    pub evidence: Vec<Evidence>,
-}
-
-pub fn detect_format(prefix: &[u8]) -> Format {
-    match prefix {
-        [b'M', b'Z', ..] => Format::Pe,
-        [b'P', b'K', 3, 4, ..] | [b'P', b'K', 5, 6, ..] => Format::Zip,
-        _ => Format::Unknown,
-    }
-}
-
-fn expected_format_for_extension(name: &str) -> Option<Format> {
-    let ext = Path::new(name).extension()?.to_str()?.to_ascii_lowercase();
-    Some(match ext.as_str() {
-        "exe" | "dll" | "sys" | "scr" | "ocx" | "cpl" => Format::Pe,
-        "zip" | "jar" | "apk" | "nupkg" => Format::Zip,
-        _ => Format::Unknown,
-    })
-}
-
-fn extension_evidence(subject: &Subject, name: &str) -> Option<Evidence> {
-    let expected = expected_format_for_extension(name)?;
-    (expected != subject.format).then(|| Evidence {
-        evidence_id: format!("e-{}-ext", subject.subject_id),
-        subject_id: subject.subject_id.clone(),
-        origin: "format-detector".to_string(),
-        origin_version: TOOL_VERSION.to_string(),
-        category: EvidenceCategory::Observation,
-        description: format!(
-            "extensão sugere {expected:?}, conteúdo identificado como {:?}",
-            subject.format
-        ),
-    })
-}
-
-pub fn new_subject(subject_id: String, parent_id: Option<String>, locator: String) -> Subject {
-    Subject {
-        subject_id,
-        parent_id,
-        locator,
-        size: None,
-        sha256: None,
-        format: Format::Unknown,
-        read_status: ReadStatus::IoError,
-        bytes_read: 0,
-        gaps: Vec::new(),
-        pe: None,
-    }
-}
+use crate::TOOL_VERSION;
+use crate::domain::budget::{Budget, Collected, Expansion};
+use crate::domain::contract::{Format, ReadStatus, SCHEMA_VERSION, ScanReport, Subject};
+use crate::domain::policy::{POLICY_VERSION, assess};
+use crate::parsers::{analyze_object, classify_format};
 
 pub fn scan_paths(paths: &[&Path], budget: Budget) -> ScanReport {
     let started = SystemTime::now()
@@ -134,50 +42,8 @@ pub fn scan_paths(paths: &[&Path], budget: Budget) -> ScanReport {
     }
 }
 
-/// Analisa um objeto já em memória (arquivo selecionado ou entrada de contêiner) e o registra
-/// em `out`, seguido dos objetos internos. Retorna o status final de leitura do objeto.
-pub fn analyze_object(
-    mut subject: Subject,
-    name: &str,
-    bytes: &[u8],
-    depth: u32,
-    budget: &Budget,
-    expansion: &mut Expansion,
-    out: &mut Collected,
-) -> ReadStatus {
-    if subject.sha256.is_none() {
-        subject.sha256 = Some(format!("{:x}", Sha256::digest(bytes)));
-    }
-    subject.format = detect_format(bytes);
-    out.evidence.extend(extension_evidence(&subject, name));
-
-    let index = out.subjects.len();
-    out.subjects.push(subject.clone());
-    subject.read_status = match subject.format {
-        Format::Unknown => {
-            subject.gaps.push("formato não suportado".to_string());
-            ReadStatus::Unsupported
-        }
-        Format::Pe => {
-            let outcome = pe::analyze(
-                bytes,
-                PeBudget {
-                    max_imports: budget.max_imports,
-                },
-            );
-            subject.gaps.extend(outcome.gaps);
-            subject.pe = outcome.info;
-            outcome.read_status
-        }
-        Format::Zip => zip::analyze(&mut subject, bytes, depth, budget, expansion, out),
-    };
-    let status = subject.read_status;
-    out.subjects[index] = subject;
-    status
-}
-
 fn scan_file(path: &Path, subject_id: &str, budget: &Budget, out: &mut Collected) {
-    let mut subject = new_subject(subject_id.to_string(), None, path.display().to_string());
+    let mut subject = Subject::new(subject_id, None, path.display().to_string());
 
     let opened = File::open(path).and_then(|f| f.metadata().map(|m| (f, m)));
     let (mut file, meta) = match opened {
@@ -256,8 +122,7 @@ fn scan_file(path: &Path, subject_id: &str, budget: &Budget, out: &mut Collected
             );
         }
         None => {
-            subject.format = detect_format(&prefix);
-            out.evidence.extend(extension_evidence(&subject, &name));
+            classify_format(&mut subject, &name, &prefix, out);
             subject.read_status = if subject.format == Format::Unknown {
                 subject.gaps.push("formato não suportado".to_string());
                 ReadStatus::Unsupported

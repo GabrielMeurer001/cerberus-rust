@@ -1,5 +1,9 @@
-pub mod contract;
-pub mod pe;
-pub mod policy;
+//! Núcleo modular do Cerberus para análise estática local sob demanda no Windows.
+
+pub mod domain;
+/// Ledger de avaliação: orquestra rodadas sobre um corpus e compara resultados (ADR-008).
+pub mod eval;
+pub mod parsers;
 pub mod scan;
-pub mod zip;
+
+pub const TOOL_VERSION: &str = env!("CARGO_PKG_VERSION");

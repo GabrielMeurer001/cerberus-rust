@@ -1,6 +1,8 @@
 //! Leitura estática de PE. Bytes são dados inertes: nada é carregado, mapeado como código ou executado.
 
-use crate::contract::{ImportedLibrary, PeInfo, ReadStatus, SectionInfo};
+use crate::domain::contract::{ImportedLibrary, PeInfo, ReadStatus, SectionInfo};
+
+use super::run_guarded;
 
 pub const PE_PARSER: &str = "goblin 0.10";
 
@@ -18,11 +20,11 @@ pub struct PeOutcome {
 
 pub fn analyze(bytes: &[u8], budget: PeBudget) -> PeOutcome {
     // Defesa em profundidade: um pânico no parser vira falha do item, não do núcleo.
-    let parsed = std::panic::catch_unwind(|| goblin::pe::PE::parse(bytes));
-    let pe = match parsed {
-        Ok(Ok(pe)) => pe,
-        Ok(Err(e)) => return failure(format!("PE inválido: {}", truncate(&e.to_string()))),
-        Err(_) => return failure("parser PE abortou ao ler a entrada".to_string()),
+    let pe = match run_guarded("PE inválido", "parser PE abortou ao ler a entrada", || {
+        goblin::pe::PE::parse(bytes)
+    }) {
+        Ok(pe) => pe,
+        Err(gap) => return failure(gap),
     };
 
     let mut gaps = Vec::new();
@@ -95,9 +97,4 @@ fn failure(gap: String) -> PeOutcome {
         info: None,
         gaps: vec![gap],
     }
-}
-
-/// Mensagens de erro vêm da entrada; limite o tamanho antes de publicar no relatório.
-fn truncate(message: &str) -> String {
-    message.chars().take(200).collect()
 }

@@ -60,6 +60,27 @@ pub struct Subject {
     pub pe: Option<PeInfo>,
 }
 
+impl Subject {
+    pub fn new(
+        subject_id: impl Into<String>,
+        parent_id: Option<String>,
+        locator: impl Into<String>,
+    ) -> Self {
+        Self {
+            subject_id: subject_id.into(),
+            parent_id,
+            locator: locator.into(),
+            size: None,
+            sha256: None,
+            format: Format::Unknown,
+            read_status: ReadStatus::IoError,
+            bytes_read: 0,
+            gaps: Vec::new(),
+            pe: None,
+        }
+    }
+}
+
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct PeInfo {
     pub parser: String,

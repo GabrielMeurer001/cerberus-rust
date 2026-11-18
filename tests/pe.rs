@@ -2,8 +2,8 @@
 //! Fixtures: PE mínimo sintético montado aqui (seção zerada, nada executável) e o próprio
 //! binário benigno do Cerberus gerado pelo cargo. Nenhum arquivo de terceiros.
 
-use cerberus::contract::ReadStatus;
-use cerberus::pe::{PeBudget, analyze};
+use cerberus::domain::contract::ReadStatus;
+use cerberus::parsers::pe::{PeBudget, analyze};
 
 const BUDGET: PeBudget = PeBudget {
     max_imports: 10_000,

@@ -3,8 +3,9 @@
 
 use std::io::{Cursor, Write};
 
-use cerberus::contract::{Format, ReadStatus, Subject};
-use cerberus::scan::{Budget, Collected, Expansion, analyze_object, new_subject};
+use cerberus::domain::budget::{Budget, Collected, Expansion};
+use cerberus::domain::contract::{Format, ReadStatus, Subject};
+use cerberus::parsers::analyze_object;
 use sha2::{Digest, Sha256};
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipWriter};
@@ -54,7 +55,7 @@ fn patch_header_u16(bytes: &mut [u8], local: usize, central: usize, f: impl Fn(u
 
 fn run(bytes: &[u8], budget: Budget) -> Collected {
     let mut out = Collected::default();
-    let root = new_subject("s0".into(), None, "t.zip".into());
+    let root = Subject::new("s0", None, "t.zip");
     analyze_object(
         root,
         "t.zip",

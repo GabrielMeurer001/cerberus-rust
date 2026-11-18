@@ -1,0 +1,23 @@
+---
+id: ADR-008
+title: Ledger de avaliação de engenharia
+status: provisorio
+owner: engenharia
+updated: 2026-11-18
+---
+
+# Ledger de avaliação de engenharia
+
+[Registro](Registro.md) · [ADR-003](ADR-003-Persistencia-e-Grafo.md) · [Catálogo de testes](../06-Qualidade/Catalogo-de-Testes.md) · [Aceite](../06-Qualidade/Criterios-de-Aceite.md)
+
+**Contexto.** Cada mudança em parser, orçamento, regra ou política precisa mostrar se melhorou ou piorou o resultado sobre um conjunto fixo de arquivos. O histórico do produto, com banco e grafo, só chega na F3. Sem medição desde a F1, `PERF-01`, `DET-02` e `DET-03` não teriam baseline.
+
+**Decisão provisória.** Um ledger em arquivos, separado do histórico do produto. `cerberus eval <manifesto>` executa o corpus e grava uma rodada JSON em `runs/`, sem sobrescrever rodadas anteriores. A rodada registra versão da ferramenta, esquema, política, commit e estado do Git, máquina, orçamentos, hash do manifesto e, por caso, esperado, obtido, acerto e duração. O resumo traz acertos, cobertura (objetos completos sobre objetos examinados), inconclusivas, falsos positivos, falsos negativos, lacunas, p50, p95 e tempo total. `cerberus eval compare A B` mostra a variação de cada métrica, lista os casos que mudaram com regressões primeiro e sai com código 1 em regressão: caso que deixou de bater, aumento de falsos positivos ou p95 mais de 15% pior e acima de 5 ms.
+
+**Corpus.** Casos usam IDs `C-<ÁREA>-<NN>` com o vocabulário do catálogo. `corpus/manifest.json` contém apenas arquivos sintéticos e inertes versionados em `corpus/synthetic/`. Arquivos reais de mods, jogos e instaladores ficam em `corpus/local/`, fora do Git, com manifesto próprio que registra origem e SHA-256. Binários de terceiros nunca entram no repositório.
+
+**Alternativas e custos.** Usar o banco da F3 adiaria a medição e misturaria dados de engenharia com dados do usuário. Scripts avulsos dariam métricas divergentes entre fases. O ledger em JSON não oferece consulta relacional nem retenção automática; a pasta `runs/` é descartável e baselines aprovadas são copiadas para `docs/09-Experimentos/`.
+
+**Limites atuais.** Sem pico de memória por caso até existir o worker da F1b. Comparação entre manifestos diferentes é permitida, com aviso. Rótulos `malicious` só com corpus autorizado e fora do repositório.
+
+**Reavaliação.** Revisar quando a F3 trouxer persistência, ao adicionar métricas de memória do worker ou quando o volume de rodadas exigir consulta.

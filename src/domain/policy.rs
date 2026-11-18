@@ -1,6 +1,6 @@
 //! Política de classificação em Rust (ADR-001, ADR-004). Classificação e cobertura são eixos independentes.
 
-use crate::contract::{Assessment, Evidence, Finding, ReadStatus, Subject};
+use super::contract::{Assessment, Evidence, Finding, ReadStatus, Subject};
 
 pub const POLICY_VERSION: &str = "0.1.0";
 

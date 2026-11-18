@@ -1,7 +1,7 @@
 //! Área POL — política de classificação. Catálogo: docs/06-Qualidade/Catalogo-de-Testes.md
 
-use cerberus::contract::*;
-use cerberus::policy::assess;
+use cerberus::domain::contract::*;
+use cerberus::domain::policy::assess;
 
 fn subject(status: ReadStatus) -> Subject {
     Subject {

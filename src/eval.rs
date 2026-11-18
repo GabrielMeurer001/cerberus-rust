@@ -1,0 +1,453 @@
+//! Ledger de avaliação de engenharia (ADR-008): corpus fixo → rodada gravada em JSON →
+//! comparação entre rodadas. Arquivo, não banco; distinto do histórico do produto (F3).
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
+
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+
+use crate::TOOL_VERSION;
+use crate::domain::budget::Budget;
+use crate::domain::contract::{Assessment, Format, ReadStatus, SCHEMA_VERSION};
+use crate::domain::policy::POLICY_VERSION;
+use crate::scan::scan_paths;
+
+pub const LEDGER_VERSION: &str = "0.1.0";
+/// PERF-01: piora relativa de p95 que conta como regressão.
+pub const LATENCY_REGRESSION: f64 = 0.15;
+/// Abaixo disso a variação de p95 é ruído de medição em corpus pequeno.
+pub const LATENCY_FLOOR_US: u64 = 5_000;
+
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Label {
+    Benign,
+    Malicious,
+    Synthetic,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq)]
+pub struct Expectation {
+    pub read_status: Option<ReadStatus>,
+    pub format: Option<Format>,
+    pub assessment: Option<Assessment>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct CorpusCase {
+    /// `C-<ÁREA>-<NN>`, mesmo vocabulário do catálogo de testes.
+    pub id: String,
+    /// Relativo à pasta do manifesto.
+    pub path: String,
+    pub label: Label,
+    pub origin: String,
+    pub sha256: Option<String>,
+    #[serde(default)]
+    pub expect: Expectation,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct Manifest {
+    pub cases: Vec<CorpusCase>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct Observed {
+    pub read_status: ReadStatus,
+    pub format: Format,
+    pub assessment: Assessment,
+    pub objects: usize,
+    pub objects_complete: usize,
+    pub gaps: usize,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct CaseResult {
+    pub id: String,
+    pub label: Label,
+    pub sha256_ok: Option<bool>,
+    pub expected: Expectation,
+    pub actual: Observed,
+    pub matches: bool,
+    pub duration_us: u64,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq)]
+pub struct Summary {
+    pub cases: usize,
+    pub matches: usize,
+    pub match_rate: f64,
+    pub inconclusive: usize,
+    pub false_positives: usize,
+    pub false_negatives: usize,
+    pub objects: usize,
+    pub objects_complete: usize,
+    pub coverage_rate: f64,
+    pub gaps: usize,
+    pub p50_us: u64,
+    pub p95_us: u64,
+    pub total_us: u64,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct RunRecord {
+    pub ledger_version: String,
+    pub run_id: String,
+    pub started_unix_ms: u64,
+    pub tool_version: String,
+    pub schema_version: String,
+    pub policy_version: String,
+    pub git_commit: String,
+    pub git_dirty: Option<bool>,
+    pub host: BTreeMap<String, String>,
+    pub budget: BTreeMap<String, u64>,
+    pub manifest_sha256: String,
+    pub cases: Vec<CaseResult>,
+    pub summary: Summary,
+}
+
+fn git(args: &[&str]) -> Option<String> {
+    let out = std::process::Command::new("git").args(args).output().ok()?;
+    out.status
+        .success()
+        .then(|| String::from_utf8_lossy(&out.stdout).trim().to_string())
+}
+
+fn percentile(sorted: &[u64], p: f64) -> u64 {
+    if sorted.is_empty() {
+        return 0;
+    }
+    let rank = ((p * sorted.len() as f64).ceil() as usize).clamp(1, sorted.len());
+    sorted[rank - 1]
+}
+
+fn rate(part: usize, whole: usize) -> f64 {
+    if whole == 0 {
+        0.0
+    } else {
+        part as f64 / whole as f64
+    }
+}
+
+fn flags(a: Assessment) -> bool {
+    matches!(a, Assessment::ThreatIdentified | Assessment::Suspicious)
+}
+
+pub fn summarize(cases: &[CaseResult]) -> Summary {
+    let mut durations: Vec<u64> = cases.iter().map(|c| c.duration_us).collect();
+    durations.sort_unstable();
+    let objects = cases.iter().map(|c| c.actual.objects).sum();
+    let objects_complete = cases.iter().map(|c| c.actual.objects_complete).sum();
+    let matches = cases.iter().filter(|c| c.matches).count();
+    Summary {
+        cases: cases.len(),
+        matches,
+        match_rate: rate(matches, cases.len()),
+        inconclusive: cases
+            .iter()
+            .filter(|c| c.actual.assessment == Assessment::Inconclusive)
+            .count(),
+        false_positives: cases
+            .iter()
+            .filter(|c| c.label == Label::Benign && flags(c.actual.assessment))
+            .count(),
+        false_negatives: cases
+            .iter()
+            .filter(|c| c.label == Label::Malicious && !flags(c.actual.assessment))
+            .count(),
+        objects,
+        objects_complete,
+        coverage_rate: rate(objects_complete, objects),
+        gaps: cases.iter().map(|c| c.actual.gaps).sum(),
+        p50_us: percentile(&durations, 0.50),
+        p95_us: percentile(&durations, 0.95),
+        total_us: durations.iter().sum(),
+    }
+}
+
+/// Roda o corpus do manifesto e devolve a rodada. Não grava nada.
+pub fn run(manifest_path: &Path, budget: Budget) -> Result<RunRecord, String> {
+    let source = std::fs::read(manifest_path)
+        .map_err(|e| format!("manifesto {}: {e}", manifest_path.display()))?;
+    let manifest: Manifest =
+        serde_json::from_slice(&source).map_err(|e| format!("manifesto inválido: {e}"))?;
+    let base = manifest_path.parent().unwrap_or(Path::new("."));
+    let started = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0);
+
+    let mut cases = Vec::with_capacity(manifest.cases.len());
+    for case in &manifest.cases {
+        let path: PathBuf = base.join(&case.path);
+        let clock = Instant::now();
+        let report = scan_paths(&[path.as_path()], budget);
+        let duration_us = clock.elapsed().as_micros() as u64;
+        let root = &report.subjects[0];
+        let actual = Observed {
+            read_status: root.read_status,
+            format: root.format,
+            assessment: report.findings[0].assessment,
+            objects: report.subjects.len(),
+            objects_complete: report
+                .subjects
+                .iter()
+                .filter(|s| s.read_status == ReadStatus::Complete)
+                .count(),
+            gaps: report.subjects.iter().map(|s| s.gaps.len()).sum(),
+        };
+        let sha256_ok = case.sha256.as_ref().map(|expected| {
+            root.sha256
+                .as_ref()
+                .is_some_and(|got| got.eq_ignore_ascii_case(expected))
+        });
+        let e = &case.expect;
+        let matches = sha256_ok != Some(false)
+            && e.read_status.is_none_or(|v| v == actual.read_status)
+            && e.format.is_none_or(|v| v == actual.format)
+            && e.assessment.is_none_or(|v| v == actual.assessment);
+        cases.push(CaseResult {
+            id: case.id.clone(),
+            label: case.label,
+            sha256_ok,
+            expected: e.clone(),
+            actual,
+            matches,
+            duration_us,
+        });
+    }
+
+    let git_commit = git(&["rev-parse", "--short", "HEAD"]).unwrap_or_else(|| "unknown".into());
+    let git_dirty = git(&["status", "--porcelain"]).map(|s| !s.is_empty());
+    let host = BTreeMap::from([
+        ("os".to_string(), std::env::consts::OS.to_string()),
+        ("arch".to_string(), std::env::consts::ARCH.to_string()),
+        (
+            "cpus".to_string(),
+            std::thread::available_parallelism()
+                .map(|n| n.to_string())
+                .unwrap_or_default(),
+        ),
+    ]);
+    let budget_map = BTreeMap::from([
+        ("max_file_bytes".to_string(), budget.max_file_bytes),
+        ("max_parse_bytes".to_string(), budget.max_parse_bytes),
+        ("max_imports".to_string(), budget.max_imports as u64),
+        ("max_depth".to_string(), u64::from(budget.max_depth)),
+        ("max_expanded_bytes".to_string(), budget.max_expanded_bytes),
+        ("max_entries".to_string(), budget.max_entries as u64),
+    ]);
+    let summary = summarize(&cases);
+    Ok(RunRecord {
+        ledger_version: LEDGER_VERSION.to_string(),
+        run_id: format!("run-{started}-{git_commit}"),
+        started_unix_ms: started,
+        tool_version: TOOL_VERSION.to_string(),
+        schema_version: SCHEMA_VERSION.to_string(),
+        policy_version: POLICY_VERSION.to_string(),
+        git_commit,
+        git_dirty,
+        host,
+        budget: budget_map,
+        manifest_sha256: format!("{:x}", Sha256::digest(&source)),
+        cases,
+        summary,
+    })
+}
+
+/// Grava a rodada em `dir/<run_id>.json` sem sobrescrever rodadas anteriores e devolve o caminho.
+pub fn save(record: &RunRecord, dir: &Path) -> Result<PathBuf, String> {
+    std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    let json = serde_json::to_string_pretty(record).expect("RunRecord sempre serializa");
+    for attempt in 0..1000 {
+        let name = match attempt {
+            0 => format!("{}.json", record.run_id),
+            n => format!("{}-{n}.json", record.run_id),
+        };
+        let path = dir.join(name);
+        // create_new: duas rodadas no mesmo milissegundo nunca apagam histórico.
+        match std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&path)
+        {
+            Ok(mut file) => {
+                std::io::Write::write_all(&mut file, json.as_bytes())
+                    .map_err(|e| format!("{}: {e}", path.display()))?;
+                return Ok(path);
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(format!("{}: {e}", path.display())),
+        }
+    }
+    Err(format!("{}: nomes de rodada esgotados", dir.display()))
+}
+
+pub fn load(path: &Path) -> Result<RunRecord, String> {
+    let source = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    serde_json::from_slice(&source).map_err(|e| format!("{}: rodada inválida: {e}", path.display()))
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ChangeKind {
+    /// Caso deixou de bater com o esperado.
+    Regression,
+    /// Caso passou a bater com o esperado.
+    Improvement,
+    /// Resultado observado mudou sem alterar o acerto (ex.: cobertura ou lacunas).
+    Changed,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CaseChange {
+    pub id: String,
+    pub kind: ChangeKind,
+    pub detail: String,
+}
+
+#[derive(Debug, Default)]
+pub struct Comparison {
+    /// Métrica, valor antes, valor depois.
+    pub metrics: Vec<(&'static str, f64, f64)>,
+    pub changes: Vec<CaseChange>,
+    pub added: Vec<String>,
+    pub removed: Vec<String>,
+    pub regression_reasons: Vec<String>,
+}
+
+impl Comparison {
+    pub fn has_regression(&self) -> bool {
+        !self.regression_reasons.is_empty()
+    }
+}
+
+pub fn compare(before: &RunRecord, after: &RunRecord) -> Comparison {
+    let (a, b) = (&before.summary, &after.summary);
+    let mut cmp = Comparison {
+        metrics: vec![
+            ("match_rate", a.match_rate, b.match_rate),
+            ("coverage_rate", a.coverage_rate, b.coverage_rate),
+            ("inconclusive", a.inconclusive as f64, b.inconclusive as f64),
+            (
+                "false_positives",
+                a.false_positives as f64,
+                b.false_positives as f64,
+            ),
+            (
+                "false_negatives",
+                a.false_negatives as f64,
+                b.false_negatives as f64,
+            ),
+            ("objects", a.objects as f64, b.objects as f64),
+            ("gaps", a.gaps as f64, b.gaps as f64),
+            ("p50_us", a.p50_us as f64, b.p50_us as f64),
+            ("p95_us", a.p95_us as f64, b.p95_us as f64),
+            ("total_us", a.total_us as f64, b.total_us as f64),
+        ],
+        ..Comparison::default()
+    };
+
+    let old: BTreeMap<&str, &CaseResult> =
+        before.cases.iter().map(|c| (c.id.as_str(), c)).collect();
+    let new: BTreeMap<&str, &CaseResult> = after.cases.iter().map(|c| (c.id.as_str(), c)).collect();
+    cmp.removed = old
+        .keys()
+        .filter(|id| !new.contains_key(*id))
+        .map(|id| id.to_string())
+        .collect();
+    cmp.added = new
+        .keys()
+        .filter(|id| !old.contains_key(*id))
+        .map(|id| id.to_string())
+        .collect();
+    for (id, b_case) in &new {
+        let Some(a_case) = old.get(id) else { continue };
+        let kind = match (a_case.matches, b_case.matches) {
+            (true, false) => ChangeKind::Regression,
+            (false, true) => ChangeKind::Improvement,
+            _ if a_case.actual != b_case.actual => ChangeKind::Changed,
+            _ => continue,
+        };
+        cmp.changes.push(CaseChange {
+            id: id.to_string(),
+            kind,
+            detail: format!("{:?} → {:?}", a_case.actual, b_case.actual),
+        });
+    }
+    let order = |k: &ChangeKind| match k {
+        ChangeKind::Regression => 0,
+        ChangeKind::Improvement => 1,
+        ChangeKind::Changed => 2,
+    };
+    cmp.changes.sort_by_key(|c| order(&c.kind));
+
+    let lost = cmp
+        .changes
+        .iter()
+        .filter(|c| c.kind == ChangeKind::Regression)
+        .count();
+    if lost > 0 {
+        cmp.regression_reasons
+            .push(format!("{lost} caso(s) deixaram de bater com o esperado"));
+    }
+    if b.false_positives > a.false_positives {
+        cmp.regression_reasons.push(format!(
+            "falsos positivos {} → {}",
+            a.false_positives, b.false_positives
+        ));
+    }
+    if b.p95_us > a.p95_us.saturating_add(LATENCY_FLOOR_US)
+        && b.p95_us as f64 > a.p95_us as f64 * (1.0 + LATENCY_REGRESSION)
+    {
+        cmp.regression_reasons
+            .push(format!("p95 {} µs → {} µs (> 15%)", a.p95_us, b.p95_us));
+    }
+    cmp
+}
+
+fn delta(before: f64, after: f64) -> String {
+    if before == 0.0 {
+        return if after == 0.0 {
+            "=".into()
+        } else {
+            "novo".into()
+        };
+    }
+    format!("{:+.1}%", (after - before) / before * 100.0)
+}
+
+/// Texto para o terminal: métricas, casos que mudaram (regressões primeiro) e veredito.
+pub fn render(before: &RunRecord, after: &RunRecord, cmp: &Comparison) -> String {
+    let mut s = format!("{} → {}\n\n", before.run_id, after.run_id);
+    s.push_str(&format!(
+        "{:<16} {:>14} {:>14} {:>10}\n",
+        "métrica", "antes", "depois", "Δ"
+    ));
+    for (name, a, b) in &cmp.metrics {
+        s.push_str(&format!(
+            "{name:<16} {a:>14.4} {b:>14.4} {:>10}\n",
+            delta(*a, *b)
+        ));
+    }
+    if !cmp.changes.is_empty() {
+        s.push_str("\ncasos que mudaram:\n");
+        for c in &cmp.changes {
+            s.push_str(&format!("  {:?} {}: {}\n", c.kind, c.id, c.detail));
+        }
+    }
+    for (title, ids) in [("adicionados", &cmp.added), ("removidos", &cmp.removed)] {
+        if !ids.is_empty() {
+            s.push_str(&format!("\n{title}: {}\n", ids.join(", ")));
+        }
+    }
+    if before.manifest_sha256 != after.manifest_sha256 {
+        s.push_str("\naviso: manifestos diferentes; compare com cautela\n");
+    }
+    s.push_str(&match cmp.has_regression() {
+        true => format!("\nREGRESSÃO: {}\n", cmp.regression_reasons.join("; ")),
+        false => "\nsem regressão\n".to_string(),
+    });
+    s
+}
