@@ -395,3 +395,192 @@ fn t_hist_02_esquema_sqlite_so_estrutural_e_abertura_recusa_banco_alheio() {
         "T-HIST-02/banco-alheio"
     );
 }
+
+const T_HIST_03_DB: &str = "CERBERUS_T_HIST_03_DB";
+const T_HIST_03_SUBJECTS: usize = 100_000;
+
+/// Lote grande: um ZIP com muitos objetos internos, para a transação durar o bastante.
+fn big_report(scan_id: &str) -> ScanReport {
+    let mut r = report(scan_id, 10, SHA_A, Assessment::Suspicious);
+    for i in 2..T_HIST_03_SUBJECTS {
+        r.subjects
+            .push(subject(&format!("s{i}"), Some("s0"), SHA_B));
+    }
+    r
+}
+
+/// Processo filho do T-HIST-03; sem a variável de ambiente, não faz nada.
+#[test]
+fn t_hist_03_auxiliar_processo_filho() {
+    let Ok(path) = std::env::var(T_HIST_03_DB) else {
+        return;
+    };
+    let record = history::to_record(&big_report("scan-grande")).unwrap();
+    let mut store = SqliteHistory::open(std::path::Path::new(&path)).unwrap();
+    println!("aberto");
+    store.insert(&record).unwrap();
+    println!("gravado");
+    // Fica vivo para o pai matar depois do commit, como uma queda logo após gravar.
+    std::thread::sleep(std::time::Duration::from_secs(60));
+}
+
+/// Inicia o filho, espera `aberto`, e mata quando `kill_after` disser; devolve o que ele imprimiu.
+fn run_child_and_kill(path: &std::path::Path, wait_commit: bool) -> String {
+    use std::io::{BufRead, BufReader};
+    let mut child = std::process::Command::new(std::env::current_exe().unwrap())
+        .args([
+            "--exact",
+            "t_hist_03_auxiliar_processo_filho",
+            "--nocapture",
+            "--test-threads=1",
+        ])
+        .env(T_HIST_03_DB, path)
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
+    let mut seen = String::new();
+    let target = if wait_commit { "gravado" } else { "aberto" };
+    for line in lines.by_ref() {
+        let line = line.unwrap();
+        seen.push_str(&line);
+        seen.push('\n');
+        // O libtest pode prefixar a primeira linha com "test nome ... ".
+        if line.trim_end().ends_with(target) {
+            break;
+        }
+    }
+    if !wait_commit {
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    // TerminateProcess: queda abrupta, sem destrutores nem rollback do processo.
+    child.kill().unwrap();
+    child.wait().unwrap();
+    seen
+}
+
+fn count(conn: &rusqlite::Connection, table: &str) -> i64 {
+    conn.query_row(&format!("SELECT count(*) FROM {table}"), [], |r| r.get(0))
+        .unwrap()
+}
+
+#[test]
+fn t_hist_03_queda_do_processo_deixa_lote_inteiro_ou_nada() {
+    for (name, wait_commit) in [
+        ("morto-no-meio-do-lote", false),
+        ("morto-depois-do-commit", true),
+    ] {
+        let path = temp_db(&format!("t-hist-03-{name}"));
+        drop(SqliteHistory::open(&path).unwrap());
+        let printed = run_child_and_kill(&path, wait_commit);
+        assert_eq!(
+            printed.contains("gravado"),
+            wait_commit,
+            "T-HIST-03/{name}: o filho terminou o lote antes da queda planejada; aumente o lote"
+        );
+
+        // Reabrir aplica ou descarta o WAL; o banco fica íntegro.
+        let mut store = SqliteHistory::open(&path).unwrap();
+        let conn = rusqlite::Connection::open(&path).unwrap();
+        let check: String = conn
+            .query_row("PRAGMA integrity_check", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(check, "ok", "T-HIST-03/{name}: integridade");
+
+        let expected_subjects = if wait_commit {
+            T_HIST_03_SUBJECTS as i64
+        } else {
+            0
+        };
+        let expected_scans = i64::from(wait_commit);
+        assert_eq!(
+            count(&conn, "scans"),
+            expected_scans,
+            "T-HIST-03/{name}: análises"
+        );
+        assert_eq!(
+            count(&conn, "subjects"),
+            expected_subjects,
+            "T-HIST-03/{name}: objetos órfãos ou faltando"
+        );
+        assert_eq!(
+            count(&conn, "evidence"),
+            expected_scans,
+            "T-HIST-03/{name}: evidências"
+        );
+        assert_eq!(
+            count(&conn, "findings"),
+            expected_scans,
+            "T-HIST-03/{name}: achados"
+        );
+
+        if wait_commit {
+            // projecao-confere-com-json: as colunas são cópia fiel dos campos do JSON gravado.
+            let stored = store
+                .get("scan-grande")
+                .unwrap()
+                .expect("lote confirmado sumiu");
+            assert_eq!(
+                stored.report,
+                big_report("scan-grande"),
+                "T-HIST-03/{name}: relatório"
+            );
+            let mut stmt = conn
+                .prepare(
+                    "SELECT subject_id, parent_id, locator, sha256, format, read_status, size
+                     FROM subjects WHERE scan_id = 'scan-grande' ORDER BY subject_id",
+                )
+                .unwrap();
+            type Row = (
+                String,
+                Option<String>,
+                String,
+                Option<String>,
+                String,
+                String,
+                Option<i64>,
+            );
+            let columns: Vec<Row> = stmt
+                .query_map([], |r| {
+                    Ok((
+                        r.get(0)?,
+                        r.get(1)?,
+                        r.get(2)?,
+                        r.get(3)?,
+                        r.get(4)?,
+                        r.get(5)?,
+                        r.get(6)?,
+                    ))
+                })
+                .unwrap()
+                .map(Result::unwrap)
+                .collect();
+            let enum_name = |v: serde_json::Value| v.as_str().unwrap().to_string();
+            let mut from_json: Vec<Row> = stored
+                .report
+                .subjects
+                .iter()
+                .map(|s| {
+                    (
+                        s.subject_id.clone(),
+                        s.parent_id.clone(),
+                        s.locator.clone(),
+                        s.sha256.clone(),
+                        enum_name(serde_json::to_value(s.format).unwrap()),
+                        enum_name(serde_json::to_value(s.read_status).unwrap()),
+                        s.size.map(|v| v as i64),
+                    )
+                })
+                .collect();
+            from_json.sort_by(|a, b| a.0.cmp(&b.0));
+            assert!(columns == from_json, "T-HIST-03/projecao-confere-com-json");
+        } else {
+            // escreve-depois-da-queda: o lote perdido pode ser gravado de novo.
+            assert_eq!(
+                history::record_scan(&mut store, &big_report("scan-grande")),
+                Ok(Recorded::New),
+                "T-HIST-03/{name}: regravar"
+            );
+        }
+    }
+}

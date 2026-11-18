@@ -91,4 +91,4 @@ As fatias F3.1 a F3.5 não dependem dessa escolha.
 | PERF-01 | `eval compare` com e sem `--history` | engenharia | `docs/09-Experimentos/baselines/EXP-02/` |
 | SEC-02 | Revisão do que vai para o banco antes de tornar o histórico padrão | mantenedor | este plano e ADR-011 |
 
-**Andamento.** F3.1, F3.2 e F3.3 entregues; [ADR-011](../08-ADRs/ADR-011-Historico-em-SQLite.md) registrado. A CLI ficou assim: `scan --history` imprime o relatório antes de gravar, e falha do histórico só muda o código de saída para 2; `history show` sai com 1 quando a análise não existe; consultas recusam banco inexistente em vez de criá-lo.
+**Andamento.** F3.1 a F3.4 entregues. Na F3.4 a reconstrução da projeção ficou como verificação (colunas conferidas contra o JSON no T-HIST-03), sem rotina de rebuild, porque nenhum fluxo ainda precisa dela; ela entra com a primeira migração de esquema. [ADR-011](../08-ADRs/ADR-011-Historico-em-SQLite.md) registrado. A CLI ficou assim: `scan --history` imprime o relatório antes de gravar, e falha do histórico só muda o código de saída para 2; `history show` sai com 1 quando a análise não existe; consultas recusam banco inexistente em vez de criá-lo.
