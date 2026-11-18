@@ -1,5 +1,6 @@
 import { AlertTriangle, Check, ChevronLeft, ChevronRight, CircleAlert, FileText, FolderArchive, X } from 'lucide-react'
 import { useEffect, useId, useRef, type ReactNode } from 'react'
+import { isArchive, type Format } from '../domain/contracts'
 
 export function PageHeading({ title, children, action }: { title: string; children?: ReactNode; action?: ReactNode }) {
   return <header className="page-heading">
@@ -103,7 +104,7 @@ export function Modal({
   </dialog>
 }
 
-export function FileIcon({ format }: { format: string }) {
-  const Icon = format === 'zip' ? FolderArchive : FileText
+export function FileIcon({ format }: { format: Format }) {
+  const Icon = isArchive(format) ? FolderArchive : FileText
   return <Icon size={22} aria-hidden="true" />
 }

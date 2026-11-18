@@ -1,0 +1,46 @@
+---
+id: PLANO-F4
+title: Plano da F4, desktop
+status: planejado
+owner: arquitetura
+updated: 2026-11-18
+---
+
+# Plano da F4, desktop
+
+[Roadmap](Roadmap.md) · [ADR-010](../08-ADRs/ADR-010-Prototipo-Web.md) · [ADR-002](../08-ADRs/ADR-002-Nucleo-e-fronteiras.md) · [ADR-009](../08-ADRs/ADR-009-Contencao-do-Worker.md) · [ADR-011](../08-ADRs/ADR-011-Historico-em-SQLite.md) · [Validação do protótipo](../06-Qualidade/Validacao-do-Prototipo-Desktop.md)
+
+## Objetivo e escopo
+
+Levar o protótipo web (`frontend/`, ADR-010) a um aplicativo desktop do Windows que analisa arquivos de verdade com o núcleo Rust. A interface lê o mesmo `ScanReport` da CLI (paridade CLI/GUI) e o histórico SQLite da F3. A política continua só em Rust: a interface apresenta, nunca decide (ADR-001, ADR-004).
+
+**Fora do escopo.** Instalador, assinatura paga, atualização automática (F5), Knowledge real (P4) e quarentena real.
+
+**Classe de risco.** R4 na fronteira entre a interface e o núcleo (IPC, permissões); R1 no restante da interface.
+
+## Decisão pendente do mantenedor: o shell
+
+| Opção | Como | A favor | Contra |
+| --- | --- | --- | --- |
+| **A. Tauri 2 (recomendada)** | O React do protótipo roda no WebView2; o núcleo é chamado em Rust por comandos Tauri, no mesmo processo que hoje é a CLI | Reaproveita todo o `frontend/`; um só executável; o núcleo e o worker continuam iguais; o WebView2 já vem no Windows 11 | Árvore grande de dependências; exige ACL de comandos e CSP; o WebView2 é mais uma superfície |
+| B. `wry` direto | Só a janela WebView2, sem o framework | Menos dependências | IPC, menu e ciclo de vida feitos à mão |
+| C. Interface nativa (`egui`) | Reescrever as telas em Rust | Sem web, binário menor | Joga fora o protótipo validado; acessibilidade mais fraca |
+| D. Servidor local + navegador | A CLI serve a interface em `127.0.0.1` | Simples | Porta local aberta, e o navegador do usuário vira parte da fronteira |
+
+A distribuição "só binário, sem instalador" (Roadmap F5) funciona com a opção A gerando o executável sem pacote (`tauri build --no-bundle`), desde que o WebView2 esteja presente.
+
+## Fatias
+
+| Fatia | Entregável | Testes | Critérios |
+| --- | --- | --- | --- |
+| **F4.1 Paridade de contrato** (feita) | O adaptador do frontend aceita o contrato 0.7.0 (formatos `seven_zip` e `rar`), e a fixture é um relatório real da CLI atual | `contract.test.ts` com a fixture nova | AR-01, DET-01 |
+| F4.2 Shell | Projeto do shell escolhido em `desktop/`, fora do workspace da raiz (como `fuzz/`), com um `ScanPort` real chamando `scan_paths_with` e o worker contido | Paridade: o mesmo arquivo pela CLI e pela GUI dá o mesmo JSON, exceto o horário | AR-01, SEC-01 |
+| F4.3 Histórico | Telas de histórico e de busca por hash sobre o `SqliteHistory` | Paridade com `history list/show/hash` | DB-01, AR-01 |
+| F4.4 Fronteira | ACL de comandos, CSP sem rede, seleção de arquivo só pelo diálogo do sistema | Inspeção de tráfego zero; comando fora da ACL recusado | SEC-02, SEC-01 |
+| F4.5 Empacotamento | Executável no GitHub Releases, com `THIRD_PARTY_NOTICES.md` | Smoke test do executável em Windows limpo | REL-01 |
+
+## Riscos e interrupção
+
+- **Árvore de dependências do Tauri.** Revisão de licenças e do `cargo tree` na F4.2; o shell fica fora do workspace para não pesar no CI do núcleo.
+- **Divergência entre CLI e GUI.** A GUI só chama as mesmas funções da biblioteca, sem montar relatório próprio; o teste de paridade bloqueia a fatia.
+- **Interromper se** o shell exigir mudar o worker ou o contrato, ou se o WebView2 não puder ficar sem rede (CSP), até decidir de novo.

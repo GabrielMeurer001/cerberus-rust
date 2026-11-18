@@ -15,6 +15,10 @@ describe('relatório', () => {
     expect(() => adaptReport({ ...cliReport, schema_version: '1.0.0' })).toThrow('incompatível')
     expect(() => adaptReport({ ...cliReport, findings: [{ ...cliReport.findings[0], assessment: 'toString' }] })).toThrow('inválidos')
     expect(() => adaptReport({ ...cliReport, duration_ms: Number.MAX_SAFE_INTEGER + 1 })).toThrow('inválidos')
+    // 7z e RAR vêm do esquema 0.7.0 (ADR-013); formato fora do contrato continua recusado.
+    const withFormat = (format: string) => ({ ...cliReport, subjects: [{ ...cliReport.subjects[0], format }] })
+    expect(adaptReport(withFormat('seven_zip')).subjects[0].format).toBe('seven_zip')
+    expect(() => adaptReport(withFormat('tar'))).toThrow('inválidos')
   })
 
   it('preserva as quatro avaliações e a cobertura parcial de um achado forte', () => {

@@ -1,4 +1,4 @@
-export const REPORT_VERSION = '0.3.0'
+export const REPORT_VERSION = '0.7.0'
 export const STREAM_VERSION = 1
 
 export const assessmentLabels = {
@@ -21,6 +21,17 @@ export const coverageLabels = {
 }
 export type ReadStatus = keyof typeof coverageLabels
 
+/** Formatos do `ScanReport` (7z e RAR desde o esquema 0.7.0, ADR-013). */
+export const formatLabels = {
+  pe: 'PE',
+  zip: 'ZIP',
+  seven_zip: '7z',
+  rar: 'RAR',
+  unknown: 'Desconhecido',
+}
+export type Format = keyof typeof formatLabels
+export const isArchive = (format: Format) => format === 'zip' || format === 'seven_zip' || format === 'rar'
+
 export const stateLabels = {
   created: 'Preparando varredura',
   running: 'Em andamento',
@@ -37,7 +48,7 @@ export interface Subject {
   locator: string
   size: number | null
   sha256: string | null
-  format: 'pe' | 'zip' | 'unknown'
+  format: Format
   read_status: ReadStatus
   bytes_read: number
   gaps: string[]
@@ -86,7 +97,7 @@ const isSubject = (value: unknown): value is Subject =>
   isRecord(value) && isText(value.subject_id) && (isText(value.parent_id) || value.parent_id === null) &&
   isText(value.locator) && (isCount(value.size) || value.size === null) &&
   (isText(value.sha256) || value.sha256 === null) && isKey(value.read_status, coverageLabels) &&
-  (value.format === 'pe' || value.format === 'zip' || value.format === 'unknown') &&
+  isKey(value.format, formatLabels) &&
   isCount(value.bytes_read) && isList(value.gaps, isText)
 const isEvidence = (value: unknown): value is Evidence =>
   isRecord(value) && isText(value.evidence_id) && isText(value.subject_id) && isText(value.origin) &&

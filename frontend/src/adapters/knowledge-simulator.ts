@@ -1,4 +1,4 @@
-import { assessmentLabels, coverageLabels, fileName } from '../domain/contracts'
+import { assessmentLabels, coverageLabels, fileName, formatLabels, isArchive } from '../domain/contracts'
 import type {
   AskResponse,
   AskScope,
@@ -59,7 +59,7 @@ function buildEvidenceNote(scope: AskScope): EvidenceNote {
   const { subject, finding, evidence, review } = scope
   const name = fileName(subject.locator)
   const parts: string[] = [
-    `Objeto "${name}" (${subject.format.toUpperCase()}) está com cobertura "${coverageLabels[subject.read_status]}".`,
+    `Objeto "${name}" (${formatLabels[subject.format]}) está com cobertura "${coverageLabels[subject.read_status]}".`,
   ]
   if (finding) {
     parts.push(`Avaliação registrada: "${assessmentLabels[finding.assessment]}" — ${finding.reason}`)
@@ -134,7 +134,7 @@ export class KnowledgeSimulator implements KnowledgePort {
         contextualIds.add('kn-coverage-inconclusive')
       }
       if (scope.subject.format === 'pe') contextualIds.add('kn-pe-imports')
-      if (scope.subject.format === 'zip') contextualIds.add('kn-zip-containers')
+      if (isArchive(scope.subject.format)) contextualIds.add('kn-zip-containers')
     }
 
     const asksAboutSelected = scope && /\b(este|esse|arquivo|objeto|analise|varredura|achado|suspeito|ameaca|lacuna|explica|explique|por que)\b/.test(normalizedQuery)

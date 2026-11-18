@@ -1,6 +1,6 @@
 import { GitBranch, MessageSquare, X } from 'lucide-react'
 import { useEffect, useRef } from 'react'
-import { fileName, type Evidence, type Finding, type Review, type Subject } from '../../domain/contracts'
+import { fileName, formatLabels, type Evidence, type Finding, type Review, type Subject } from '../../domain/contracts'
 import type { AskScope } from '../../domain/knowledge'
 import { number } from '../../ui/format'
 import { Badge, Empty } from '../../ui/primitives'
@@ -71,7 +71,7 @@ export function Inspector({
       </section>
       <section><h3>Identidade e cobertura</h3><dl>
         <div><dt>ID do objeto</dt><dd>{subject.subject_id}</dd></div>
-        <div><dt>Formato</dt><dd>{subject.format === 'unknown' ? 'Desconhecido' : subject.format.toUpperCase()}</dd></div>
+        <div><dt>Formato</dt><dd>{formatLabels[subject.format]}</dd></div>
         <div><dt>Bytes examinados</dt><dd>{number(subject.bytes_read)}{subject.size === null ? ' · total indisponível' : ' / ' + number(subject.size)}</dd></div>
         <div><dt>SHA-256</dt><dd>{subject.sha256 ?? 'Indisponível'}</dd></div>
         <div><dt>Motores aplicados</dt><dd>{finding?.engines_applied.join(', ') || 'Nenhum registrado'}</dd></div>
