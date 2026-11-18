@@ -1,0 +1,273 @@
+import { ChevronRight, Lightbulb, Radio } from 'lucide-react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { LocalProjectStore } from '../adapters/project-store'
+import { Simulator, type Scenario } from '../adapters/simulator'
+import { isActive } from '../domain/contracts'
+import type { AskScope } from '../domain/knowledge'
+import { organize, type Project } from '../domain/projects'
+import { CompanionsPage } from '../features/companions/CompanionsPage'
+import { Dashboard } from '../features/dashboard/DashboardPage'
+import type { Inspection } from '../features/graph/GraphPanel'
+import { KnowledgePage } from '../features/knowledge/KnowledgePage'
+import { ProjectsPage } from '../features/projects/ProjectsPage'
+import { QuarantinePage } from '../features/quarantine/QuarantinePage'
+import { Inspector, type InspectorData } from '../features/scan/InspectorDialog'
+import { NewScan } from '../features/scan/NewScanPage'
+import { ResultPage } from '../features/scan/ResultPage'
+import { ScanPage } from '../features/scan/ScanPage'
+import { Settings, type MotionSetting } from '../features/settings/SettingsPage'
+import { ScanController } from '../state/scan-controller'
+import { DecorCat, getCatProfile, isCatId, PixelEmblem, SleepyCushionCat, type CatId } from '../ui/PixelMascot'
+import { Badge, Empty, PageHeading } from '../ui/primitives'
+import { navigation, navigationGroups, tips } from './navigation'
+
+const historyMode = new URLSearchParams(location.search).get('historico')
+const projectStore = new LocalProjectStore()
+const tipOfDay = tips[Math.floor(Date.now() / 86_400_000) % tips.length]
+const controller = new ScanController(new Simulator(historyMode === 'vazio' ? 'empty' : historyMode === 'erro' ? 'error' : 'seed'))
+const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)')
+const motionKey = 'cerberus.motion'
+const crtKey = 'cerberus.crt'
+const catKey = 'cerberus.cat'
+const homeNameKey = 'cerberus.homeName'
+const defaultHomeName = 'Cerberus'
+const getRoute = () => window.location.hash.slice(2) || 'inicio'
+const routeSubscription = (update: () => void) => {
+  window.addEventListener('hashchange', update)
+  return () => window.removeEventListener('hashchange', update)
+}
+const systemSubscription = (update: () => void) => {
+  motionQuery.addEventListener('change', update)
+  return () => motionQuery.removeEventListener('change', update)
+}
+const initialMotion = (): MotionSetting => {
+  try {
+    const value = localStorage.getItem(motionKey)
+    return value === 'off' || value === 'reduced' ? value : 'system'
+  } catch {
+    return 'system'
+  }
+}
+const initialCrt = () => {
+  try {
+    return localStorage.getItem(crtKey) === 'true'
+  } catch {
+    return false
+  }
+}
+const initialCat = (): CatId => {
+  try {
+    const value = localStorage.getItem(catKey) ?? ''
+    return isCatId(value) ? value : 'momo'
+  } catch {
+    return 'momo'
+  }
+}
+const initialHomeName = () => {
+  try {
+    const value = localStorage.getItem(homeNameKey)
+    return value && value.trim() ? value.slice(0, 36) : defaultHomeName
+  } catch {
+    return defaultHomeName
+  }
+}
+
+export function App() {
+  const route = useSyncExternalStore(routeSubscription, getRoute)
+  const systemReduced = useSyncExternalStore(systemSubscription, () => motionQuery.matches)
+  const view = useSyncExternalStore(controller.subscribe, controller.getView)
+  const [setting, setSetting] = useState(initialMotion)
+  const [crt, setCrt] = useState(initialCrt)
+  const [catId, setCatId] = useState<CatId>(initialCat)
+  const [homeName, setHomeName] = useState(initialHomeName)
+  const [settingStatus, setSettingStatus] = useState('')
+  const [hidden, setHidden] = useState(document.hidden)
+  const [inspector, setInspector] = useState<InspectorData>()
+  const [projects, setProjects] = useState<Project[]>(() => projectStore.load())
+  const [knowledgeContext, setKnowledgeContext] = useState<{ sessionId: string; scope: AskScope }>()
+  const origin = useRef<HTMLElement | null>(null)
+  const main = useRef<HTMLElement>(null)
+  const lastRoute = useRef(route)
+  const [section, id] = route.split('/')
+  const session = view.current
+  const active = Boolean(session && isActive(session))
+  const scanHref = active ? '#/sessao/' + session?.id : '#/varreduras'
+  const pageLabel = navigation.find(item => item.key === section)?.label ??
+    (section === 'resultado' ? 'Resultado' : section === 'sessao' ? 'Análise em andamento' : 'Página indisponível')
+  const projectGroups = organize(projects, view.history)
+  const effectiveMotion = setting === 'system' ? systemReduced ? 'reduced' : 'full' : setting
+
+  useEffect(() => {
+    void controller.loadHistory()
+    const visibility = () => {
+      controller.setHidden(document.hidden)
+      setHidden(document.hidden)
+    }
+    document.addEventListener('visibilitychange', visibility)
+    return () => document.removeEventListener('visibilitychange', visibility)
+  }, [])
+
+  useEffect(() => {
+    if (lastRoute.current === route) return
+    lastRoute.current = route
+    setInspector(undefined)
+    main.current?.querySelector('h1')?.focus({ preventScroll: true })
+    window.scrollTo(0, 0)
+  }, [route])
+
+  function changeMotion(value: MotionSetting) {
+    setSetting(value)
+    try {
+      localStorage.setItem(motionKey, value)
+      setSettingStatus('Preferência salva.')
+    } catch {
+      setSettingStatus('Preferência aplicada durante esta sessão. O armazenamento local está indisponível.')
+    }
+  }
+
+  function toggleCrt(next: boolean) {
+    setCrt(next)
+    try {
+      localStorage.setItem(crtKey, String(next))
+    } catch {
+      // ignora erro de armazenamento local
+    }
+  }
+
+  function changeCat(next: CatId) {
+    setCatId(next)
+    try {
+      localStorage.setItem(catKey, next)
+    } catch {
+      // ignora erro de armazenamento local
+    }
+  }
+
+  function changeHomeName(next: string) {
+    const limited = next.slice(0, 36)
+    setHomeName(limited)
+    try {
+      localStorage.setItem(homeNameKey, limited)
+    } catch {
+      // ignora erro de armazenamento local
+    }
+  }
+
+  function updateProjects(next: Project[]) {
+    setProjects(next)
+    projectStore.save(next)
+  }
+
+  function inspect(
+    selection: Inspection,
+    data: InspectorData['data'],
+    showGraph?: InspectorData['showGraph'],
+    sessionId?: string,
+  ) {
+    origin.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    setInspector({ selection, data, showGraph, sessionId })
+  }
+
+  function closeInspector(restore = true) {
+    setInspector(undefined)
+    if (restore) requestAnimationFrame(() => {
+      const target = origin.current
+      if (target?.isConnected) target.focus({ preventScroll: true })
+      else main.current?.querySelector('h1')?.focus({ preventScroll: true })
+    })
+  }
+
+  function askInKnowledge(sessionId: string, scope: AskScope) {
+    setKnowledgeContext({ sessionId, scope })
+    window.location.hash = '/knowledge'
+  }
+
+  async function start(selected: string[], scenario: Scenario) {
+    const scanId = await controller.start(selected, scenario)
+    window.location.hash = '/sessao/' + scanId
+  }
+
+  const activeCat = getCatProfile(catId)
+  const displayHomeName = homeName.trim() || defaultHomeName
+
+  function page() {
+    if (section === 'inicio') return <Dashboard history={view.history} status={view.historyStatus} error={view.historyError}
+      retry={() => void controller.loadHistory()} scanHref={scanHref} active={active} catId={catId} homeName={displayHomeName}
+      projectCount={projectGroups.length} />
+    if (section === 'projetos') return <ProjectsPage groups={projectGroups} projects={projects} update={updateProjects}
+      storageAvailable={projectStore.available} openId={id ? decodeURIComponent(id) : undefined} status={view.historyStatus} />
+    if (section === 'companheiros') return <CompanionsPage catId={catId} onSelectCat={changeCat} active={active} />
+    if ((section === 'varreduras' && active || section === 'sessao' && id === session?.id) && session) {
+      return <ScanPage key={session.id} session={session} data={view.data} sync={view.sync} syncError={view.syncError}
+        animateBatch={view.renderSource === 'delta'} retry={() => void controller.resync()} cancel={() => controller.port.cancel(session.id)} inspect={inspect} />
+    }
+    if (section === 'varreduras') return <NewScan start={start} />
+    if (section === 'resultado' && id) return <ResultPage key={id} id={id} port={controller.port} inspect={inspect} />
+    if (section === 'quarentena') return <QuarantinePage />
+    if (section === 'knowledge') return <KnowledgePage
+      history={view.history}
+      currentPacket={view.data}
+      port={controller.port}
+      initialContext={knowledgeContext}
+      onConsumeContext={() => setKnowledgeContext(undefined)}
+      catId={catId}
+    />
+    if (section === 'configuracoes') return <Settings
+      value={setting}
+      change={changeMotion}
+      status={settingStatus}
+      crt={crt}
+      toggleCrt={toggleCrt}
+      homeName={homeName}
+      onChangeHomeName={changeHomeName}
+      defaultHomeName={defaultHomeName}
+    />
+    return <><PageHeading title="Página indisponível" /><section className="panel"><Empty title="Destino indisponível"
+      action={<a className="button secondary compact" href="#/inicio">Voltar ao Dashboard</a>}>As sessões desta demonstração existem durante a visita atual.</Empty></section></>
+  }
+
+  return <div className="app" data-motion={effectiveMotion} data-hidden={hidden} data-crt={crt}>
+    <a href="#conteudo" className="skip-link" onClick={event => { event.preventDefault(); main.current?.focus() }}>Ir ao conteúdo</a>
+    <aside className="sidebar">
+      <a href="#/inicio" className="brand" aria-label={`${displayHomeName}, Dashboard`}>
+        <span className="brand-mark"><PixelEmblem size={46} /></span>
+        <span>{displayHomeName}<small>Seu analista felino</small></span>
+      </a>
+      <nav aria-label="Navegação principal">
+        {navigationGroups.map(group => <div className="nav-group" key={group.label}>
+          <span className="nav-group-label" aria-hidden="true">{group.label}</span>
+          <ul aria-label={group.label}>
+            {group.items.map(({ key, href, label, icon: Icon }) => {
+              const current = key === section || key === 'varreduras' && (section === 'sessao' || section === 'resultado')
+              return <li key={key}><a href={key === 'varreduras' ? scanHref : href} aria-current={current ? 'page' : undefined}
+                title={label}><Icon size={20} aria-hidden="true" /><span>{label}</span></a></li>
+            })}
+          </ul>
+        </div>)}
+      </nav>
+      <div className="sidebar-cat" aria-hidden="true"><SleepyCushionCat size={124} /></div>
+      <div className="sidebar-footer">
+        <label className="lofi-toggle"><input type="checkbox" checked={crt} onChange={event => toggleCrt(event.target.checked)} /><span>Modo lo-fi</span></label>
+        <span className="sidebar-version"><span className="local-dot" aria-hidden="true" />Offline · {activeCat.name} · v0.2.0</span>
+      </div>
+    </aside>
+    <div className="workspace">
+      <header className="topbar">
+        <div className="breadcrumb"><span>{displayHomeName}</span><ChevronRight size={16} aria-hidden="true" /><span>{pageLabel}</span></div>
+        <div className="topbar-status">
+          {active && <a href={scanHref} className="active-link"><Radio size={18} aria-hidden="true" /> Sessão em andamento</a>}
+          <Badge tone="info">Dados simulados</Badge>
+        </div>
+      </header>
+      <main ref={main} id="conteudo" tabIndex={-1}>
+        <div className={section === 'knowledge' ? 'page page-full' : 'page'} key={route}>{page()}</div>
+      </main>
+      <footer className="tip-bar">
+        <Lightbulb size={18} aria-hidden="true" />
+        <p><strong>Dica do dia:</strong> {tipOfDay}</p>
+        <span className="tip-cat" aria-hidden="true"><DecorCat kind="walk" size={64} /></span>
+      </footer>
+    </div>
+    {inspector && <Inspector value={inspector} close={closeInspector} askInKnowledge={askInKnowledge} key={inspector.selection.subjectId + ':' + inspector.selection.evidenceId} />}
+  </div>
+}

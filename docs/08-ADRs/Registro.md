@@ -21,5 +21,6 @@ updated: 2026-11-18
 | ADR-007 | [Acesso do Knowledge a evidências](ADR-007-Knowledge-e-Evidencias.md) | DECISÃO PROVISÓRIA | Contrato do scanner, autorização e separação de origens verificados em K6. |
 | ADR-008 | [Ledger de avaliação de engenharia](ADR-008-Ledger-de-Avaliacao.md) | DECISÃO PROVISÓRIA | Rodadas reais do corpus local, baseline `PERF-01` e chegada da persistência da F3. |
 | ADR-009 | [Contenção do worker de parsing](ADR-009-Contencao-do-Worker.md) | DECISÃO PROVISÓRIA | Fuzzing de parser e protocolo (`SEC-01`), avaliação de LPAC e custo por item. |
+| ADR-010 | [Protótipo web da experiência desktop](ADR-010-Prototipo-Web.md) | DECISÃO PROVISÓRIA | Validação de UX e compatibilidade da porta na fase F4. |
 
 Use o [modelo de ADR](../99-Templates/Engenharia.md) quando uma mudança alterar um contrato ou cruzar fronteira de confiança. Mantenha decisões substituídas no histórico com link para a sucessora. IDs deste registro pertencem ao repositório. Os PDFs propõem séries de IDs que servem apenas como referência.

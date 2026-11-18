@@ -16,6 +16,7 @@ Cerberus analisa arquivos selecionados no Windows e apresenta evidências e lacu
 | Consultar uma decisão vigente | [Registro de ADRs](../08-ADRs/Registro.md) e [regra de persistência](../08-ADRs/ADR-001-Regras-de-negocio-na-aplicacao.md) |
 | Planejar ou implementar uma mudança | [Fluxo e skills](../05-Engenharia/Fluxo-e-Skills.md), [roadmap](../07-Planejamento/Roadmap.md) e [primeiro experimento](../09-Experimentos/Primeira-Fatia.md) |
 | Entender o scanner ou seus dados | [Arquitetura](../03-Arquitetura/Arquitetura-Inicial.md), [contratos](../03-Arquitetura/Contratos.md) e [modelo de ameaças](../04-Seguranca/Modelo-de-Ameacas.md) |
+| Experimentar a interface desktop com dados simulados | [Protótipo no navegador](../../frontend/README.md) e [evidências de aceite](../06-Qualidade/Validacao-do-Prototipo-Desktop.md) |
 | Entender a proposta futura de biblioteca offline e RAG | [Cerberus Knowledge](../11-Knowledge/Visao-e-Requisitos.md) e [roadmap K0–K8](../11-Knowledge/Roadmap.md) |
 | Verificar uma entrega | [Critérios de aceite](../06-Qualidade/Criterios-de-Aceite.md), [catálogo de testes](../06-Qualidade/Catalogo-de-Testes.md), [cenários de skills](../06-Qualidade/Cenarios-das-Skills.md) e [validação inicial](../06-Qualidade/Relatorio-de-Validacao-Inicial.md) |
 | Contribuir e revisar um PR | [Guia de contribuição](../../CONTRIBUTING.md), [política de revisão](../governance/PR_REVIEW_POLICY.md) e [configuração do GitHub](../governance/GITHUB_SETUP.md) |

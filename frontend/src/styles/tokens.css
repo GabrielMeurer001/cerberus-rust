@@ -1,0 +1,69 @@
+:root {
+  --sans: 'Segoe UI', system-ui, sans-serif;
+  --pixel: 'Silkscreen', 'Cascadia Mono', monospace;
+  --mono: 'Cascadia Mono', Consolas, monospace;
+  font-family: var(--sans);
+  font-synthesis: none;
+  color: #f4e9dc;
+  background: #150f19;
+  color-scheme: dark;
+  --bg: #150f19;
+  --shell: #1a121e;
+  --panel: #1f1624;
+  --raised: #2b1e2f;
+  --line: #4e3549;
+  --line-strong: #8a5a6e;
+  --control: #8a5a6e;
+  --text: #f4e9dc;
+  --muted: #d3bfc8;
+  --dim: #b39aa8;
+  --cyan: #f2a7c8;
+  --purple: #d6b1ec;
+  --accent: #f2a7c8;
+  --amber: #f2c879;
+  --danger: #f08ea1;
+  --green: #93d9a6;
+  --pixel-shadow: 4px 4px 0 #0b070d;
+  --pixel-shadow-sm: 3px 3px 0 #0b070d;
+  --pixel-bevel: inset 2px 2px 0 #36243a, inset -2px -2px 0 #110a12;
+}
+
+.app {
+  --fast: 90ms;
+  --page-motion: 110ms;
+  --progress-motion: 140ms;
+  --arrival-motion: 120ms;
+  --inspect-motion: 150ms;
+  --inspect-distance: 8px;
+  --sprite-motion: 1.4s;
+}
+.app[data-motion="reduced"] {
+  --fast: 0ms;
+  --page-motion: 0ms;
+  --progress-motion: 0ms;
+  --arrival-motion: 0ms;
+  --inspect-motion: 75ms;
+  --inspect-distance: 0px;
+  --sprite-motion: 0s;
+}
+.app:is([data-motion="off"], [data-hidden="true"]) {
+  --fast: 0ms;
+  --page-motion: 0ms;
+  --progress-motion: 0ms;
+  --arrival-motion: 0ms;
+  --inspect-motion: 0ms;
+  --inspect-distance: 0px;
+  --sprite-motion: 0s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app:not([data-motion="full"]):not([data-motion="off"]) {
+    --fast: 0ms;
+    --page-motion: 0ms;
+    --progress-motion: 0ms;
+    --arrival-motion: 0ms;
+    --inspect-motion: 75ms;
+    --inspect-distance: 0px;
+    --sprite-motion: 0s;
+  }
+}

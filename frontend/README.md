@@ -1,0 +1,37 @@
+# Protótipo web do Cerberus
+
+Interface desktop navegável em pt-BR com estética game HUD 16-bit (React, TypeScript, Vite e CSS modular offline). As varreduras, os achados, o grafo, o chat do Knowledge e a quarentena operam localmente com dados sintéticos e simuladores desacoplados por portas tipadas.
+
+## Executar no Windows
+
+```powershell
+cd frontend
+npm ci
+npm run dev
+```
+
+Abra [http://127.0.0.1:5173](http://127.0.0.1:5173):
+
+- **Dashboard:** HUD retrô lo-fi com gatinho companheiro em pixel art SVG reativa ao estado (Momo, Sumi, Yuki, Tora ou Kuro), nome configurável da tela inicial, métricas, análises recentes e gráficos pixelados de cobertura e histórico.
+- **Nova varredura e Varredura ao vivo:** selecione exemplos (`Aurora Shader Pack`, `Orbit Launcher`, `Atlas Texture Kit`) ou use **Cenários de demonstração** para reproduzir falhas, lacunas de eventos e carga sintética de 1.000 arquivos.
+- **Resultado e Mapa de evidências:** tabela filtrável, gráficos de distribuição de avaliações/cobertura e mapa SVG ortogonal ampliável (`Expandir mapa`), com destaque de vizinhança, pan por arraste e alternativa em `Lista de relações`.
+- **Knowledge & Chat:** área em tela inteira com biblioteca offline em pt-BR (recolhível para foco total no chat) + chat com o gatinho ativo para tirar dúvidas sobre vírus, falsos positivos, formatos PE/ZIP ou explicar um objeto autorizado diretamente pelo Inspetor, com citações clicáveis e abstenção explícita.
+- **Quarentena (simulada):** cofre simulado em memória com busca, trilha auditável de intenções e modal de confirmação de restauração com detecção de conflito.
+- **Configurações:** seleção do gatinho símbolo, nome personalizado na tela inicial, preferência de movimento (`Seguir sistema`, `Reduzido`, `Desativado`) e grade CRT sutil opcional (desligada por padrão), persistidas no navegador.
+
+Use `?historico=vazio` para a primeira visita e `?historico=erro` para a falha recuperável de carregamento.
+
+## Contratos e evidências
+
+- [ADR do protótipo web](../docs/08-ADRs/ADR-010-Prototipo-Web.md)
+- [Validação do protótipo desktop](../docs/06-Qualidade/Validacao-do-Prototipo-Desktop.md)
+- Fontes pixeladas locais via `@fontsource/silkscreen` (OFL-1.1) e sprites SVG próprios em `src/ui/PixelMascot.tsx`.
+
+```powershell
+npm run lint
+npm test
+npm run build
+npm run test:e2e
+```
+
+Os testes de ponta a ponta usam o Microsoft Edge instalado, validam acessibilidade WCAG 2.1 AA com `@axe-core/playwright`, garantem zero requisições externas e executam o teste de carga (`test-results/`).
