@@ -3,6 +3,7 @@
 
 use std::collections::HashSet;
 
+use serde::Serialize;
 use sha2::{Digest, Sha256};
 
 use crate::domain::contract::{Assessment, SCHEMA_VERSION, ScanReport};
@@ -46,7 +47,7 @@ pub enum Recorded {
 }
 
 /// Um objeto com o hash procurado, numa análise do histórico.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Sighting {
     pub scan_id: String,
     pub started_unix_ms: u64,
@@ -55,6 +56,44 @@ pub struct Sighting {
     /// Avaliação gravada para o objeto, se a análise produziu achado para ele.
     pub assessment: Option<Assessment>,
     pub policy_version: Option<String>,
+}
+
+/// Linha da listagem: a análise e a avaliação gravada de cada arquivo selecionado (objetos de topo).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ScanSummary {
+    pub scan_id: String,
+    pub started_unix_ms: u64,
+    pub policy_version: String,
+    pub files: Vec<FileSummary>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct FileSummary {
+    pub locator: String,
+    pub sha256: Option<String>,
+    pub assessment: Option<Assessment>,
+}
+
+pub fn summarize(report: &ScanReport) -> ScanSummary {
+    ScanSummary {
+        scan_id: report.scan_id.clone(),
+        started_unix_ms: report.started_unix_ms,
+        policy_version: report.policy_version.clone(),
+        files: report
+            .subjects
+            .iter()
+            .filter(|s| s.parent_id.is_none())
+            .map(|s| FileSummary {
+                locator: s.locator.clone(),
+                sha256: s.sha256.clone(),
+                assessment: report
+                    .findings
+                    .iter()
+                    .find(|f| f.subject_id == s.subject_id)
+                    .map(|f| f.assessment),
+            })
+            .collect(),
+    }
 }
 
 fn major(version: &str) -> &str {

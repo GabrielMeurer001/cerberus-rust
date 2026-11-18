@@ -435,3 +435,94 @@ fn t_cli_04_regras_yara_pelo_worker_contido() {
     assert_eq!(bad_code, Some(2), "T-CLI-04/regras-invalidas-sai-2");
     let _ = std::fs::remove_dir_all(dir);
 }
+
+#[test]
+fn t_cli_05_historico_pela_cli() {
+    let dir = workdir("t-cli-05");
+    let db = dir.join("historico.sqlite");
+    let _ = std::fs::remove_file(&db);
+    let zip = dir.join("mod.zip");
+    let bytes = b"PK\x05\x06\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0";
+    std::fs::write(&zip, bytes).unwrap();
+    let sha = format!("{:x}", Sha256::digest(bytes));
+    let (db_s, zip_s) = (db.to_str().unwrap(), zip.to_str().unwrap());
+
+    // scan-grava: relatório no stdout e no histórico.
+    let (code, scanned) = cerberus(&["scan", "--history", db_s, zip_s]);
+    assert_eq!(code, Some(0), "T-CLI-05/scan-grava");
+    let report = ScanReport::from_json(&scanned).unwrap();
+
+    // show-devolve-o-mesmo-relatorio
+    let (code, shown) = cerberus(&["history", "show", db_s, &report.scan_id]);
+    assert_eq!(code, Some(0), "T-CLI-05/show");
+    assert_eq!(
+        ScanReport::from_json(&shown).unwrap(),
+        report,
+        "T-CLI-05/show"
+    );
+
+    // list-resume: uma linha com o arquivo selecionado e a avaliação gravada.
+    let (code, listed) = cerberus(&["history", "list", db_s]);
+    assert_eq!(code, Some(0), "T-CLI-05/list-resume");
+    let rows: serde_json::Value = serde_json::from_str(&listed).unwrap();
+    assert_eq!(rows.as_array().unwrap().len(), 1, "T-CLI-05/list-resume");
+    assert_eq!(
+        rows[0]["scan_id"],
+        report.scan_id.as_str(),
+        "T-CLI-05/list-resume"
+    );
+    assert_eq!(
+        rows[0]["files"][0]["sha256"],
+        sha.as_str(),
+        "T-CLI-05/list-resume"
+    );
+
+    // hash-encontra
+    let (code, seen) = cerberus(&["history", "hash", db_s, &sha]);
+    assert_eq!(code, Some(0), "T-CLI-05/hash-encontra");
+    let seen: serde_json::Value = serde_json::from_str(&seen).unwrap();
+    assert_eq!(
+        seen[0]["scan_id"],
+        report.scan_id.as_str(),
+        "T-CLI-05/hash-encontra"
+    );
+
+    // Recusas: (caso, argumentos, código esperado).
+    let missing = dir.join("nao-existe.sqlite");
+    let missing_s = missing.to_str().unwrap();
+    let cases: [(&str, Vec<&str>, i32); 4] = [
+        (
+            "show-inexistente",
+            vec!["history", "show", db_s, "scan-nao-existe"],
+            1,
+        ),
+        ("hash-invalido", vec!["history", "hash", db_s, "abc"], 2),
+        (
+            "limite-invalido",
+            vec!["history", "list", db_s, "--limit", "0"],
+            2,
+        ),
+        ("banco-inexistente", vec!["history", "list", missing_s], 2),
+    ];
+    for (name, args, expected) in cases {
+        assert_eq!(cerberus(&args).0, Some(expected), "T-CLI-05/{name}");
+    }
+    assert!(
+        !missing.exists(),
+        "T-CLI-05/banco-inexistente: consulta criou o banco"
+    );
+
+    // banco-alheio-no-scan: o relatório sai mesmo assim; só o código de saída acusa.
+    let foreign = dir.join("alheio.sqlite");
+    let _ = std::fs::remove_file(&foreign);
+    rusqlite::Connection::open(&foreign)
+        .unwrap()
+        .execute_batch("CREATE TABLE contatos (nome TEXT)")
+        .unwrap();
+    let (code, out) = cerberus(&["scan", "--history", foreign.to_str().unwrap(), zip_s]);
+    assert_eq!(code, Some(2), "T-CLI-05/banco-alheio-no-scan");
+    assert!(
+        ScanReport::from_json(&out).is_ok(),
+        "T-CLI-05/banco-alheio-no-scan: sem relatório"
+    );
+}

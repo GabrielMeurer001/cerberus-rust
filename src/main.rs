@@ -2,11 +2,17 @@ use std::path::Path;
 use std::process::ExitCode;
 
 use cerberus::domain::budget::Budget;
+use cerberus::domain::contract::ScanReport;
 use cerberus::eval::{self, Label};
+use cerberus::history::{self, Recorded};
 use cerberus::scan::{Engines, Isolation, load_engines, scan_paths_with};
+use cerberus::store::sqlite::SqliteHistory;
 
 const USAGE: &str = "uso:
-  cerberus scan [--hashes <lista.json>]... [--rules <regras.yar>]... <arquivo>...
+  cerberus scan [--hashes <lista.json>]... [--rules <regras.yar>]... [--history <banco.sqlite>] <arquivo>...
+  cerberus history list <banco.sqlite> [--offset <n>] [--limit <n>]   (padrão: 0, 20)
+  cerberus history show <banco.sqlite> <scan_id>
+  cerberus history hash <banco.sqlite> <sha256>
   cerberus eval <manifesto.json> [--out <pasta>] [--hashes <lista.json>]... [--rules <regras.yar>]...   (padrão: runs/)
   cerberus eval compare <rodada-antes.json> <rodada-depois.json>
   cerberus corpus init <pasta> [--label benign|malicious|synthetic] [--origin <texto>] [--out <manifesto.json>] [--depth <n>]
@@ -60,6 +66,10 @@ fn engines(options: &[(&str, &str)]) -> Result<Engines, String> {
     load_engines(&paths("--hashes"), &paths("--rules"))
 }
 
+fn pretty(value: &impl serde::Serialize) -> String {
+    serde_json::to_string_pretty(value).expect("tipos do histórico sempre serializam")
+}
+
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
@@ -70,19 +80,86 @@ fn main() -> ExitCode {
             Err(e) => fail(&e),
         },
         ["scan", rest @ ..] => {
-            let run = || -> Result<String, String> {
-                let (files, options) = split_options(rest, &["--hashes", "--rules"])?;
+            let run = || -> Result<(ScanReport, Option<&str>), String> {
+                let (files, options) = split_options(rest, &["--hashes", "--rules", "--history"])?;
                 if files.is_empty() {
                     return Err(USAGE.to_string());
                 }
                 let engines = engines(&options)?;
                 let paths: Vec<&Path> = files.iter().map(Path::new).collect();
-                Ok(scan_paths_with(&paths, Budget::default(), &isolation()?, &engines).to_json())
+                let report = scan_paths_with(&paths, Budget::default(), &isolation()?, &engines);
+                Ok((report, values(&options, "--history").last().copied()))
             };
             match run() {
-                Ok(json) => {
-                    println!("{json}");
+                Ok((report, db)) => {
+                    // O relatório sai mesmo se o histórico falhar; a falha só muda o código de saída.
+                    println!("{}", report.to_json());
+                    let Some(db) = db else {
+                        return ExitCode::SUCCESS;
+                    };
+                    let recorded = SqliteHistory::open(Path::new(db))
+                        .map_err(|e| e.to_string())
+                        .and_then(|mut store| {
+                            history::record_scan(&mut store, &report).map_err(|e| e.to_string())
+                        });
+                    match recorded {
+                        Ok(Recorded::New) => {
+                            eprintln!("registrado no histórico: {}", report.scan_id)
+                        }
+                        Ok(Recorded::AlreadyPresent) => {
+                            eprintln!("já estava no histórico: {}", report.scan_id)
+                        }
+                        Err(e) => return fail(&format!("histórico: {e}")),
+                    }
                     ExitCode::SUCCESS
+                }
+                Err(e) => fail(&e),
+            }
+        }
+        ["history", command, db, rest @ ..] => {
+            let path = Path::new(db);
+            // Consulta nunca cria banco: caminho errado não pode virar histórico vazio.
+            if !path.is_file() {
+                return fail(&format!("histórico inexistente: {db}"));
+            }
+            let store = match SqliteHistory::open(path) {
+                Ok(store) => store,
+                Err(e) => return fail(&format!("histórico: {e}")),
+            };
+            let out = match (*command, rest) {
+                ("list", rest) => (|| {
+                    let (positional, options) = split_options(rest, &["--offset", "--limit"])?;
+                    if !positional.is_empty() {
+                        return Err(USAGE.to_string());
+                    }
+                    let number = |name: &str, default: usize| -> Result<usize, String> {
+                        match values(&options, name).last() {
+                            Some(v) => v.parse().map_err(|_| format!("{name} inválido: {v}")),
+                            None => Ok(default),
+                        }
+                    };
+                    let reports =
+                        history::list(&store, number("--offset", 0)?, number("--limit", 20)?)
+                            .map_err(|e| e.to_string())?;
+                    let rows: Vec<_> = reports.iter().map(history::summarize).collect();
+                    Ok(Some(pretty(&rows)))
+                })(),
+                ("show", [scan_id]) => history::show(&store, scan_id)
+                    .map(|r| r.map(|r| r.to_json()))
+                    .map_err(|e| e.to_string()),
+                ("hash", [sha256]) => history::find_by_sha256(&store, sha256)
+                    .map(|s| Some(pretty(&s)))
+                    .map_err(|e| e.to_string()),
+                _ => Err(USAGE.to_string()),
+            };
+            match out {
+                Ok(Some(text)) => {
+                    println!("{text}");
+                    ExitCode::SUCCESS
+                }
+                Ok(None) => {
+                    eprintln!("análise não encontrada no histórico");
+                    ExitCode::FAILURE
                 }
                 Err(e) => fail(&e),
             }
