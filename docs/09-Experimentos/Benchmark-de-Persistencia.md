@@ -1,9 +1,9 @@
 ---
 id: EXP-02
 title: Benchmark de persistência operacional
-status: planejado
+status: vigente
 owner: arquitetura
-updated: 2026-11-17
+updated: 2026-11-18
 ---
 
 # Benchmark de persistência operacional
@@ -17,5 +17,43 @@ updated: 2026-11-17
 3. Use as mesmas máquinas e volumes Windows, cache frio/quente e pelo menos cinco repetições por cenário. Guarde latência p50/p95/p99, ops/s, tempo inicial, CPU, memória, I/O, disco, tempo de compactação/checkpoint, restore e migração. Registre variação e tamanho das amostras de latência. Não misture latência de uma consulta com a média de todos os workloads.
 4. Simule cancelamento e interrupção do processo em fronteiras de commit usando arquivos inertes. Reabra o banco, compare IDs e checksums esperados. Separe caso de processo interrompido de perda de energia. Teste disco cheio em volume de teste e migração sobre backup.
 5. Rode o mesmo caso de uso Rust em memória e em cada adaptador. Confronte saídas, conflitos de revisão, replay e falhas. Catalogue DDL/queries e operações KV à luz do ADR-001.
+
+## Orçamento da F3.5 (fixado antes da primeira medição, 2026-11-18)
+
+Referência: o `scan` custa p50 de 42 ms e p95 de 60 a 125 ms por arquivo no worker contido ([EXP-05](Corpus-de-Mods.md)). O histórico não pode dominar esse custo.
+
+| Métrica | Orçamento | Por quê |
+| --- | --- | --- |
+| Gravar um relatório (`record_scan`), p95 | ≤ 25 ms | Menos de metade do p50 do `scan`; o `--history` não pode dobrar o tempo por arquivo. |
+| `show`, busca por hash e primeira página, p95, com 100 mil análises | ≤ 5 ms | Consulta interativa da CLI e, depois, da GUI. |
+| Reabrir o banco com 100 mil análises | ≤ 1 s | Início da CLI. |
+| Tamanho em disco | ≤ 4 KiB por objeto gravado | Histórico de anos cabe em poucos GB. |
+
+**Carga.** Gerador determinístico (`cargo run --release --example history_bench`, semente fixa). A distribuição de objetos por relatório vem do corpus de mods: 70% com 1 objeto, 25% com 2 a 50 e 5% com 51 a 500. Os hashes saem de um conjunto de 50 mil, para haver o mesmo conteúdo em análises diferentes. Cenário A: 5 repetições de 10 mil relatórios em banco novo (latência de gravação). Cenário B: 100 mil relatórios, depois 5 rodadas de consultas (latência de leitura, reabertura e tamanho). Só cache quente: esvaziar o cache do Windows exige privilégio de administrador.
+
+## Resultado da F3.5 (SQLite 3.54.1, Windows 11 Pro 26200, release)
+
+Rodada bruta em [history-sqlite-f35.json](baselines/EXP-02/history-sqlite-f35.json); só números e semente, sem caminhos.
+
+| Métrica | Orçamento | Medido | Status |
+| --- | --- | --- | --- |
+| Gravar relatório, p95 | ≤ 25 ms | 12,5 a 13,3 ms nas 5 repetições de 10 mil; 19,1 ms ao crescer até 100 mil | dentro |
+| `show`, p95 | ≤ 5 ms | 0,10 a 0,18 ms | dentro |
+| Primeira página, p95 | ≤ 5 ms | 0,16 a 0,22 ms | dentro |
+| Busca por hash, p95 | ≤ 5 ms | **25,6 a 33,0 ms** (p50 18 a 20 ms), com 42 ocorrências por hash em média | **fora** |
+| Reabrir com 100 mil análises | ≤ 1 s | 1,3 a 1,9 ms | dentro |
+| Disco | ≤ 4 KiB por objeto | 572 B por objeto (1,16 GB para 100 mil análises e 2,1 milhões de objetos) | dentro |
+
+Outras observações:
+- **Gravação:** p50 de 1,4 ms e vazão de 216 a 238 relatórios/s.
+- **Página em deslocamento aleatório** (fora do orçamento): p95 de 9 a 11 ms, porque o `OFFSET` percorre as linhas puladas.
+- **Cauda da gravação:** p99 de 58 a 84 ms e picos isolados de 0,8 a 1,8 s. A causa provável é o checkpoint automático do WAL com `synchronous=FULL`; não foi isolada.
+
+**Leitura.**
+- **Custo do `--history`.** No caso típico, o histórico acrescenta cerca de 1,4 ms ao `scan`, que custa 42 ms por arquivo (3%). No p95 acrescenta de 12 a 19 ms.
+- **A busca por hash estoura o orçamento.** O motivo é desenho, não engine: a porta devolve o relatório inteiro de cada análise onde o hash aparece, e o caso de uso decodifica e confere o JSON de cada uma, a cerca de 0,8 ms por análise. A correção candidata é uma consulta estrutural que devolva só as linhas de `subjects` e `findings` daquele hash (JOIN sobre fatos já gravados, permitido pelo ADR-001), mantendo a avaliação como valor gravado, sem reinterpretar. A carga também exagera: com 50 mil hashes para 2,1 milhões de objetos, cada hash aparece 42 vezes, bem mais que num histórico real.
+- **Nenhuma métrica aponta para trocar o SQLite.** O único estouro vem do formato da consulta. redb e Fjall continuam fora.
+
+**Não medido.** Cache frio (exige administrador), CPU e I/O por cenário, 1 milhão de análises, `scan --history` ponta a ponta no ledger, queda de energia, disco cheio, restore e migração. O `DB-02` segue parcial.
 
 Antes do benchmark, fixe orçamento de recursos e tempo a partir da fatia F1/F3. Use SQLite como referência. A regra provisória para migrar exige ganho ≥ 20% na métrica de gargalo previamente eleita, com intervalo de confiança do ganho excluindo zero, sem violar orçamento ou gates de integridade. Inclua esforço de migração, manutenção de índices, restore, compactação, licença e distribuição no parecer. Se nenhum mecanismo cumprir o orçamento, reavalie lote, índices, volume e escopo antes de introduzir múltiplos stores. **Baseline e resultados pendentes.**

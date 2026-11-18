@@ -1,0 +1,263 @@
+{
+  "experiment": "EXP-02",
+  "slice": "F3.5",
+  "engine": "SQLite 3.54.1",
+  "seed": 104375464485381,
+  "host": {
+    "os": "windows",
+    "arch": "x86_64"
+  },
+  "scenario_a": [
+    {
+      "rep": 0,
+      "reports": 10000,
+      "objects": 214929,
+      "total_s": 43.8035258,
+      "reports_per_s": 228.29212528823422,
+      "record_scan": {
+        "n": 10000,
+        "p50_ms": 1.359,
+        "p95_ms": 12.55,
+        "p99_ms": 59.022,
+        "max_ms": 1038.731
+      }
+    },
+    {
+      "rep": 1,
+      "reports": 10000,
+      "objects": 214929,
+      "total_s": 42.3587964,
+      "reports_per_s": 236.07847365559232,
+      "record_scan": {
+        "n": 10000,
+        "p50_ms": 1.381,
+        "p95_ms": 12.561,
+        "p99_ms": 58.08,
+        "max_ms": 1008.383
+      }
+    },
+    {
+      "rep": 2,
+      "reports": 10000,
+      "objects": 214929,
+      "total_s": 46.3448502,
+      "reports_per_s": 215.77370423780116,
+      "record_scan": {
+        "n": 10000,
+        "p50_ms": 1.387,
+        "p95_ms": 13.264,
+        "p99_ms": 62.66,
+        "max_ms": 1415.605
+      }
+    },
+    {
+      "rep": 3,
+      "reports": 10000,
+      "objects": 214929,
+      "total_s": 44.2153553,
+      "reports_per_s": 226.16577277622827,
+      "record_scan": {
+        "n": 10000,
+        "p50_ms": 1.364,
+        "p95_ms": 12.864,
+        "p99_ms": 61.243,
+        "max_ms": 796.343
+      }
+    },
+    {
+      "rep": 4,
+      "reports": 10000,
+      "objects": 214929,
+      "total_s": 42.1045569,
+      "reports_per_s": 237.50398380276033,
+      "record_scan": {
+        "n": 10000,
+        "p50_ms": 1.369,
+        "p95_ms": 12.49,
+        "p99_ms": 58.449,
+        "max_ms": 894.658
+      }
+    }
+  ],
+  "scenario_b": {
+    "reports": 100000,
+    "objects": 2115981,
+    "load_total_s": 548.1177157,
+    "record_scan": {
+      "n": 100000,
+      "p50_ms": 1.381,
+      "p95_ms": 19.08,
+      "p99_ms": 83.722,
+      "max_ms": 1807.259
+    },
+    "disk_bytes": 1211207680,
+    "bytes_per_object": 572.4095254163435,
+    "rounds": [
+      {
+        "round": 0,
+        "reopen_ms": 1.6936,
+        "show": {
+          "n": 1000,
+          "p50_ms": 0.044,
+          "p95_ms": 0.162,
+          "p99_ms": 0.596,
+          "max_ms": 1.021
+        },
+        "find_by_sha256": {
+          "n": 1000,
+          "p50_ms": 20.147,
+          "p95_ms": 33.027,
+          "p99_ms": 41.65,
+          "max_ms": 174.786
+        },
+        "sightings_per_query": 42.254,
+        "list_first_page": {
+          "n": 1000,
+          "p50_ms": 0.123,
+          "p95_ms": 0.163,
+          "p99_ms": 0.244,
+          "max_ms": 0.405
+        },
+        "list_random_offset": {
+          "n": 1000,
+          "p50_ms": 4.53,
+          "p95_ms": 9.068,
+          "p99_ms": 10.257,
+          "max_ms": 12.838
+        }
+      },
+      {
+        "round": 1,
+        "reopen_ms": 1.3671,
+        "show": {
+          "n": 1000,
+          "p50_ms": 0.027,
+          "p95_ms": 0.101,
+          "p99_ms": 0.358,
+          "max_ms": 0.576
+        },
+        "find_by_sha256": {
+          "n": 1000,
+          "p50_ms": 19.691,
+          "p95_ms": 32.69,
+          "p99_ms": 41.595,
+          "max_ms": 82.358
+        },
+        "sightings_per_query": 42.387,
+        "list_first_page": {
+          "n": 1000,
+          "p50_ms": 0.129,
+          "p95_ms": 0.223,
+          "p99_ms": 0.288,
+          "max_ms": 0.469
+        },
+        "list_random_offset": {
+          "n": 1000,
+          "p50_ms": 5.221,
+          "p95_ms": 10.571,
+          "p99_ms": 12.88,
+          "max_ms": 17.399
+        }
+      },
+      {
+        "round": 2,
+        "reopen_ms": 1.4554,
+        "show": {
+          "n": 1000,
+          "p50_ms": 0.03,
+          "p95_ms": 0.128,
+          "p99_ms": 0.448,
+          "max_ms": 0.647
+        },
+        "find_by_sha256": {
+          "n": 1000,
+          "p50_ms": 18.178,
+          "p95_ms": 25.566,
+          "p99_ms": 31.417,
+          "max_ms": 36.327
+        },
+        "sightings_per_query": 42.577,
+        "list_first_page": {
+          "n": 1000,
+          "p50_ms": 0.124,
+          "p95_ms": 0.166,
+          "p99_ms": 0.224,
+          "max_ms": 0.382
+        },
+        "list_random_offset": {
+          "n": 1000,
+          "p50_ms": 4.809,
+          "p95_ms": 9.734,
+          "p99_ms": 12.139,
+          "max_ms": 15.118
+        }
+      },
+      {
+        "round": 3,
+        "reopen_ms": 1.3438,
+        "show": {
+          "n": 1000,
+          "p50_ms": 0.03,
+          "p95_ms": 0.126,
+          "p99_ms": 0.375,
+          "max_ms": 0.541
+        },
+        "find_by_sha256": {
+          "n": 1000,
+          "p50_ms": 19.158,
+          "p95_ms": 27.592,
+          "p99_ms": 36.25,
+          "max_ms": 44.356
+        },
+        "sightings_per_query": 41.99,
+        "list_first_page": {
+          "n": 1000,
+          "p50_ms": 0.13,
+          "p95_ms": 0.221,
+          "p99_ms": 0.298,
+          "max_ms": 0.535
+        },
+        "list_random_offset": {
+          "n": 1000,
+          "p50_ms": 5.379,
+          "p95_ms": 11.294,
+          "p99_ms": 13.999,
+          "max_ms": 17.9
+        }
+      },
+      {
+        "round": 4,
+        "reopen_ms": 1.9161,
+        "show": {
+          "n": 1000,
+          "p50_ms": 0.047,
+          "p95_ms": 0.179,
+          "p99_ms": 0.548,
+          "max_ms": 0.802
+        },
+        "find_by_sha256": {
+          "n": 1000,
+          "p50_ms": 18.534,
+          "p95_ms": 26.832,
+          "p99_ms": 31.457,
+          "max_ms": 65.037
+        },
+        "sightings_per_query": 42.46,
+        "list_first_page": {
+          "n": 1000,
+          "p50_ms": 0.13,
+          "p95_ms": 0.186,
+          "p99_ms": 0.267,
+          "max_ms": 0.356
+        },
+        "list_random_offset": {
+          "n": 1000,
+          "p50_ms": 4.879,
+          "p95_ms": 10.288,
+          "p99_ms": 13.958,
+          "max_ms": 18.691
+        }
+      }
+    ]
+  }
+}
