@@ -54,8 +54,9 @@ fn root_with_fake(name: &str, id: &str) -> (PathBuf, String) {
     let _ = std::fs::remove_dir_all(&root);
     let dir = root.join(format!("{id}-1"));
     std::fs::create_dir_all(&dir).unwrap();
-    let bytes =
-        std::fs::read(fake_tool()).expect("examples/ferramenta_falsa compilado pelo cargo test");
+    let bytes = std::fs::read(fake_tool()).expect(
+        "ferramenta falsa ausente: rode `cargo test` sem filtro ou `cargo build --examples` antes",
+    );
     std::fs::write(dir.join("ferramenta_falsa.exe"), &bytes).unwrap();
     (root, sha(&bytes))
 }
