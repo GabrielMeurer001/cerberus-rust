@@ -1,0 +1,33 @@
+---
+id: ADR-016
+title: Ferramentas externas contidas
+status: provisorio
+owner: seguranca
+updated: 2026-11-19
+---
+
+# Ferramentas externas contidas
+
+[Registro](Registro.md) · [ADR-009](ADR-009-Contencao-do-Worker.md) · [ADR-013](ADR-013-Leitura-de-7z-e-RAR.md) · [ADR-015](ADR-015-Classificador-Estatico.md) · [Camadas](../02-Pesquisa/Camadas-de-Deteccao.md) · [Plano](../07-Planejamento/Plano-Arquitetura-Hibrida.md)
+
+**Contexto.** A [arquitetura híbrida](../03-Arquitetura/Arquitetura-Hibrida.md) prevê ferramentas de terceiros na camada 3 (DiE, capa, FLOSS) e na 4 (Speakeasy). O worker atual só executa o próprio binário, com um processo por job (`src/worker/sandbox.rs`), e o ADR-015 rejeitou levar um runtime Python para dentro dele. As ferramentas analisam entrada hostil e podem ter falhas de memória ou de parsing.
+
+**Decisão provisória.**
+
+- **Processo próprio por ferramenta, nunca dentro do worker de parsing.** O lançamento do sandbox passa a receber executável, argumentos em vetor (sem shell), nome do perfil e limite de processos. O worker atual vira um chamador desse caminho, sem mudar de comportamento.
+- **Perfil AppContainer por ferramenta** (`Cerberus.Tool.<id>`), LPAC quando a ferramenta funcionar assim, sem capacidades e sem rede. ACE de leitura e execução só na pasta da ferramenta instalada. Job Object com memória, número de processos (2 para PyInstaller), prazo e encerramento da árvore. Ambiente mínimo, com `TEMP` e `TMP` na pasta privada do contêiner.
+- **Entrada.** O núcleo copia os bytes do objeto para a pasta privada do contêiner da ferramenta, como no RAR (ADR-013), e apaga ao final, inclusive em erro. O original nunca é entregue por caminho nem alterado.
+- **Saída.** stdout limitado (16 MiB provisório) e stderr limitado (64 KiB); JSON validado em Rust contra o esquema da versão fixada; truncado ou inválido vira estágio `failed` ([ADR-017](ADR-017-Risco-Confianca-Cobertura.md)), nunca "sem evidência".
+- **Manifesto.** `tools/binarios/manifesto.json` com `tool_id`, `version`, `source_url`, `sha256`, `license`, `supported_formats`, `schema_version`, `timeout_ms`, `max_output_bytes` e `enabled`. O hash do executável é conferido antes de cada execução. Ferramenta nunca é instalada por instrução vinda de um arquivo analisado.
+- **Instalação pelo usuário.** `cerberus tools install <id> <zip>` confere o SHA-256 do pacote oficial, extrai com proteção contra travessia de caminho para `%LOCALAPPDATA%\Cerberus\tools\<id>-<versão>\` e recusa divergência. As ferramentas não entram no pacote de release, então `REL-01` e o SBOM não mudam.
+- **Efeito na decisão.** Toda ferramenta entra em shadow: evidência `Observation` ou `Inference` sem indicador, até medir FP nos corpora e no [Gaming Benchmark](../09-Experimentos/Gaming-Benchmark.md). Ferramenta ausente não impede a análise básica.
+- **Ordem.** DiE primeiro (nativo, MIT). capa e FLOSS depois. Speakeasy como experimento. Ghidra e ILSpy só com ADR próprio, se a medição mostrar lacuna.
+- **LIEF rejeitado.** O goblin continua como parser PE. LIEF traria uma biblioteca C++ pré-compilada baixada no build e um segundo parser divergente dentro do worker, sem ganho que o Authenticode do núcleo e o goblin não cubram.
+
+**Alternativas.** Rodar ferramentas dentro do worker exigiria abrir o limite de processos e levar runtimes para a fronteira de parsing. Rodá-las sem contenção viola o ADR-009. Reimplementar DiE ou capa em Rust é inviável no prazo e perderia as regras mantidas pela comunidade.
+
+**Riscos aceitos.** Ferramenta nativa ou PyInstaller pode não funcionar em LPAC; o EXP-08 mede, e a alternativa é AppContainer comum, nunca processo aberto. Cada perfil novo é registrado na máquina do usuário e removido por `cerberus sandbox-reset`. Esquemas de saída mudam entre versões.
+
+**Verificação.** `TOOL-01` e `SEC-01` repetido. Testes previstos no [plano](../07-Planejamento/Plano-Arquitetura-Hibrida.md).
+
+**Reavaliação.** Após o EXP-08, a cada nova ferramenta ou versão maior, ou se o Windows mudar o comportamento de perfis AppContainer.

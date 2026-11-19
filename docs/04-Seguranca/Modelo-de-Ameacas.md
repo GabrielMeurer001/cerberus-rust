@@ -24,6 +24,16 @@ Ativos são o host e seus arquivos, o escopo autorizado, a integridade e disponi
 | Resposta automática ou restauração incorreta modifica arquivos | E, T, D | Excluir resposta destrutiva da fase inicial. Futuro requer autorização, rechecagem de identidade, reconciliação e restauração testada. | SEC-01, REL-01 |
 | Detonação em contexto inadequado afeta host | E, I | Análise inerte. AppContainer serve ao confinamento do parser e Job Object às quotas. Pesquisa futura de virtualização exige avaliação própria com fixtures benignas. | SEC-01 |
 
+A [arquitetura híbrida](../03-Arquitetura/Arquitetura-Hibrida.md) acrescenta estas ameaças:
+
+| Risco | STRIDE | Controle e teste observável | Gate |
+| --- | --- | --- | --- |
+| Ferramenta externa (DiE, capa, FLOSS) explorada por arquivo hostil | E, I, T | Processo próprio em perfil AppContainer por ferramenta, sem rede, Job Object, prazo, saída limitada e cópia do objeto na pasta privada ([ADR-016](../08-ADRs/ADR-016-Ferramentas-Externas-Contidas.md)). Testar acesso ao arquivo do usuário, rede e prazo. | TOOL-01 |
+| Ferramenta ou modelo substituído no disco | T, S | SHA-256 fixado em manifesto revisado, conferido antes de cada execução ou carga; formatos sem execução de código (sem pickle). | TOOL-01, SEC-03 |
+| Saída de ferramenta forjada ou truncada vira evidência | T, S | Esquema por versão validado em Rust; truncado vira estágio `failed`; fonte nova em shadow sem indicador. | TOOL-01, COV-01 |
+| Emulador executa caminho que escapa ou consome recursos | E, D | Mesmo caminho contido, limites de instruções e tempo, dumps tratados como entrada não confiável. | EMU-01 |
+| Texto do binário manipula a LLM | T, E | LLM sem ferramentas, evidência citada como dado, saída sem efeito no veredito ou no relatório. | LLM-01 |
+
 O aplicativo não pode atestar integridade de um Windows cujo kernel ou administrador já foi comprometido. Diagnóstico preserva estado `unknown` e ausência de sensor. O controle de integridade dos arquivos locais é complemento à autoridade da política assinada. [Microsoft Application Isolation](https://learn.microsoft.com/en-us/windows/security/book/application-security-application-isolation) · [Job Objects](https://learn.microsoft.com/en-us/windows/win32/procthread/job-objects) · [TUF](https://theupdateframework.github.io/specification/latest/).
 
 A trilha futura do Knowledge tem ameaças próprias de ingestão, coleções, citações e geração por modelo. [Segurança e atualização do Cerberus Knowledge](../11-Knowledge/Seguranca-e-Atualizacao.md).

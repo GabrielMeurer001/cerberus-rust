@@ -27,5 +27,8 @@ updated: 2026-11-18
 | ADR-013 | [Leitura de 7z e RAR no worker](ADR-013-Leitura-de-7z-e-RAR.md) | DECISÃO PROVISÓRIA | Licença do UnRAR antes do lançamento, RAR 4 ou multivolume no corpus, leitor de RAR em Rust puro. |
 | ADR-014 | [Shell desktop com Tauri 2](ADR-014-Shell-Desktop-Tauri.md) | DECISÃO PROVISÓRIA | Histórico na janela (F4.3), ACL de comandos (F4.4), tamanho e tempo de build na F5. |
 | ADR-015 | [Classificador estático em shadow mode](ADR-015-Classificador-Estatico.md) | DECISÃO PROVISÓRIA | Paridade de features (`EXP-06`), `ML-01` a `ML-03` e licença do dataset antes de distribuir modelo. |
+| ADR-016 | [Ferramentas externas contidas](ADR-016-Ferramentas-Externas-Contidas.md) | DECISÃO PROVISÓRIA | EXP-08 (DiE em LPAC), `TOOL-01` e cada nova ferramenta ou versão maior. |
+| ADR-017 | [Risco, confiança e cobertura separados](ADR-017-Risco-Confianca-Cobertura.md) | DECISÃO PROVISÓRIA | `COV-01` com a primeira ferramenta e o roteador medidos. |
+| ADR-018 | [Roteamento adaptativo e fusão de evidências](ADR-018-Roteamento-e-Fusao.md) | DECISÃO PROVISÓRIA | Taxa de escalonamento por perfil (H3) e `FUS-01` (H6). |
 
 Use o [modelo de ADR](../99-Templates/Engenharia.md) quando uma mudança alterar um contrato ou cruzar fronteira de confiança. Mantenha decisões substituídas no histórico com link para a sucessora. IDs deste registro pertencem ao repositório. Os PDFs propõem séries de IDs que servem apenas como referência.
