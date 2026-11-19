@@ -2,4 +2,5 @@
 
 pub mod ledger;
 pub mod memory;
+pub mod sentinel;
 pub mod sqlite;

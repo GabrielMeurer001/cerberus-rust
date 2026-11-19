@@ -41,6 +41,10 @@ O UnRAR também credita código em domínio público (PPMII de Dmitry Shkarin, r
 >
 > THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
+## Validador de esquemas do Studio
+
+O validador de contratos do frontend `@cfworker/json-schema` 4.1.1 é distribuído sob a [licença MIT](frontend/public/licenses/cfworker-json-schema.txt), incluída também no build do Studio.
+
 ## EMBER2024 (layout de features)
 
 O vetor de `src/parsers/pe_features.rs` segue o formato "EMBER feature version 3" do `src/thrember/features.py` do repositório [FutureComputing4AI/EMBER2024](https://github.com/FutureComputing4AI/EMBER2024), sob a Apache License 2.0. O Cerberus reimplementa o formato em Rust; nenhum arquivo do repositório é copiado.

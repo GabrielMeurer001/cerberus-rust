@@ -11,6 +11,8 @@ pub mod parsers;
 /// Extração de RAR com o UnRAR numa pasta de rascunho (ADR-013).
 pub mod rar;
 pub mod scan;
+/// Monitoramento local de processos, conexões, integridade e timeline (Vol. 05, ADR-020).
+pub mod sentinel;
 /// Assinatura Authenticode do arquivo selecionado, verificada no núcleo (ADR-012).
 pub mod signature;
 /// Adaptadores de persistência do histórico (F3, ADR-001).

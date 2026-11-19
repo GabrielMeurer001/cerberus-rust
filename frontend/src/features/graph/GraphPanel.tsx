@@ -11,6 +11,7 @@ const kindBadges: Record<NodeKind, string> = {
   finding: 'ACH',
 }
 const limit = 80
+const maxFilterOptions = 200
 const perPage = 12
 const column = 228
 const row = 72
@@ -65,6 +66,17 @@ export function lineage(id: string, edges: Pick<Relation, 'from' | 'to'>[]) {
   return lit
 }
 
+/** Limita as opções do filtro de arquivo para evitar milhares de `<option>` no DOM. */
+export function cappedSubjectOptions(nodes: GraphNode[], activeSubject: string, max = maxFilterOptions) {
+  const all = nodes.filter(node => node.kind === 'file' || node.kind === 'object')
+  const items = all.slice(0, max)
+  if (activeSubject && !items.some(node => node.subjectId === activeSubject)) {
+    const active = all.find(node => node.subjectId === activeSubject)
+    if (active) items.push(active)
+  }
+  return { items, total: all.length, truncated: all.length > max }
+}
+
 const arrowSteps: Record<string, [number, number]> = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1] }
 
 export function Graph({ nodes, relations, focusSubject, inspect, animate = false }: {
@@ -99,16 +111,19 @@ export function Graph({ nodes, relations, focusSubject, inspect, animate = false
     return nodes.filter(node => neighbors.has(node.id))
   }, [nodes, relations, subjectFilter])
 
-  const visible = candidates.filter(node => !kind || node.kind === kind).slice(0, limit)
-  const columns = kinds.map(key => visible.filter(node => node.kind === key))
-  const positions = new Map(columns.flatMap((group, x) => group.map((node, y) => [
+  const subjectOptions = useMemo(() => cappedSubjectOptions(nodes, subjectFilter), [nodes, subjectFilter])
+  const visible = useMemo(() => candidates.filter(node => !kind || node.kind === kind).slice(0, limit), [candidates, kind])
+  const columns = useMemo(() => kinds.map(key => visible.filter(node => node.kind === key)), [visible])
+  const positions = useMemo(() => new Map(columns.flatMap((group, x) => group.map((node, y) => [
     node.id, { x: x * column + 20, y: y * row + 46 },
-  ] as const)))
+  ] as const))), [columns])
   const drawingWidth = column * kinds.length + 24
   const drawingHeight = Math.max(340, Math.max(1, ...columns.map(items => items.length)) * row + 58)
-  const edges = relations.filter(edge => positions.has(edge.from) && positions.has(edge.to))
-  const ids = new Set(candidates.filter(node => !kind || node.kind === kind).map(node => node.id))
-  const list = relations.filter(edge => kind ? ids.has(edge.from) || ids.has(edge.to) : ids.has(edge.from) && ids.has(edge.to))
+  const edges = useMemo(() => relations.filter(edge => positions.has(edge.from) && positions.has(edge.to)), [relations, positions])
+  const list = useMemo(() => {
+    const ids = new Set(candidates.filter(node => !kind || node.kind === kind).map(node => node.id))
+    return relations.filter(edge => kind ? ids.has(edge.from) || ids.has(edge.to) : ids.has(edge.from) && ids.has(edge.to))
+  }, [candidates, kind, relations])
   const pages = Math.ceil(list.length / perPage)
   const effectivePage = Math.min(page, Math.max(0, pages - 1))
   const zoom = manualZoom ?? defaultZoom
@@ -234,10 +249,10 @@ export function Graph({ nodes, relations, focusSubject, inspect, animate = false
       </div>} />
     {nodes.length === 0 ? <Empty icon={<GitBranch />} title="Nenhuma relação disponível">As relações aparecem conforme as evidências são registradas.</Empty> : <>
       <div className="graph-filters">
-        <label><span>Arquivo ou objeto</span><select value={subjectFilter}
+        <label><span>Arquivo ou objeto{subjectOptions.truncated ? ` (primeiros ${maxFilterOptions} de ${subjectOptions.total})` : ''}</span><select value={subjectFilter}
           onChange={event => { setSubject({ value: event.target.value, focus: focusSubject }); select(''); setPage(0) }}>
           <option value="">Todos</option>
-          {nodes.filter(node => node.kind === 'file' || node.kind === 'object').map(node => <option key={node.id} value={node.id}>{node.label}</option>)}
+          {subjectOptions.items.map(node => <option key={node.id} value={node.subjectId}>{node.label}</option>)}
         </select></label>
         <label><span>Tipo de nó</span><select value={kind} onChange={event => { setKind(event.target.value as NodeKind | ''); select(''); setPage(0) }}>
           <option value="">Todos</option>{kinds.map(item => <option key={item} value={item}>{nodeLabels[item]}</option>)}

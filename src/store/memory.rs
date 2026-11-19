@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::domain::history::{HistoryStore, ScanRecord, Sighting, StoreError};
+use crate::domain::history::{HistoryStore, ScanFacts, ScanRecord, Sighting, StoreError};
 
 #[derive(Default)]
 pub struct MemoryHistory {
@@ -64,6 +64,31 @@ impl HistoryStore for MemoryHistory {
             .skip(offset)
             .take(limit)
             .cloned()
+            .collect())
+    }
+
+    fn page_facts(&self, offset: usize, limit: usize) -> Result<Vec<ScanFacts>, StoreError> {
+        Ok(self
+            .ordered()
+            .into_iter()
+            .skip(offset)
+            .take(limit)
+            .map(|record| {
+                let r = &record.report;
+                ScanFacts {
+                    scan_id: r.scan_id.clone(),
+                    started_unix_ms: r.started_unix_ms,
+                    duration_ms: r.duration_ms,
+                    top_locators: r
+                        .subjects
+                        .iter()
+                        .filter(|s| s.parent_id.is_none())
+                        .map(|s| s.locator.clone())
+                        .collect(),
+                    read_statuses: r.subjects.iter().map(|s| s.read_status).collect(),
+                    assessments: r.findings.iter().map(|f| f.assessment).collect(),
+                }
+            })
             .collect())
     }
 }

@@ -70,6 +70,7 @@ interface Run {
 /** Porta real: cada análise é uma chamada ao núcleo Rust, com o worker contido (ADR-009). */
 export class TauriScanPort implements ScanPort<Scenario> {
   private runs = new Map<string, Run>()
+  private loading = new Map<string, Promise<Run>>()
   private id = 0
 
   /** Diálogo do sistema: a interface nunca recebe caminhos digitados. Pastas o núcleo abre. */
@@ -146,7 +147,7 @@ export class TauriScanPort implements ScanPort<Scenario> {
     const run = await this.loaded(id)
     if (isActive(run.data.session)) throw new Error('A análise ainda está em andamento.')
     if (!run.report) throw new Error(run.data.session.reason ?? 'A análise não produziu relatório.')
-    return { report: run.report, reviews: {}, graph: graphFromReport(run.report) }
+    return { report: run.report, reviews: {}, graph: { nodes: run.data.nodes, relations: run.data.relations } }
   }
 
   private async execute(run: Run, paths: string[]) {
@@ -191,21 +192,31 @@ export class TauriScanPort implements ScanPort<Scenario> {
     for (const receive of Array.from(run.listeners)) receive(delta)
   }
 
-  /** Sessão desta janela ou, se não houver, a análise gravada no histórico local. */
+  /** Sessão desta janela ou, se não houver, a análise gravada no histórico local (deduplicada). */
   private async loaded(id: string) {
     const known = this.runs.get(id)
     if (known) return known
-    const saved = await invoke<unknown>('history_show', { scanId: id })
-    if (!saved) throw new Error('Análise não encontrada no histórico.')
-    const report = adaptReport(saved)
-    const files = report.subjects.filter(s => !s.parent_id).map(s => s.locator)
-    const errors = report.subjects.some(s => s.read_status === 'io_error' || s.read_status === 'parser_error')
-    const session = finishedSession(report.scan_id, files, report.started_unix_ms, report.duration_ms, report.subjects.length, errors)
-    const run: Run = {
-      data: this.packet(session, 1, { subjects: report.subjects, evidence: report.evidence, findings: report.findings, ...graphFromReport(report) }),
-      deltas: [], listeners: new Set(), report,
+    const pending = this.loading.get(id)
+    if (pending) return pending
+    const task = (async () => {
+      const saved = await invoke<unknown>('history_show', { scanId: id })
+      if (!saved) throw new Error('Análise não encontrada no histórico.')
+      const report = adaptReport(saved)
+      const files = report.subjects.filter(s => !s.parent_id).map(s => s.locator)
+      const errors = report.subjects.some(s => s.read_status === 'io_error' || s.read_status === 'parser_error')
+      const session = finishedSession(report.scan_id, files, report.started_unix_ms, report.duration_ms, report.subjects.length, errors)
+      const run: Run = {
+        data: this.packet(session, 1, { subjects: report.subjects, evidence: report.evidence, findings: report.findings, ...graphFromReport(report) }),
+        deltas: [], listeners: new Set(), report,
+      }
+      this.runs.set(id, run)
+      return run
+    })()
+    this.loading.set(id, task)
+    try {
+      return await task
+    } finally {
+      this.loading.delete(id)
     }
-    this.runs.set(id, run)
-    return run
   }
 }

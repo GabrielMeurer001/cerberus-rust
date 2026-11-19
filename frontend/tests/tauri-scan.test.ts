@@ -50,12 +50,18 @@ describe('porta do aplicativo desktop', () => {
   })
 
   it('reabre análises do histórico local depois de fechar a janela', async () => {
+    const { invoke } = await import('@tauri-apps/api/core')
+    const mockInvoke = vi.mocked(invoke)
+    mockInvoke.mockClear()
     const port = new TauriScanPort()
     const [entry] = await port.list()
     expect(entry.session).toMatchObject({ id: 'scan-9-9', title: 'mod.rar e mais 1', state: 'completed_with_errors', examined: 4 })
-    const snapshot = await port.snapshot('scan-9-9')
+    // ResultPage chama result e snapshot em paralelo: deve consultar history_show só uma vez.
+    const [result, snapshot] = await Promise.all([port.result('scan-9-9'), port.snapshot('scan-9-9')])
+    const showCalls = mockInvoke.mock.calls.filter(([cmd]) => cmd === 'history_show')
+    expect(showCalls).toHaveLength(1)
     expect(snapshot.subjects).toHaveLength(cliReport.subjects.length)
-    expect((await port.result('scan-9-9')).report).toEqual(saved)
+    expect(result.report).toEqual(saved)
     expect(port.subscribe('scan-desconhecida', 0, () => {})).toBeTypeOf('function')
     await expect(port.result('scan-1-0')).rejects.toThrow('não encontrada')
   })

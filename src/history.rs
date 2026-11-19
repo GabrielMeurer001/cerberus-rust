@@ -7,7 +7,7 @@ use serde::Serialize;
 use sha2::{Digest, Sha256};
 
 use crate::domain::contract::{Assessment, SCHEMA_VERSION, ScanReport};
-use crate::domain::history::{HistoryStore, ScanRecord, StoreError};
+use crate::domain::history::{HistoryStore, ScanFacts, ScanRecord, StoreError};
 
 /// Maior página aceita por `list`; protege a memória do chamador.
 pub const MAX_PAGE: usize = 500;
@@ -215,6 +215,20 @@ pub fn list(
         .into_iter()
         .map(|r| r.report)
         .collect())
+}
+
+/// Lista fatos estruturais das análises sem carregar `report_json` inteiros.
+pub fn list_facts(
+    store: &impl HistoryStore,
+    offset: usize,
+    limit: usize,
+) -> Result<Vec<ScanFacts>, HistoryError> {
+    if limit == 0 || limit > MAX_PAGE {
+        return Err(HistoryError::Invalid(format!(
+            "limite {limit} fora de 1..={MAX_PAGE}"
+        )));
+    }
+    Ok(store.page_facts(offset, limit)?)
 }
 
 /// Onde um conteúdo já apareceu, com a avaliação gravada em cada análise.

@@ -21,6 +21,14 @@ Abra [http://127.0.0.1:5173](http://127.0.0.1:5173):
 
 Use `?historico=vazio` para a primeira visita e `?historico=erro` para a falha recuperável de carregamento.
 
+## Cerberus Studio
+
+Abra **Ferramentas → Studio** ou a rota `#/studio`. Os dez módulos operam offline. Modelos e Benchmarks mostram o G1 exportado pelo Lab, a comparação EXP-07 e rodadas do ledger EXP-01. Os seletores conservam a população e o split de cada medição. O Report Studio pode ler uma sessão pelo adaptador do histórico e exportar a projeção com suas limitações.
+
+Para experimentar um perfil, duplique o rápido, edite as revisões do pipeline, política e recursos e salve. A ativação exige confirmação e vale para a demonstração local. O catálogo pode ser exportado e restaurado. Cada pacote contém metadados declarativos e referências fixadas. A importação preserva a seleção ativa. O editor do DAG oferece o mesmo documento em mapa e lista.
+
+Cada área identifica as integrações pendentes. Instalação de ferramentas, indexação, aplicação de limites e execução de pipelines ainda usam demonstrações. A aparência do aplicativo, a leitura dos dados publicados, as exportações de dados e a edição de revisões funcionam no frontend. Os testes de regressão do Studio ficam em [contratos](tests/studio.test.ts) e [fluxos no Edge](tests/studio.e2e.ts). Consulte o [dossiê de arquitetura](../docs/12-Studio/Studio.md).
+
 ## Contratos e evidências
 
 - [ADR do protótipo web](../docs/08-ADRs/ADR-010-Prototipo-Web.md)

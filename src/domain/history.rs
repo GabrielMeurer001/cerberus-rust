@@ -3,7 +3,7 @@
 
 use serde::Serialize;
 
-use super::contract::{Assessment, ScanReport};
+use super::contract::{Assessment, ReadStatus, ScanReport};
 
 /// Um objeto com o hash procurado, numa análise do histórico: só fatos já gravados.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -46,6 +46,21 @@ impl std::fmt::Display for StoreError {
 
 impl std::error::Error for StoreError {}
 
+/// Fatos estruturais de uma análise gravada para listagem, sem ler `report_json`.
+/// Agregações e contagens de apresentação ficam na aplicação (ADR-001).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ScanFacts {
+    pub scan_id: String,
+    pub started_unix_ms: u64,
+    pub duration_ms: u64,
+    /// Caminhos dos objetos de topo (`parent_id` ausente), na ordem gravada.
+    pub top_locators: Vec<String>,
+    /// Status de leitura gravados por objeto.
+    pub read_statuses: Vec<ReadStatus>,
+    /// Avaliações gravadas por achado.
+    pub assessments: Vec<Assessment>,
+}
+
 /// Operações estruturais do histórico. Ordem das listas: `started_unix_ms` decrescente, depois
 /// `scan_id` crescente (e `subject_id` crescente nas ocorrências), igual em todo adaptador
 /// (paridade, DB-01).
@@ -56,4 +71,6 @@ pub trait HistoryStore {
     /// Objetos cujo `sha256` é exatamente o informado, com o achado gravado para cada um.
     fn sightings(&self, sha256: &str) -> Result<Vec<Sighting>, StoreError>;
     fn page(&self, offset: usize, limit: usize) -> Result<Vec<ScanRecord>, StoreError>;
+    /// Página de fatos estruturais sem desserializar `report_json`.
+    fn page_facts(&self, offset: usize, limit: usize) -> Result<Vec<ScanFacts>, StoreError>;
 }

@@ -1,10 +1,12 @@
 import { ChevronRight, Lightbulb, Radio } from 'lucide-react'
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { IndexedChatStore, MemoryChatStore } from '../adapters/chat-store'
 import { KnowledgeSimulator } from '../adapters/knowledge-simulator'
 import { LocalProjectStore } from '../adapters/project-store'
+import { SentinelSimulator } from '../adapters/sentinel-simulator'
 import { Simulator, type Scenario } from '../adapters/simulator'
 import { isDesktop, TauriScanPort } from '../adapters/tauri-scan'
+import { TauriSentinelPort } from '../adapters/tauri-sentinel'
 import { isActive } from '../domain/contracts'
 import type { ChatFont } from '../domain/chat'
 import type { AskScope } from '../domain/knowledge'
@@ -20,17 +22,23 @@ import { NewScan } from '../features/scan/NewScanPage'
 import { ResultPage } from '../features/scan/ResultPage'
 import { ScanPage } from '../features/scan/ScanPage'
 import { Settings, type MotionSetting } from '../features/settings/SettingsPage'
+import { readAppearance } from '../adapters/studio-appearance'
 import { ChatController } from '../state/chat-controller'
 import { ScanController } from '../state/scan-controller'
 import { DecorCat, getCatProfile, isCatId, PixelEmblem, type CatId } from '../ui/PixelMascot'
-import { Badge, Empty, PageHeading } from '../ui/primitives'
+import { ErrorBoundary } from '../ui/ErrorBoundary'
+import { Badge, Empty, Loading, PageHeading } from '../ui/primitives'
 import { navigation, navigationGroups, tips } from './navigation'
+
+const StudioPage = lazy(() => import('../features/studio/StudioPage').then(module => ({ default: module.StudioPage })))
+const SentinelPage = lazy(() => import('../features/sentinel/SentinelPage').then(module => ({ default: module.SentinelPage })))
 
 const historyMode = new URLSearchParams(location.search).get('historico')
 const projectStore = new LocalProjectStore()
 const tipOfDay = tips[Math.floor(Date.now() / 86_400_000) % tips.length]
 // No shell desktop (F4) a análise é real; no navegador continua o simulador do protótipo.
 const desktop = isDesktop() ? new TauriScanPort() : undefined
+const sentinelPort = isDesktop() ? new TauriSentinelPort() : new SentinelSimulator()
 const controller = new ScanController<Scenario>(desktop ?? new Simulator(historyMode === 'vazio' ? 'empty' : historyMode === 'erro' ? 'error' : 'seed'))
 const chat = new ChatController(new KnowledgeSimulator(), controller.port, new IndexedChatStore(), new MemoryChatStore())
 const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)')
@@ -93,6 +101,12 @@ export function App() {
   const systemReduced = useSyncExternalStore(systemSubscription, () => motionQuery.matches)
   const view = useSyncExternalStore(controller.subscribe, controller.getView)
   const [setting, setSetting] = useState(initialMotion)
+  const [appearance, setAppearance] = useState(readAppearance)
+  useEffect(() => {
+    const update = () => setAppearance(readAppearance())
+    window.addEventListener('studio-appearance', update)
+    return () => window.removeEventListener('studio-appearance', update)
+  }, [])
   const [crt, setCrt] = useState(initialCrt)
   const [catId, setCatId] = useState<CatId>(initialCat)
   const [homeName, setHomeName] = useState(initialHomeName)
@@ -229,8 +243,10 @@ export function App() {
         animateBatch={view.renderSource === 'delta'} retry={() => void controller.resync()} cancel={() => controller.port.cancel(session.id)} inspect={inspect} />
     }
     if (section === 'varreduras') return <NewScan start={start} pickFiles={desktop && (kind => desktop.pickFiles(kind))} />
-    if (section === 'resultado' && id) return <ResultPage key={id} id={id} port={controller.port} inspect={inspect} />
+    if (section === 'resultado' && id) return <ResultPage key={id} id={id} port={controller.port} inspect={inspect} desktop={Boolean(desktop)} />
     if (section === 'quarentena') return <QuarantinePage />
+    if (section === 'sentinel') return <Suspense fallback={<Loading label="Abrindo Sentinel…" />}><SentinelPage port={sentinelPort} desktop={Boolean(desktop)} /></Suspense>
+    if (section === 'studio') return <Suspense fallback={<Loading label="Abrindo Studio…" />}><StudioPage section={id} source={{ history: view.history, port: controller.port, desktop: Boolean(desktop) }} /></Suspense>
     if (section === 'knowledge') return <KnowledgePage
       history={view.history}
       currentPacket={view.data}
@@ -255,7 +271,9 @@ export function App() {
       action={<a className="button secondary compact" href="#/inicio">Voltar ao Dashboard</a>}>As sessões desta demonstração existem durante a visita atual.</Empty></section></>
   }
 
-  return <div className="app" data-motion={effectiveMotion} data-hidden={hidden} data-crt={crt}>
+  return <div className="app" data-motion={effectiveMotion} data-hidden={hidden} data-crt={crt}
+    data-palette={appearance.palette} data-density={appearance.density} data-font={appearance.font}
+    data-dash-layout={appearance.layout} data-chart-style={appearance.charts}>
     <a href="#conteudo" className="skip-link" onClick={event => { event.preventDefault(); main.current?.focus() }}>Ir ao conteúdo</a>
     <aside className="sidebar">
       <a href="#/inicio" className="brand" aria-label={`${displayHomeName}, Dashboard`}>
@@ -289,12 +307,12 @@ export function App() {
         <div className="breadcrumb"><span>{displayHomeName}</span><ChevronRight size={16} aria-hidden="true" /><span>{pageLabel}</span></div>
         <div className="topbar-status">
           {active && <a href={scanHref} className="active-link"><Radio size={18} aria-hidden="true" /> Sessão em andamento</a>}
-          <Badge tone="info">{desktop ? 'Análise real · chat e quarentena simulados' : 'Dados simulados'}</Badge>
+          <Badge tone="info">{section === 'studio' ? 'Studio local · fontes identificadas' : desktop ? 'Análise real · chat e quarentena simulados' : 'Dados simulados'}</Badge>
         </div>
       </header>
       <main ref={main} id="conteudo" tabIndex={-1}>
         <div className={section === 'knowledge' ? 'page page-full' : section === 'configuracoes' ? 'page page-settings' : 'page'}
-          key={route}>{page()}</div>
+          key={route}><ErrorBoundary>{page()}</ErrorBoundary></div>
       </main>
       {section !== 'knowledge' && section !== 'configuracoes' && <footer className="tip-bar">
         <Lightbulb size={18} aria-hidden="true" />

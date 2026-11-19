@@ -1,4 +1,3 @@
-import { isDesktop } from '../../adapters/tauri-scan'
 import { Activity, BarChart3, FileCheck2, ListFilter, ScanLine, Search } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { adaptReport, assessmentLabels, coverageLabels, fileName, stateLabels, summarize, type Assessment, type ReadStatus, type ScanReport, type ScanResult, type Session } from '../../domain/contracts'
@@ -17,8 +16,8 @@ interface ResultData extends Omit<ScanResult, 'report'> {
 const assessmentOrder: Record<Assessment, number> = { threat_identified: 0, suspicious: 1, inconclusive: 2, no_evidence_detected: 3 }
 const pageSize = 20
 
-export function ResultPage({ id, port, inspect }: {
-  id: string; port: Pick<ScanPort, 'result' | 'snapshot'>; inspect: Inspected
+export function ResultPage({ id, port, inspect, desktop = false }: {
+  id: string; port: Pick<ScanPort, 'result' | 'snapshot'>; inspect: Inspected; desktop?: boolean
 }) {
   const [entry, setEntry] = useState<ResultData>()
   const [error, setError] = useState('')
@@ -87,7 +86,7 @@ export function ResultPage({ id, port, inspect }: {
       {session.title} · {date(report.started_unix_ms)} · {duration(report.duration_ms)}
     </PageHeading>
     <div className="metrics">
-      <Metric icon={<ScanLine />} tone="info" label="Estado da execução" value={stateLabels[session.state]} detail={session.reason ?? (isDesktop() ? 'Análise estática no worker isolado' : 'Análise estática simulada')} />
+      <Metric icon={<ScanLine />} tone="info" label="Estado da execução" value={stateLabels[session.state]} detail={session.reason ?? (desktop ? 'Análise estática no worker isolado' : 'Análise estática simulada')} />
       <Metric icon={<Activity />} tone="warning" label="Achados para investigar" value={number(stats.attention)}
         detail={number(threatCount) + ' ameaças identificadas · ' + number(stats.attention - threatCount) + ' suspeitos'} />
       <Metric icon={<FileCheck2 />} tone="purple" label="Objetos com leitura completa" value={number(stats.complete) + ' / ' + number(stats.count)}
@@ -143,6 +142,12 @@ export function ResultPage({ id, port, inspect }: {
         <Empty title="Nenhum arquivo corresponde aos filtros" action={<button type="button" className="button secondary compact" onClick={clear}>Limpar filtros</button>} />}
       <Pager page={effectivePage} pages={pages} change={setPage} />
     </section>
+    <details className="panel studio-history"><summary>Configuração usada na análise</summary>
+      <p>Scanner {report.tool_version} · Política v{report.policy_version} · Relatório v{report.schema_version}.</p>
+      <p>Snapshot de perfil indisponível neste relatório. Sem benchmark vinculado à execução.</p>
+      <p>Consulte os estágios registrados por objeto no inspetor de arquivos.</p>
+      <a className="text-button" href="#/studio">Abrir Cerberus Studio →</a>
+    </details>
     <p className="report-meta">Relatório v{report.schema_version} · Scanner {report.tool_version} · Política v{report.policy_version}</p>
   </>
 }

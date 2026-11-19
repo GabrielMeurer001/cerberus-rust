@@ -7,8 +7,8 @@ use std::path::Path;
 use rusqlite::{Connection, ErrorCode, OptionalExtension, params};
 use sha2::{Digest, Sha256};
 
-use crate::domain::contract::ScanReport;
-use crate::domain::history::{HistoryStore, ScanRecord, Sighting, StoreError};
+use crate::domain::contract::{Assessment, ReadStatus, ScanReport};
+use crate::domain::history::{HistoryStore, ScanFacts, ScanRecord, Sighting, StoreError};
 
 /// Versão do esquema gravada em `PRAGMA user_version`.
 pub const SCHEMA: i64 = 1;
@@ -88,7 +88,7 @@ pub(crate) fn open_versioned(
 ) -> Result<Connection, StoreError> {
     let mut conn = Connection::open(path).map_err(backend)?;
     conn.execute_batch(
-        "PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL;",
+        "PRAGMA busy_timeout = 5000; PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL;",
     )
     .map_err(backend)?;
     let version: i64 = conn
@@ -318,5 +318,87 @@ impl HistoryStore for SqliteHistory {
              ORDER BY started_unix_ms DESC, scan_id ASC LIMIT ?1 OFFSET ?2",
             params![int(limit as u64)?, int(offset as u64)?],
         )
+    }
+
+    fn page_facts(&self, offset: usize, limit: usize) -> Result<Vec<ScanFacts>, StoreError> {
+        // Leituras estruturais sem carregar report_json; agregações ficam na aplicação (ADR-001).
+        let mut scan_stmt = self
+            .conn
+            .prepare(
+                "SELECT scan_id, started_unix_ms, duration_ms FROM scans
+                 ORDER BY started_unix_ms DESC, scan_id ASC LIMIT ?1 OFFSET ?2",
+            )
+            .map_err(backend)?;
+        let mut subj_stmt = self
+            .conn
+            .prepare(
+                "SELECT parent_id, locator, read_status FROM subjects
+                 WHERE scan_id = ?1 ORDER BY rowid ASC",
+            )
+            .map_err(backend)?;
+        let mut find_stmt = self
+            .conn
+            .prepare(
+                "SELECT assessment FROM findings
+                 WHERE scan_id = ?1 ORDER BY rowid ASC",
+            )
+            .map_err(backend)?;
+
+        let headers = scan_stmt
+            .query_map(params![int(limit as u64)?, int(offset as u64)?], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, i64>(1)?,
+                    r.get::<_, i64>(2)?,
+                ))
+            })
+            .map_err(backend)?;
+
+        let mut out = Vec::new();
+        for header in headers {
+            let (scan_id, started, duration) = header.map_err(backend)?;
+            let mut top_locators = Vec::new();
+            let mut read_statuses = Vec::new();
+            let subj_rows = subj_stmt
+                .query_map([&scan_id], |r| {
+                    Ok((
+                        r.get::<_, Option<String>>(0)?,
+                        r.get::<_, String>(1)?,
+                        r.get::<_, String>(2)?,
+                    ))
+                })
+                .map_err(backend)?;
+            for row in subj_rows {
+                let (parent_id, locator, status) = row.map_err(backend)?;
+                if parent_id.is_none() {
+                    top_locators.push(locator);
+                }
+                let parsed: ReadStatus =
+                    serde_json::from_value(serde_json::Value::String(status)).map_err(backend)?;
+                read_statuses.push(parsed);
+            }
+
+            let mut assessments = Vec::new();
+            let find_rows = find_stmt
+                .query_map([&scan_id], |r| r.get::<_, String>(0))
+                .map_err(backend)?;
+            for row in find_rows {
+                let assessment = row.map_err(backend)?;
+                let parsed: Assessment =
+                    serde_json::from_value(serde_json::Value::String(assessment))
+                        .map_err(backend)?;
+                assessments.push(parsed);
+            }
+
+            out.push(ScanFacts {
+                scan_id,
+                started_unix_ms: u64::try_from(started).map_err(backend)?,
+                duration_ms: u64::try_from(duration).map_err(backend)?,
+                top_locators,
+                read_statuses,
+                assessments,
+            });
+        }
+        Ok(out)
     }
 }

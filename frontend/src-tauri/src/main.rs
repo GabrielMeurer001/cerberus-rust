@@ -8,10 +8,12 @@ use std::process::ExitCode;
 
 use cerberus::domain::budget::Budget;
 use cerberus::domain::contract::{Assessment, ReadStatus, ScanReport};
+use cerberus::domain::sentinel::{EndpointSnapshot, IntegrityReport, NetworkFlow, ProcessRecord};
 use cerberus::engines::hash::HashIndex;
 use cerberus::engines::yara::RuleSet;
 use cerberus::history;
 use cerberus::scan::{Engines, Isolation, expand_selection, scan_paths_with};
+use cerberus::sentinel;
 use cerberus::store::sqlite::SqliteHistory;
 
 /// Pacote base embutido: a GUI aplica as mesmas regras que `cerberus scan --rules`.
@@ -81,42 +83,42 @@ struct HistoryRow {
     errors: bool,
 }
 
+/// Remove campos pesados de detalhe técnico (`pe`, `worker`, `scanned_by`) que a interface
+/// desktop não consome no IPC; o relatório canônico integral continua gravado no SQLite.
+fn strip_for_desktop(mut report: ScanReport) -> ScanReport {
+    for subject in &mut report.subjects {
+        subject.pe = None;
+        subject.worker = None;
+        subject.scanned_by.clear();
+    }
+    report
+}
+
 fn history_rows(db: &Path) -> Result<Vec<HistoryRow>, String> {
     let store = SqliteHistory::open(db).map_err(|e| e.to_string())?;
-    // shortcut: lê os relatórios inteiros da página; trocar por consulta de contagens se ficar lento.
-    let reports = history::list(&store, 0, 200).map_err(|e| e.to_string())?;
-    Ok(reports
+    let facts = history::list_facts(&store, 0, 200).map_err(|e| e.to_string())?;
+    Ok(facts
         .into_iter()
-        .map(|r| HistoryRow {
-            files: r
-                .subjects
+        .map(|f| HistoryRow {
+            files: f.top_locators,
+            attention: f
+                .assessments
                 .iter()
-                .filter(|s| s.parent_id.is_none())
-                .map(|s| s.locator.clone())
-                .collect(),
-            attention: r
-                .findings
-                .iter()
-                .filter(|f| {
-                    matches!(
-                        f.assessment,
-                        Assessment::ThreatIdentified | Assessment::Suspicious
-                    )
-                })
+                .filter(|a| matches!(a, Assessment::ThreatIdentified | Assessment::Suspicious))
                 .count(),
-            complete: r
-                .subjects
+            complete: f
+                .read_statuses
                 .iter()
-                .filter(|s| s.read_status == ReadStatus::Complete)
+                .filter(|s| **s == ReadStatus::Complete)
                 .count(),
-            count: r.subjects.len(),
-            errors: r
-                .subjects
+            count: f.read_statuses.len(),
+            errors: f
+                .read_statuses
                 .iter()
-                .any(|s| matches!(s.read_status, ReadStatus::IoError | ReadStatus::ParserError)),
-            scan_id: r.scan_id,
-            started_unix_ms: r.started_unix_ms,
-            duration_ms: r.duration_ms,
+                .any(|s| matches!(s, ReadStatus::IoError | ReadStatus::ParserError)),
+            scan_id: f.scan_id,
+            started_unix_ms: f.started_unix_ms,
+            duration_ms: f.duration_ms,
         })
         .collect())
 }
@@ -140,7 +142,7 @@ async fn scan_files(paths: Vec<String>, scan_id: String) -> Result<ScanReport, S
         if let Ok(db) = history_path() {
             record(&db, &report);
         }
-        Ok(report)
+        Ok(strip_for_desktop(report))
     })
     .await
     .map_err(|e| format!("análise interrompida: {e}"))?
@@ -157,10 +159,72 @@ async fn history_list() -> Result<Vec<HistoryRow>, String> {
 async fn history_show(scan_id: String) -> Result<Option<ScanReport>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let store = SqliteHistory::open(&history_path()?).map_err(|e| e.to_string())?;
-        history::show(&store, &scan_id).map_err(|e| e.to_string())
+        Ok(history::show(&store, &scan_id)
+            .map_err(|e| e.to_string())?
+            .map(strip_for_desktop))
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+#[derive(serde::Serialize)]
+struct ProcessInspection {
+    process: ProcessRecord,
+    flows: Vec<NetworkFlow>,
+}
+
+#[derive(serde::Serialize)]
+struct ProcessScanPair {
+    process: ProcessRecord,
+    report: ScanReport,
+}
+
+#[tauri::command]
+async fn sentinel_snapshot() -> Result<EndpointSnapshot, String> {
+    tauri::async_runtime::spawn_blocking(sentinel::capture_snapshot)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn sentinel_inspect_pid(pid: u32) -> Result<ProcessInspection, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let (process, flows) = sentinel::inspect_pid(pid)?;
+        Ok(ProcessInspection { process, flows })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn sentinel_scan_pid(pid: u32) -> Result<ProcessScanPair, String> {
+    let worker = std::env::current_exe().map_err(|e| format!("executável do worker: {e}"))?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let engines = engines()?;
+        let (process, report) = sentinel::scan_pid_with(
+            pid,
+            Budget::default(),
+            &Isolation::Worker(worker),
+            &engines,
+            None,
+        )?;
+        if let Ok(db) = history_path() {
+            record(&db, &report);
+        }
+        Ok(ProcessScanPair {
+            process,
+            report: strip_for_desktop(report),
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn sentinel_integrity() -> Result<IntegrityReport, String> {
+    tauri::async_runtime::spawn_blocking(sentinel::integrity::collect_integrity_posture)
+        .await
+        .map_err(|e| e.to_string())
 }
 
 fn main() -> ExitCode {
@@ -172,7 +236,11 @@ fn main() -> ExitCode {
         .invoke_handler(tauri::generate_handler![
             scan_files,
             history_list,
-            history_show
+            history_show,
+            sentinel_snapshot,
+            sentinel_inspect_pid,
+            sentinel_scan_pid,
+            sentinel_integrity
         ])
         .run(tauri::generate_context!())
         .expect("falha ao iniciar a janela do Cerberus");
@@ -234,6 +302,14 @@ mod tests {
             (1, 0),
             "T-GUI-01/historico-local: contagens"
         );
+        // ipc-enxuto: strip_for_desktop omite campos pesados que a UI não consome e preserva o resto.
+        let mut heavy = report.clone();
+        heavy.subjects[0].scanned_by.push("yara-x".into());
+        let slim = strip_for_desktop(heavy);
+        assert!(slim.subjects[0].pe.is_none() && slim.subjects[0].worker.is_none());
+        assert!(slim.subjects[0].scanned_by.is_empty());
+        assert_eq!(slim.subjects[0].locator, report.subjects[0].locator);
+        assert_eq!(slim.findings.len(), report.findings.len());
         let _ = std::fs::remove_dir_all(dir);
     }
 }

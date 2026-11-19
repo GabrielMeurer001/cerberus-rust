@@ -7,7 +7,7 @@ use cerberus::domain::contract::{
     Assessment, Evidence, EvidenceCategory, Finding, Format, Indicator, ReadStatus, SCHEMA_VERSION,
     ScanReport, Subject,
 };
-use cerberus::domain::history::{HistoryStore, ScanRecord, Sighting, StoreError};
+use cerberus::domain::history::{HistoryStore, ScanFacts, ScanRecord, Sighting, StoreError};
 use cerberus::history::{self, HistoryError, Recorded};
 use cerberus::store::memory::MemoryHistory;
 use cerberus::store::sqlite::{self as sqlite_store, SqliteHistory};
@@ -95,6 +95,9 @@ impl HistoryStore for Racy {
     }
     fn page(&self, offset: usize, limit: usize) -> Result<Vec<ScanRecord>, StoreError> {
         self.inner.page(offset, limit)
+    }
+    fn page_facts(&self, offset: usize, limit: usize) -> Result<Vec<ScanFacts>, StoreError> {
+        self.inner.page_facts(offset, limit)
     }
 }
 
@@ -267,6 +270,11 @@ fn t_hist_01_porta_grava_rele_e_recusa_o_que_o_dominio_recusa() {
         reopened.page(0, history::MAX_PAGE).unwrap(),
         memory.page(0, history::MAX_PAGE).unwrap(),
         "T-HIST-01/paridade-sqlite-apos-reabrir"
+    );
+    assert_eq!(
+        history::list_facts(&reopened, 0, history::MAX_PAGE).unwrap(),
+        history::list_facts(&memory, 0, history::MAX_PAGE).unwrap(),
+        "T-HIST-01/paridade-fatos-estruturais"
     );
 
     // corrida-entre-escritores: a escrita acha o registro que a leitura não viu e decide de novo.

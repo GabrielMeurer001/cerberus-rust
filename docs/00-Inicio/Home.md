@@ -3,7 +3,7 @@ id: HOME
 title: Portal de engenharia
 status: vigente
 owner: engenharia
-updated: 2026-11-17
+updated: 2026-11-19
 ---
 
 # Portal de engenharia
@@ -18,6 +18,8 @@ Cerberus analisa arquivos selecionados no Windows e apresenta evidências e lacu
 | Entender o scanner ou seus dados | [Arquitetura](../03-Arquitetura/Arquitetura-Inicial.md), [contratos](../03-Arquitetura/Contratos.md) e [modelo de ameaças](../04-Seguranca/Modelo-de-Ameacas.md) |
 | Experimentar a interface desktop com dados simulados | [Protótipo no navegador](../../frontend/README.md) e [evidências de aceite](../06-Qualidade/Validacao-do-Prototipo-Desktop.md) |
 | Entender a proposta futura de biblioteca offline e RAG | [Cerberus Knowledge](../11-Knowledge/Visao-e-Requisitos.md) e [roadmap K0–K8](../11-Knowledge/Roadmap.md) |
+| Planejar personalização e extensões | [Cerberus Studio](../12-Studio/Studio.md), com inventário, contratos propostos, permissões e aceite por etapa |
+| Planejar monitoramento de processos, rede e integridade | [Plano do Sentinel](../07-Planejamento/Plano-Sentinel.md) e [ADR-020](../08-ADRs/ADR-020-Sentinel-Telemetria-e-Fronteiras.md) |
 | Verificar uma entrega | [Critérios de aceite](../06-Qualidade/Criterios-de-Aceite.md), [catálogo de testes](../06-Qualidade/Catalogo-de-Testes.md), [cenários de skills](../06-Qualidade/Cenarios-das-Skills.md) e [validação inicial](../06-Qualidade/Relatorio-de-Validacao-Inicial.md) |
 | Contribuir e revisar um PR | [Guia de contribuição](../../CONTRIBUTING.md), [política de revisão](../governance/PR_REVIEW_POLICY.md) e [configuração do GitHub](../governance/GITHUB_SETUP.md) |
 | Pesquisar formatos, motores, sensores, storage ou ML | [Mapa do conhecimento](Mapa-do-Conhecimento.md) e [glossário](Glossario.md) |

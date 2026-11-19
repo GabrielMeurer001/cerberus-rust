@@ -6,7 +6,9 @@ use cerberus::domain::contract::ScanReport;
 use cerberus::eval::{self, Label};
 use cerberus::history::{self, Recorded};
 use cerberus::scan::{Engines, Isolation, ToolSet, load_engines, scan_paths_with_tools};
+use cerberus::sentinel;
 use cerberus::store::ledger::LedgerDb;
+use cerberus::store::sentinel::{SqliteSentinelStore, record_snapshot};
 use cerberus::store::sqlite::SqliteHistory;
 
 const USAGE: &str = "uso:
@@ -23,6 +25,11 @@ const USAGE: &str = "uso:
       (padrão: benign, corpus/local/manifest.json)
   cerberus tools list
   cerberus tools install <ferramenta> <pacote-oficial.zip>   (confere o SHA-256 do manifesto)
+  cerberus sentinel snapshot [--db <sentinel.sqlite>]
+  cerberus sentinel inspect <pid>
+  cerberus sentinel scan <pid> [--hashes <lista.json>]... [--rules <regras.yar>]... [--model <modelo.json>]
+  cerberus sentinel integrity
+  cerberus sentinel replay <eventos-sysmon.xml>
   cerberus sandbox-reset   (remove os perfis AppContainer do worker e das ferramentas)";
 
 fn fail(message: &str) -> ExitCode {
@@ -379,6 +386,95 @@ fn main() -> ExitCode {
                         "{} casos novos, {} cópias de hash já registrado, {} ignorados (links ou ilegíveis)",
                         r.added, r.duplicates, r.skipped
                     );
+                    ExitCode::SUCCESS
+                }
+                Err(e) => fail(&e),
+            }
+        }
+        ["sentinel", "snapshot", rest @ ..] => {
+            let run = || -> Result<ExitCode, String> {
+                let (positional, options) = split_options(rest, &["--db"])?;
+                if !positional.is_empty() {
+                    return Err(USAGE.to_string());
+                }
+                let snap = sentinel::capture_snapshot();
+                println!("{}", snap.to_json());
+                if let Some(db) = values(&options, "--db").last() {
+                    let mut store =
+                        SqliteSentinelStore::open(Path::new(db)).map_err(|e| e.to_string())?;
+                    record_snapshot(&mut store, &snap).map_err(|e| e.to_string())?;
+                    eprintln!("snapshot gravado em {db}: {}", snap.snapshot_id);
+                }
+                Ok(ExitCode::SUCCESS)
+            };
+            match run() {
+                Ok(code) => code,
+                Err(e) => fail(&e),
+            }
+        }
+        ["sentinel", "inspect", pid_str] => {
+            let Ok(pid) = pid_str.parse::<u32>() else {
+                return fail(&format!("PID inválido: {pid_str}"));
+            };
+            match sentinel::inspect_pid(pid) {
+                Ok((proc, flows)) => {
+                    println!(
+                        "{}",
+                        pretty(&serde_json::json!({
+                            "process": proc,
+                            "flows": flows,
+                        }))
+                    );
+                    ExitCode::SUCCESS
+                }
+                Err(e) => fail(&e),
+            }
+        }
+        ["sentinel", "scan", pid_str, rest @ ..] => {
+            let run = || -> Result<ScanReport, String> {
+                let pid = pid_str
+                    .parse::<u32>()
+                    .map_err(|_| format!("PID inválido: {pid_str}"))?;
+                let (positional, options) =
+                    split_options(rest, &["--hashes", "--rules", "--model"])?;
+                if !positional.is_empty() {
+                    return Err(USAGE.to_string());
+                }
+                let engines = engines(&options)?;
+                let (_, report) =
+                    sentinel::scan_pid_with(pid, Budget::default(), &isolation()?, &engines, None)?;
+                Ok(report)
+            };
+            match run() {
+                Ok(report) => {
+                    println!("{}", report.to_json());
+                    ExitCode::SUCCESS
+                }
+                Err(e) => fail(&e),
+            }
+        }
+        ["sentinel", "integrity"] => {
+            let report = sentinel::integrity::collect_integrity_posture();
+            println!("{}", pretty(&report));
+            ExitCode::SUCCESS
+        }
+        ["sentinel", "replay", xml_path] => {
+            let run = || -> Result<String, String> {
+                let xml = std::fs::read_to_string(Path::new(xml_path))
+                    .map_err(|e| format!("{xml_path}: {}", e.kind()))?;
+                let (host_id, boot_id) = sentinel::process::host_identity();
+                let batch = sentinel::timeline::replay_sysmon_xml(&xml, &host_id, boot_id, None)?;
+                let case = sentinel::correlation::build_investigation_case(
+                    "case-replay-1",
+                    None,
+                    &batch.events,
+                    &[],
+                );
+                Ok(case.to_json())
+            };
+            match run() {
+                Ok(json) => {
+                    println!("{json}");
                     ExitCode::SUCCESS
                 }
                 Err(e) => fail(&e),

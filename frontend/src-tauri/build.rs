@@ -1,8 +1,15 @@
 fn main() {
     // Comandos do app declarados: cada um vira uma permissão (`allow-scan-files`...) e a janela só
     // chama o que a capacidade dela libera (F4.4, ADR-014).
-    let manifest =
-        tauri_build::AppManifest::new().commands(&["scan_files", "history_list", "history_show"]);
+    let manifest = tauri_build::AppManifest::new().commands(&[
+        "scan_files",
+        "history_list",
+        "history_show",
+        "sentinel_snapshot",
+        "sentinel_inspect_pid",
+        "sentinel_scan_pid",
+        "sentinel_integrity",
+    ]);
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(manifest))
         .expect("falha ao gerar as permissões do app");
 }

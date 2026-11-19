@@ -1,4 +1,4 @@
-import { Archive, BookOpen, Cat, Crosshair, FolderKanban, LayoutGrid, Settings2 } from 'lucide-react'
+import { Activity, Archive, BookOpen, Cat, Crosshair, FolderKanban, LayoutGrid, Settings2, SlidersHorizontal } from 'lucide-react'
 
 export const navigationGroups = [
   {
@@ -12,7 +12,9 @@ export const navigationGroups = [
   {
     label: 'Ferramentas',
     items: [
+      { href: '#/sentinel', label: 'Sentinel', icon: Activity, key: 'sentinel' },
       { href: '#/knowledge', label: 'Biblioteca', icon: BookOpen, key: 'knowledge' },
+      { href: '#/studio', label: 'Studio', icon: SlidersHorizontal, key: 'studio' },
       { href: '#/quarentena', label: 'Quarentena', icon: Archive, key: 'quarentena' },
     ],
   },

@@ -8,6 +8,10 @@
     "dialog:allow-open",
     "allow-scan-files",
     "allow-history-list",
-    "allow-history-show"
+    "allow-history-show",
+    "allow-sentinel-snapshot",
+    "allow-sentinel-inspect-pid",
+    "allow-sentinel-scan-pid",
+    "allow-sentinel-integrity"
   ]
 }
