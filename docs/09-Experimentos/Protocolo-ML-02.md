@@ -73,3 +73,33 @@ Split `test` de cada subconjunto: as 12 semanas do `*_test.zip` (semanas 52 a 63
 - Cada subconjunto grava `test_unsealed.json`, com o commit e o SHA-256 do booster, antes de pontuar, e marca `done` com o hash do relatório no fim. Uma segunda execução depois de `done` é recusada.
 - Os relatórios ficam em `models/<modelo>/sealed_eval.json`.
 - Depois da abertura, o split `test` deixa de ser cego para estes modelos. Modelos futuros precisam de um novo teste temporal (semanas posteriores) ou de outro conjunto.
+
+## Resultado
+
+Teste aberto uma única vez a partir do commit `8b2198b`. Os registros `test_unsealed.json` dos três subconjuntos estão em `done`, com o hash de cada relatório. Os relatórios completos ficam em `models/<modelo>/sealed_eval.json`.
+
+| Modelo | Teste (maliciosos / benignos) | Ganho de recall (IC 95% semanal) | FPR (IC 95%) | PR-AUC | Aprovado |
+| --- | --- | --- | --- | --- | --- |
+| G1 Win64 | 60.000 / 59.993 | 87,2% (85,5–88,7%) | 0,09% (0,07–0,12%) | 0,998 | sim |
+| Win32 | 180.000 / 179.994 | 88,6% (87,4–89,8%) | 0,11% (0,10–0,13%) | 0,998 | sim |
+| .NET | 30.000 / 29.953 | 79,1% (78,2–80,0%) | 0,13% (0,10–0,18%) | 0,997 | sim |
+
+Recall por coorte (maliciosos):
+
+| Coorte | G1 | Win32 | .NET |
+| --- | --- | --- | --- |
+| Família vista no treino | 89,3% | 90,9% | 83,3% |
+| Família nova | 81,8% (1.519) | 65,4% (2.322) | 70,3% (704) |
+| Sem família | 80,3% | 73,2% | 59,2% |
+| TLSH igual ao treino | 85,0% (20) | 94,8% (77) | 86,7% (15) |
+| Mês 1 / 2 / 3 | 84,0 / 88,0 / 89,7% | 90,6 / 89,0 / 86,2% | 78,4 / 80,1 / 78,9% |
+
+FPR por mês: G1 de 0,06% a 0,12%; Win32 de 0,07% a 0,14%; .NET de 0,10% a 0,16%. Todos ficaram dentro do limite de 0,2%.
+
+**Leitura:**
+- No Win32 e no .NET, o FPR passou do teto de 0,1% calibrado no split de limiar. No Win32, ele sobe mês a mês (0,07%, 0,13%, 0,14%). É deriva temporal dentro da folga registrada, e indica que o limiar precisará ser recalibrado com dados mais novos.
+- Família nova é a coorte mais fraca do Win32 (65%) e do .NET (70%). Malware sem família conhecida também cai (59% no .NET).
+- A recall no teste ficou perto do TPR do split de limiar (G1 84,1%, Win32 86,7%, .NET 77,2%).
+- A calibração isotônica melhorou o Brier no Win32 (0,0198 para 0,0187) e no .NET (0,0224 para 0,0217); no G1 ficou igual (0,0145).
+- O ganho é sobre "nenhuma detecção" nos vetores, não sobre as regras YARA.
+- O split `test` deixou de ser cego para estes modelos.
