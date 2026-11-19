@@ -91,6 +91,9 @@ def main(argv: list[str] | None = None) -> int:
     calib_p.add_argument("--training-scope", required=True)
     calib_p.add_argument("--low-fnr", type=float, default=0.01, help="Fração de maliciosos abaixo da faixa")
 
+    sim_p = sub.add_parser("audit-similarity", help="ML-01: grupos proibidos, famílias e TLSH entre splits")
+    sim_p.add_argument("--splits-dir", type=Path, required=True)
+
     dom_p = sub.add_parser("eval-domain", help="H4: FP nos benignos do EXP-09 e recall no challenge, por domínio")
     dom_p.add_argument("manifest", type=Path)
     dom_p.add_argument("--pe-kind", default="PE32", choices=["PE32", "PE64", "DOTNET"])
@@ -170,6 +173,13 @@ def main(argv: list[str] | None = None) -> int:
         )
         print(json.dumps(report, indent=2))
         return 0
+
+    if args.cmd == "audit-similarity":
+        from cerberus_lab.evaluation.similarity_audit import run_similarity_audit
+
+        report = run_similarity_audit(args.splits_dir)
+        print(json.dumps(report, indent=2, ensure_ascii=False))
+        return 0 if report["passed"] else 1
 
     if args.cmd == "eval-domain":
         from cerberus_lab.evaluation.domain_eval import run_domain_eval

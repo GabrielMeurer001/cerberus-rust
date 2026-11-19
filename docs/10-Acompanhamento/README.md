@@ -80,7 +80,8 @@ Caixas marcadas indicam entregas ou verificações com evidência registrada, de
 - [x] **H4 · Win32** Modelo LightGBM para PE de 32 bits treinado no EMBER2024 Win32, um modelo por domínio no núcleo (`--model` repetido). No challenge Win32, 38% de recall no limiar; nos benignos de jogos, 5 FP em 18.526 PE32 nativos (AutoHotkey, desinstalador NSIS do Unity, proxy de injeção do Mod Organizer 2) e 0 em 20.390 .NET. Em shadow. [EXP-10](../09-Experimentos/Modelo-Win32.md)
 - [x] **H4 · calibração e faixa** Tabela isotônica e faixa de revisão nos manifestos do G1 e do Win32, sem retreinar (`cerberus-lab calibrate`). O núcleo mostra a probabilidade calibrada e a faixa, e a faixa virou gatilho do perfil inteligente. [ADR-015](../08-ADRs/ADR-015-Classificador-Estatico.md) · [EXP-10](../09-Experimentos/Modelo-Win32.md)
 - [x] **H4 · .NET** Modelo LightGBM para PE .NET treinado no EMBER2024 Dot_Net, calibrado, com domínio `dotnet` no núcleo: PE .NET de 32 ou 64 bits só vai para ele. No challenge .NET, 60% de recall no limiar, contra 0,1% do Win32; nos benignos, 1 FP em 23.861 .NET (processo auxiliar do launcher Hydra). Em shadow. [EXP-11](../09-Experimentos/Modelo-DotNet.md)
-- [ ] **H4 · resto** Fechar `ML-01..03`, G2/G3 só com ganho pareado.
+- [x] **H4 · ML-01 e ML-03** Auditoria de similaridade e proveniência nos três subconjuntos (0 grupos proibidos), reprodução bit a bit da inferência, treino reproduzível, overhead de p95 de 8% depois de acelerar a extração e paralelizá-la no worker. [EXP-12](../09-Experimentos/Fechamento-ML.md)
+- [ ] **H4 · resto** `ML-02` (bloqueado: braço sem ML não mensurável sem binários maliciosos; decisão do dono), G2/G3 só com ganho pareado.
 - [ ] **H5 a H9** capa e FLOSS, Structure e fusão, emulação, LLM e relatórios de laboratório, cada um com seu gate no plano.
 
 ### P2 · Health e sensores — planejada

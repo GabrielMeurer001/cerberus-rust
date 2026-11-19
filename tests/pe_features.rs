@@ -6,6 +6,7 @@ mod common;
 
 use cerberus::parsers::pe_features::{DIM, GROUPS, MISSING, extract};
 use common::{minimal_pe64, own_binary};
+use sha2::Digest;
 
 fn is_missing(col: usize) -> bool {
     MISSING.iter().any(|&(s, e)| (s..e).contains(&col))
@@ -72,6 +73,7 @@ fn t_feat_04_paridade_com_thrember() {
     let path = std::env::var("CERBERUS_PARIDADE").expect("T-FEAT-04: defina CERBERUS_PARIDADE");
     let text = std::fs::read_to_string(&path).expect("T-FEAT-04: JSONL ilegível");
     let mut files = 0;
+    let mut stale = 0;
     let mut bad_files = Vec::new();
     let mut by_group: std::collections::BTreeMap<&str, usize> = Default::default();
     for line in text.lines().filter(|l| !l.trim().is_empty()) {
@@ -87,6 +89,18 @@ fn t_feat_04_paridade_com_thrember() {
         let Ok(bytes) = std::fs::read(&file) else {
             continue;
         };
+        // Arquivo trocado desde o oráculo (atualização do Windows): o vetor antigo não vale.
+        let sha = sha2::Sha256::digest(&bytes)
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect::<String>();
+        if row["sha256"]
+            .as_str()
+            .is_some_and(|h| !h.eq_ignore_ascii_case(&sha))
+        {
+            stale += 1;
+            continue;
+        }
         files += 1;
         let got = match extract(&bytes) {
             Ok(v) => v,
@@ -121,7 +135,7 @@ fn t_feat_04_paridade_com_thrember() {
         }
     }
     println!(
-        "T-FEAT-04: {files} arquivos, {} divergentes",
+        "T-FEAT-04: {files} arquivos, {} divergentes, {stale} mudaram desde o oráculo",
         bad_files.len()
     );
     println!("arquivos divergentes por grupo: {by_group:?}");

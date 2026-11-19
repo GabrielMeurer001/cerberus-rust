@@ -75,46 +75,55 @@ pub fn analyze_object(
         subject.sha256 = Some(format!("{:x}", Sha256::digest(bytes)));
     }
     classify_format(&mut subject, name, bytes, out);
-    if let Some(scanner) = expansion.scanner.as_deref_mut() {
-        scanner.scan(&mut subject, bytes, out);
-    }
-
-    let index = out.subjects.len();
-    out.subjects.push(subject.clone());
-    subject.read_status = match subject.format {
-        Format::Unknown => {
-            subject.gaps.push("formato não suportado".to_string());
-            ReadStatus::Unsupported
-        }
-        Format::Pe => {
-            let outcome = pe::analyze(
-                bytes,
-                pe::PeBudget {
-                    max_imports: budget.max_imports,
-                },
-            );
-            subject.gaps.extend(outcome.gaps);
-            subject.pe = outcome.info;
-            if expansion.features && out.features.len() < MAX_FEATURE_VECTORS {
-                // Falha do extrator vira abstenção no núcleo, não lacuna de leitura.
-                if let Ok(v) = run_guarded("features", "extrator de features abortou", || {
+    let want_features = subject.format == Format::Pe
+        && expansion.features
+        && out.features.len() < MAX_FEATURE_VECTORS;
+    std::thread::scope(|scope| {
+        // O vetor só lê `bytes`: corre junto com o YARA e a leitura do PE (ML-03, latência).
+        // Falha do extrator vira abstenção no núcleo, não lacuna de leitura.
+        let features = want_features.then(|| {
+            scope.spawn(move || {
+                run_guarded("features", "extrator de features abortou", || {
                     pe_features::extract(bytes)
-                }) {
+                })
+            })
+        });
+        if let Some(scanner) = expansion.scanner.as_deref_mut() {
+            scanner.scan(&mut subject, bytes, out);
+        }
+
+        let index = out.subjects.len();
+        out.subjects.push(subject.clone());
+        subject.read_status = match subject.format {
+            Format::Unknown => {
+                subject.gaps.push("formato não suportado".to_string());
+                ReadStatus::Unsupported
+            }
+            Format::Pe => {
+                let outcome = pe::analyze(
+                    bytes,
+                    pe::PeBudget {
+                        max_imports: budget.max_imports,
+                    },
+                );
+                subject.gaps.extend(outcome.gaps);
+                subject.pe = outcome.info;
+                if let Some(Ok(Ok(v))) = features.map(|h| h.join()) {
                     out.features.push(FeatureVector {
                         subject_id: subject.subject_id.clone(),
                         values: v.into_iter().map(|x| (!x.is_nan()).then_some(x)).collect(),
                     });
                 }
+                outcome.read_status
             }
-            outcome.read_status
-        }
-        Format::Zip => zip::analyze(&mut subject, bytes, depth, budget, expansion, out),
-        Format::SevenZip => sevenz::analyze(&mut subject, bytes, depth, budget, expansion, out),
-        Format::Rar => rar::analyze(&mut subject, bytes, depth, budget, expansion, out),
-    };
-    let status = subject.read_status;
-    out.subjects[index] = subject;
-    status
+            Format::Zip => zip::analyze(&mut subject, bytes, depth, budget, expansion, out),
+            Format::SevenZip => sevenz::analyze(&mut subject, bytes, depth, budget, expansion, out),
+            Format::Rar => rar::analyze(&mut subject, bytes, depth, budget, expansion, out),
+        };
+        let status = subject.read_status;
+        out.subjects[index] = subject;
+        status
+    })
 }
 
 /// Registra uma entrada de contêiner: cria o filho, avisa nome repetido e analisa o conteúdo sob

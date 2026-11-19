@@ -30,6 +30,8 @@ uv run cerberus-lab eval-domain ../models/lgbm-ember2024-win32-g1/manifest.json 
 # H4 · calibração isotônica e faixa de revisão no manifesto, sem retreinar:
 uv run cerberus-lab calibrate ../models/lgbm-ember2024-g1/manifest.json --splits-dir ../corpus/local/ember2024/splits_v1 --training-scope ember2024/Win64_train
 uv run cerberus-lab calibrate ../models/lgbm-ember2024-win32-g1/manifest.json --splits-dir ../corpus/local/ember2024/splits_win32_v1 --training-scope ember2024/Win32_train
+# ML-01 (EXP-12): grupos proibidos, famílias e TLSH entre splits, sem abrir scores do teste:
+uv run cerberus-lab audit-similarity --splits-dir ../corpus/local/ember2024/splits_v1
 # H4 · .NET (EXP-11): download conferido (~1,2 GB), splits, modelo dotnet, calibração e avaliação por domínio:
 uv run cerberus-lab ingest --download --subset Dot_Net
 uv run cerberus-lab materialize --subset Dot_Net --workers 6 --out-dir ../corpus/local/ember2024/splits_dotnet_v1

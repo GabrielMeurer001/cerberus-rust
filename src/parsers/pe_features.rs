@@ -56,8 +56,9 @@ pub const MISSING: [(usize, usize); 3] = [
 pub fn extract(data: &[u8]) -> Result<Vec<f32>, String> {
     let pe = Pe::parse(data)?;
     let mut v = vec![0f32; DIM];
-    general(data, &mut v[GENERAL..HISTOGRAM]);
-    histogram(data, &mut v[HISTOGRAM..BYTEENTROPY]);
+    let counts = byte_counts(data);
+    general(data, &counts, &mut v[GENERAL..HISTOGRAM]);
+    histogram(&counts, &mut v[HISTOGRAM..BYTEENTROPY]);
     byteentropy(data, &mut v[BYTEENTROPY..STRINGS]);
     strings(data, &mut v[STRINGS..HEADER]);
     pe.header(&mut v[HEADER..SECTION]);
@@ -74,20 +75,19 @@ pub fn extract(data: &[u8]) -> Result<Vec<f32>, String> {
 
 // ---------------------------------------------------------------- grupos sem PE
 
-fn general(data: &[u8], out: &mut [f32]) {
+fn general(data: &[u8], counts: &[u64; 256], out: &mut [f32]) {
     out[0] = data.len() as f32;
-    out[1] = entropy_h(data) as f32;
+    out[1] = entropy_from_counts(data, counts) as f32;
     out[2] = 1.0;
     for i in 0..4 {
         out[3 + i] = data.get(i).copied().unwrap_or(0) as f32;
     }
 }
 
-fn histogram(data: &[u8], out: &mut [f32]) {
-    let mut counts = [0f32; 256];
-    for &b in data {
-        counts[b as usize] += 1.0;
-    }
+/// Contagem inteira convertida para f32 no fim, como `np.bincount(...).astype(float32)`: acumular
+/// em f32 saturaria em 2^24 ocorrências do mesmo byte.
+fn histogram(counts: &[u64; 256], out: &mut [f32]) {
+    let counts = counts.map(|n| n as f32);
     normalize(&counts, out);
 }
 
@@ -95,31 +95,33 @@ fn byteentropy(data: &[u8], out: &mut [f32]) {
     const WINDOW: usize = 2048;
     const STEP: usize = 1024;
     let mut hist = [0u64; 256];
-    let mut add_block = |block: &[u8]| {
-        let mut c = [0u64; 16];
-        for &b in block {
-            c[(b >> 4) as usize] += 1;
-        }
+    let mut add_block = |c: [u64; 16]| {
         // p usa a janela inteira mesmo quando o bloco é menor, como no extrator de referência.
-        let terms: Vec<f32> = c
-            .iter()
-            .filter(|&&n| n > 0)
-            .map(|&n| {
-                let p = n as f32 / WINDOW as f32;
-                -p * p.log2()
-            })
-            .collect();
-        let h = np_sum(&terms) * 2.0;
+        let mut terms = [0f32; 16];
+        let mut m = 0;
+        for &n in c.iter().filter(|&&n| n > 0) {
+            let p = n as f32 / WINDOW as f32;
+            terms[m] = -p * p.log2();
+            m += 1;
+        }
+        let h = np_sum(&terms[..m]) * 2.0;
         let bin = ((h * 2.0) as usize).min(15);
         for (j, n) in c.iter().enumerate() {
             hist[bin * 16 + j] += n;
         }
     };
     if data.len() < WINDOW {
-        add_block(data);
+        add_block(nibble_counts(data));
     } else {
-        for start in (0..=data.len() - WINDOW).step_by(STEP) {
-            add_block(&data[start..start + WINDOW]);
+        // Janela de 2 passos: cada janela soma as contagens de dois blocos de `STEP` bytes.
+        let blocks: Vec<[u64; 16]> = data
+            .as_chunks::<STEP>()
+            .0
+            .iter()
+            .map(|b| nibble_counts(b))
+            .collect();
+        for k in 0..=(data.len() - WINDOW) / STEP {
+            add_block(std::array::from_fn(|j| blocks[k][j] + blocks[k + 1][j]));
         }
     }
     let counts: Vec<f32> = hist.iter().map(|&n| n as f32).collect();
@@ -1037,17 +1039,58 @@ fn subsystem_index(subsystem: u16) -> usize {
 // ---------------------------------------------------------------- utilitários numéricos
 
 /// `entropy_H` do pefile: f64, `math.log(p, 2)` e soma na ordem da primeira ocorrência.
+/// Contagem de bytes em quatro tabelas, para incrementos do mesmo valor não esperarem um ao outro.
+fn byte_counts(data: &[u8]) -> [u64; 256] {
+    let mut t = [[0u64; 256]; 4];
+    let (chunks, tail) = data.as_chunks::<4>();
+    for c in chunks {
+        t[0][c[0] as usize] += 1;
+        t[1][c[1] as usize] += 1;
+        t[2][c[2] as usize] += 1;
+        t[3][c[3] as usize] += 1;
+    }
+    for &b in tail {
+        t[0][b as usize] += 1;
+    }
+    std::array::from_fn(|i| t[0][i] + t[1][i] + t[2][i] + t[3][i])
+}
+
+/// Contagem dos nibbles altos (`byte >> 4`), também em quatro tabelas.
+fn nibble_counts(data: &[u8]) -> [u64; 16] {
+    let mut t = [[0u64; 16]; 4];
+    let (chunks, tail) = data.as_chunks::<4>();
+    for c in chunks {
+        t[0][(c[0] >> 4) as usize] += 1;
+        t[1][(c[1] >> 4) as usize] += 1;
+        t[2][(c[2] >> 4) as usize] += 1;
+        t[3][(c[3] >> 4) as usize] += 1;
+    }
+    for &b in tail {
+        t[0][(b >> 4) as usize] += 1;
+    }
+    std::array::from_fn(|i| t[0][i] + t[1][i] + t[2][i] + t[3][i])
+}
+
 pub(super) fn entropy_h(data: &[u8]) -> f64 {
+    entropy_from_counts(data, &byte_counts(data))
+}
+
+/// Entropia somada na ordem da primeira ocorrência de cada byte, como o pefile.
+fn entropy_from_counts(data: &[u8], counts: &[u64; 256]) -> f64 {
     if data.is_empty() {
         return 0.0;
     }
-    let mut counts = [0u64; 256];
-    let mut order = Vec::with_capacity(256);
+    let distinct = counts.iter().filter(|&&n| n > 0).count();
+    let mut seen = [false; 256];
+    let mut order = Vec::with_capacity(distinct);
     for &b in data {
-        if counts[b as usize] == 0 {
+        if !seen[b as usize] {
+            seen[b as usize] = true;
             order.push(b);
+            if order.len() == distinct {
+                break;
+            }
         }
-        counts[b as usize] += 1;
     }
     let len = data.len() as f64;
     let ln2 = 2f64.ln();
@@ -1181,6 +1224,28 @@ mod tests {
             murmur3_32(b"The quick brown fox jumps over the lazy dog", 0),
             0x2E4F_F723
         );
+    }
+
+    #[test]
+    fn t_feat_06_contagens_rapidas_batem_com_a_contagem_simples() {
+        let data: Vec<u8> = (0..10_007u32).map(|i| (i * 7919 % 251) as u8).collect();
+        let mut simple = [0u64; 256];
+        let mut nib = [0u64; 16];
+        for &b in &data {
+            simple[b as usize] += 1;
+            nib[(b >> 4) as usize] += 1;
+        }
+        assert_eq!(byte_counts(&data), simple);
+        assert_eq!(nibble_counts(&data), nib);
+        assert_eq!(entropy_h(&[]), 0.0);
+        // Mais de 2^24 do mesmo byte: a contagem inteira não satura como um acumulador f32.
+        let mut big = vec![0u8; (1 << 24) + 3];
+        big[0] = 1;
+        let mut out = [0f32; 256];
+        histogram(&byte_counts(&big), &mut out);
+        let total = big.len() as f32;
+        assert_eq!(out[0], ((1u64 << 24) + 2) as f32 / total);
+        assert_eq!(out[1], 1.0 / total);
     }
 
     #[test]
