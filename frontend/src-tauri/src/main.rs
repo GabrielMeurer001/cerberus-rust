@@ -26,6 +26,7 @@ fn engines() -> Result<Engines, String> {
             "cerberus-base.yar".to_string(),
             RULES.to_string(),
         )])?),
+        model: None,
     })
 }
 
