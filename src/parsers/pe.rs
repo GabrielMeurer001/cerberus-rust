@@ -1,7 +1,8 @@
 //! Leitura estática de PE. Bytes são dados inertes: nada é carregado, mapeado como código ou executado.
 
 use crate::domain::contract::{
-    ImportedLibrary, Overlay, PeAnomaly, PeInfo, ReadStatus, SectionInfo,
+    HIGH_ENTROPY_MILLI, IMAGE_SCN_MEM_EXECUTE, ImportedLibrary, Overlay, PeAnomaly, PeInfo,
+    ReadStatus, SectionInfo,
 };
 
 use super::pe_features::entropy_h;
@@ -9,12 +10,8 @@ use super::run_guarded;
 
 pub const PE_PARSER: &str = "goblin 0.10";
 
-/// Entropia, em milésimos de bit por byte, acima da qual a seção conta como `HighEntropySection`.
-/// shortcut: limiar fixo provisório, recalibrar com o Gaming Benchmark (EXP-09).
-pub const HIGH_ENTROPY_MILLI: u16 = 7200;
 /// Seções menores que isto não entram na anomalia de entropia: poucos bytes dão entropia instável.
 const MIN_ENTROPY_BYTES: usize = 512;
-const IMAGE_SCN_MEM_EXECUTE: u32 = 0x2000_0000;
 const IMAGE_SCN_MEM_WRITE: u32 = 0x8000_0000;
 
 /// Limites aplicados ao conteúdo já carregado em memória.
@@ -31,11 +28,23 @@ pub struct PeOutcome {
 
 pub fn analyze(bytes: &[u8], budget: PeBudget) -> PeOutcome {
     // Defesa em profundidade: um pânico no parser vira falha do item, não do núcleo.
-    let pe = match run_guarded("PE inválido", "parser PE abortou ao ler a entrada", || {
-        goblin::pe::PE::parse(bytes)
-    }) {
+    let parse = |b| {
+        run_guarded("PE inválido", "parser PE abortou ao ler a entrada", || {
+            goblin::pe::PE::parse(b)
+        })
+    };
+    let patched;
+    let pe = match parse(bytes) {
         Ok(pe) => pe,
-        Err(gap) => return failure(gap),
+        // Protetores deixam .pdata ou callbacks TLS fora do arquivo. O Cerberus não usa essas
+        // tabelas, então elas não podem derrubar a leitura do resto do PE (EXP-09).
+        Err(gap) => {
+            patched = without_unused_directories(bytes);
+            match patched.as_deref().map(parse) {
+                Some(Ok(pe)) => pe,
+                _ => return failure(gap),
+            }
+        }
     };
 
     let mut gaps = Vec::new();
@@ -174,6 +183,21 @@ pub fn analyze(bytes: &[u8], budget: PeBudget) -> PeOutcome {
         }),
         gaps,
     }
+}
+
+/// Cópia com os diretórios de exceções (3) e TLS (9) zerados; o resto segue em modo estrito.
+/// `with_parse_tls_data(false)` do goblin 0.10 não é respeitado, daí a cópia.
+fn without_unused_directories(bytes: &[u8]) -> Option<Vec<u8>> {
+    let lfanew = u32::from_le_bytes(bytes.get(0x3C..0x40)?.try_into().ok()?) as usize;
+    let opt = lfanew.checked_add(24)?;
+    let magic = u16::from_le_bytes(bytes.get(opt..opt + 2)?.try_into().ok()?);
+    let dirs = opt + if magic == 0x20B { 112 } else { 96 };
+    bytes.get(dirs..dirs + 10 * 8)?;
+    let mut copy = bytes.to_vec();
+    for index in [3, 9] {
+        copy[dirs + index * 8..dirs + index * 8 + 8].fill(0);
+    }
+    Some(copy)
 }
 
 fn failure(gap: String) -> PeOutcome {

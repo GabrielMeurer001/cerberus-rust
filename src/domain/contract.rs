@@ -195,6 +195,12 @@ pub struct Overlay {
     pub only_certificate: bool,
 }
 
+/// Entropia, em milésimos de bit por byte, acima da qual a seção conta como `HighEntropySection`.
+/// shortcut: limiar fixo provisório, recalibrar com o Gaming Benchmark (EXP-09).
+pub const HIGH_ENTROPY_MILLI: u16 = 7200;
+/// Bit de seção executável em `SectionInfo::characteristics`.
+pub const IMAGE_SCN_MEM_EXECUTE: u32 = 0x2000_0000;
+
 /// Anomalia estrutural de PE (desde 0.9.0). Jogos e instaladores legítimos também as têm.
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]

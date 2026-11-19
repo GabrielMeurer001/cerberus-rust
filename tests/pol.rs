@@ -1,7 +1,9 @@
 //! Área POL — política de classificação. Catálogo: docs/06-Qualidade/Catalogo-de-Testes.md
 
 use cerberus::domain::contract::*;
-use cerberus::domain::policy::{assess, propagate_to_containers};
+use cerberus::domain::policy::{
+    FEW_IMPORTS, MlSignal, assess, deep_analysis_trigger, propagate_to_containers,
+};
 
 fn subject_with(id: &str, parent: Option<&str>, status: ReadStatus) -> Subject {
     Subject {
@@ -315,6 +317,169 @@ fn t_pol_03_score_do_classificador_nao_decide_em_shadow() {
         assert!(
             finding.evidence_refs.contains(&"e-ml".to_string()),
             "T-POL-03: {name}: score fora das referências"
+        );
+    }
+}
+
+#[test]
+fn t_pol_04_roteador_so_aprofunda_com_gatilho() {
+    // PE nativo comum: imports suficientes, leitura completa, sem anomalia.
+    let plain_pe = |status: ReadStatus| {
+        let mut s = subject(status);
+        s.pe = Some(PeInfo {
+            is_64: true,
+            imports: vec![ImportedLibrary {
+                dll: "kernel32.dll".into(),
+                functions: (0..=FEW_IMPORTS).map(|i| format!("F{i}")).collect(),
+            }],
+            ..PeInfo::default()
+        });
+        s
+    };
+    let with_pe = |edit: fn(&mut PeInfo)| {
+        let mut s = plain_pe(ReadStatus::Complete);
+        edit(s.pe.as_mut().unwrap());
+        s
+    };
+    let mut not_pe = plain_pe(ReadStatus::Complete);
+    not_pe.format = Format::Zip;
+    let packing = vec![evidence("e1", "s0", Some(Indicator::PackingPattern))];
+    let other_subject = vec![evidence("e1", "s9", Some(Indicator::PackingPattern))];
+    let none: Vec<Evidence> = Vec::new();
+
+    // (caso, objeto, evidências, sinal do ML, motivo esperado)
+    type Case<'a> = (&'a str, Subject, &'a [Evidence], MlSignal, Option<&'a str>);
+    let cases: Vec<Case> = vec![
+        (
+            "pe-comum-sem-gatilho",
+            plain_pe(ReadStatus::Complete),
+            &none,
+            MlSignal::Below,
+            None,
+        ),
+        (
+            "pe-comum-sem-modelo",
+            plain_pe(ReadStatus::Complete),
+            &none,
+            MlSignal::Absent,
+            None,
+        ),
+        (
+            "regra-de-empacotamento",
+            plain_pe(ReadStatus::Complete),
+            &packing,
+            MlSignal::Below,
+            Some("regra de empacotamento"),
+        ),
+        (
+            "empacotamento-de-outro-objeto-nao-conta",
+            plain_pe(ReadStatus::Complete),
+            &other_subject,
+            MlSignal::Below,
+            None,
+        ),
+        (
+            "ml-acima-do-limiar",
+            plain_pe(ReadStatus::Complete),
+            &none,
+            MlSignal::Above,
+            Some("classificador acima do limiar"),
+        ),
+        (
+            "ml-absteve-se-nao-aciona",
+            plain_pe(ReadStatus::Complete),
+            &none,
+            MlSignal::Abstained,
+            None,
+        ),
+        (
+            "entropia-alta-em-secao-executavel",
+            with_pe(|pe| {
+                pe.anomalies = vec![PeAnomaly::HighEntropySection];
+                pe.sections = vec![SectionInfo {
+                    name: "UPX1".into(),
+                    characteristics: IMAGE_SCN_MEM_EXECUTE,
+                    entropy_milli: Some(7_900),
+                    ..SectionInfo::default()
+                }];
+            }),
+            &none,
+            MlSignal::Below,
+            Some("anomalia estrutural"),
+        ),
+        (
+            "entropia-alta-so-em-recurso-nao-aciona",
+            with_pe(|pe| {
+                pe.anomalies = vec![PeAnomaly::HighEntropySection];
+                pe.sections = vec![SectionInfo {
+                    name: ".rsrc".into(),
+                    characteristics: 0x4000_0040,
+                    entropy_milli: Some(7_500),
+                    ..SectionInfo::default()
+                }];
+            }),
+            &none,
+            MlSignal::Below,
+            None,
+        ),
+        (
+            "secao-gravavel-e-executavel",
+            with_pe(|pe| pe.anomalies = vec![PeAnomaly::WritableExecutableSection]),
+            &none,
+            MlSignal::Below,
+            Some("anomalia estrutural"),
+        ),
+        (
+            "overlay-sozinho-nao-aciona",
+            with_pe(|pe| pe.anomalies = vec![PeAnomaly::OverlayPresent]),
+            &none,
+            MlSignal::Below,
+            None,
+        ),
+        (
+            "poucos-imports",
+            with_pe(|pe| pe.imports.clear()),
+            &none,
+            MlSignal::Below,
+            Some("poucos imports"),
+        ),
+        (
+            "dotnet-com-poucos-imports-nao-aciona",
+            with_pe(|pe| {
+                pe.imports.clear();
+                pe.is_dotnet = true;
+            }),
+            &none,
+            MlSignal::Below,
+            None,
+        ),
+        (
+            "leitura-incompleta",
+            plain_pe(ReadStatus::Partial),
+            &none,
+            MlSignal::Below,
+            Some("leitura incompleta"),
+        ),
+        (
+            "nao-pe-nunca-aciona",
+            not_pe,
+            &packing,
+            MlSignal::Above,
+            None,
+        ),
+        (
+            "empacotamento-vem-antes-do-ml",
+            plain_pe(ReadStatus::Complete),
+            &packing,
+            MlSignal::Above,
+            Some("regra de empacotamento"),
+        ),
+    ];
+    for (name, subject, evidence, ml, expected) in cases {
+        assert_eq!(
+            deep_analysis_trigger(&subject, evidence, ml),
+            expected,
+            "T-POL-04/{name}"
         );
     }
 }

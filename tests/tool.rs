@@ -362,6 +362,8 @@ fn t_tool_03_perfil_completo_registra_estagio_sem_mudar_avaliacao() {
     let tools = ToolSet {
         root: root.clone(),
         specs: vec![spec("die", &["eco", "{input}"], &hash)],
+        smart: false,
+        max_routed: 0,
     };
     let before = scan_paths_with(&refs, Budget::default(), &worker, &Engines::default());
     let after = scan_paths_with_tools(
@@ -418,6 +420,123 @@ fn t_tool_03_perfil_completo_registra_estagio_sem_mudar_avaliacao() {
         assert_eq!(
             b.assessment, a.assessment,
             "T-TOOL-03/{}: shadow mudou a avaliação",
+            a.subject_id
+        );
+    }
+}
+
+#[cfg(windows)]
+#[test]
+fn t_tool_04_perfil_inteligente_so_aprofunda_com_gatilho_e_teto() {
+    let (root, hash) = root_with_fake("t-tool-04", "die");
+    let dir = std::env::temp_dir().join(format!(
+        "cerberus-t-tool-04-arquivos-{}",
+        std::process::id()
+    ));
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut second = common::minimal_pe64();
+    second[0x300] = 1; // outro conteúdo, mesmo gatilho
+    let files = [
+        ("cerberus.exe", own_binary()),
+        ("sem-imports.exe", common::minimal_pe64()),
+        ("sem-imports-2.exe", second),
+        ("leia.txt", b"texto inerte".to_vec()),
+    ];
+    let paths: Vec<PathBuf> = files
+        .iter()
+        .map(|(n, c)| {
+            let p = dir.join(n);
+            std::fs::write(&p, c).unwrap();
+            p
+        })
+        .collect();
+    let refs: Vec<&Path> = paths.iter().map(PathBuf::as_path).collect();
+    let worker = Isolation::Worker(PathBuf::from(env!("CARGO_BIN_EXE_cerberus")));
+    let tools = ToolSet {
+        root: root.clone(),
+        specs: vec![spec("die", &["eco", "{input}"], &hash)],
+        smart: true,
+        max_routed: 1,
+    };
+    let before = scan_paths_with(&refs, Budget::default(), &worker, &Engines::default());
+    let after = scan_paths_with_tools(
+        &refs,
+        Budget::default(),
+        &worker,
+        &Engines::default(),
+        Some(&tools),
+    );
+    // Orçamento de leitura menor que o binário: ele fica parcial e grande demais para a ferramenta.
+    let small = Budget {
+        max_parse_bytes: 64 * 1024,
+        ..Budget::default()
+    };
+    let large = scan_paths_with_tools(
+        &refs[..1],
+        small,
+        &worker,
+        &Engines::default(),
+        Some(&tools),
+    );
+    std::fs::remove_dir_all(&dir).ok();
+    std::fs::remove_dir_all(&root).ok();
+    let large_stage = large.subjects[0]
+        .stages
+        .iter()
+        .find(|r| r.stage == "die")
+        .unwrap();
+    assert_eq!(
+        large_stage.status,
+        StageStatus::BudgetExceeded,
+        "T-TOOL-04/arquivo-acima-do-orcamento: {:?}",
+        large_stage.detail
+    );
+
+    let stage = |id: &str| {
+        after
+            .subjects
+            .iter()
+            .find(|s| s.subject_id == id)
+            .and_then(|s| s.stages.iter().find(|r| r.stage == "die"))
+            .map(|r| (r.status, r.detail.clone().unwrap_or_default()))
+            .unwrap_or_else(|| panic!("T-TOOL-04/{id}: sem estágio"))
+    };
+    // (caso, objeto, estado esperado, trecho do motivo)
+    let cases = [
+        (
+            "pe-sem-gatilho-nao-aprofunda",
+            "s0",
+            StageStatus::NotApplicable,
+            "nenhum gatilho",
+        ),
+        (
+            "poucos-imports-aprofunda",
+            "s1",
+            StageStatus::Completed,
+            "acionada por poucos imports",
+        ),
+        (
+            "teto-do-perfil-esgotado",
+            "s2",
+            StageStatus::BudgetExceeded,
+            "orçamento de 1",
+        ),
+        (
+            "texto-nao-aplicavel",
+            "s3",
+            StageStatus::NotApplicable,
+            "formato",
+        ),
+    ];
+    for (name, id, status, fragment) in cases {
+        let (got, detail) = stage(id);
+        assert_eq!(got, status, "T-TOOL-04/{name}: {detail}");
+        assert!(detail.contains(fragment), "T-TOOL-04/{name}: {detail}");
+    }
+    for (b, a) in before.findings.iter().zip(&after.findings) {
+        assert_eq!(
+            b.assessment, a.assessment,
+            "T-TOOL-04/{}: roteador mudou a avaliação",
             a.subject_id
         );
     }

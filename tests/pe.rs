@@ -17,9 +17,18 @@ fn t_pe_01_pe_valido_reconhecido() {
     let mut dll = minimal_pe64();
     put16(&mut dll, COFF + 18, 0x2022);
     // (caso, bytes, é DLL, seções mínimas, exige import de kernel32)
-    let cases: [(&str, Vec<u8>, bool, usize, bool); 3] = [
+    // Exceções ou TLS fora das seções, como em executáveis protegidos de launchers (EXP-09).
+    let mut pdata_fora = minimal_pe64();
+    put32(&mut pdata_fora, OPT + 136, 0x5000);
+    put32(&mut pdata_fora, OPT + 140, 12);
+    let mut tls_fora = minimal_pe64();
+    put32(&mut tls_fora, OPT + 112 + 9 * 8, 0x5000);
+    put32(&mut tls_fora, OPT + 112 + 9 * 8 + 4, 40);
+    let cases: [(&str, Vec<u8>, bool, usize, bool); 5] = [
         ("pe64-minimo-sintetico", minimal_pe64(), false, 1, false),
         ("dll-minima-sintetica", dll, true, 1, false),
+        ("excecoes-fora-das-secoes", pdata_fora, false, 1, false),
+        ("tls-fora-das-secoes", tls_fora, false, 1, false),
         ("binario-do-proprio-cerberus", own_binary(), false, 2, true),
     ];
     for (name, bytes, is_dll, min_sections, needs_kernel32) in cases {

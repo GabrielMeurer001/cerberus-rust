@@ -82,11 +82,6 @@ pub struct Model {
 }
 
 impl Model {
-    /// Origem das evidências deste modelo no relatório.
-    pub fn id(&self) -> &str {
-        &self.id
-    }
-
     /// Valida manifesto e modelo. Recusa esquema de features diferente, hash divergente, árvore
     /// malformada e nó que use coluna não reproduzida em Rust (`MISSING`).
     pub fn parse(manifest: &[u8], booster: &[u8]) -> Result<Self, String> {
@@ -149,15 +144,52 @@ impl Model {
         Some(1.0 / (1.0 + (-self.sigmoid * raw).exp()))
     }
 
+    /// Score do PE ou o motivo da abstenção. O modelo só cobre PE32+ (EMBER2024 Win64).
+    fn outcome(&self, s: &Subject, features: &[FeatureVector]) -> Result<f64, &'static str> {
+        let vector = features.iter().find(|f| f.subject_id == s.subject_id);
+        match (&s.pe, vector) {
+            (None, _) => Err("estrutura PE não lida"),
+            (Some(pe), _) if !pe.is_64 => {
+                Err("PE de 32 bits fora do domínio do modelo (EMBER2024 Win64)")
+            }
+            (_, None) => Err("vetor de features indisponível para este PE"),
+            (_, Some(f)) => {
+                let x: Vec<f32> = f.values.iter().map(|v| v.unwrap_or(f32::NAN)).collect();
+                self.score(&x)
+                    .ok_or("vetor de features com dimensão inesperada")
+            }
+        }
+    }
+
+    /// Score acima do limiar operacional; `None` quando o modelo se absteve (ADR-018).
+    pub fn above_threshold(&self, s: &Subject, features: &[FeatureVector]) -> Option<bool> {
+        self.outcome(s, features).ok().map(|p| p >= self.threshold)
+    }
+
     /// Uma evidência por PE: score (inferência com `ml_score`) ou abstenção (observação sem
-    /// indicador). O modelo só cobre PE32+ (EMBER2024 Win64); fora disso não há score.
+    /// indicador).
     pub fn apply(&self, subjects: &[Subject], features: &[FeatureVector]) -> Vec<Evidence> {
         subjects
             .iter()
             .filter(|s| s.format == Format::Pe)
             .map(|s| {
-                let vector = features.iter().find(|f| f.subject_id == s.subject_id);
-                let evidence = |category, description: String, indicator| Evidence {
+                let (category, description, indicator) = match self.outcome(s, features) {
+                    Err(why) => (
+                        EvidenceCategory::Observation,
+                        format!("classificador estático absteve-se: {why}"),
+                        None,
+                    ),
+                    Ok(p) => (
+                        EvidenceCategory::Inference,
+                        format!(
+                            "classificador estático (shadow): score {p:.3}, {} do limiar {:.3};                              não entra na avaliação",
+                            if p >= self.threshold { "acima" } else { "abaixo" },
+                            self.threshold
+                        ),
+                        Some(Indicator::MlScore),
+                    ),
+                };
+                Evidence {
                     evidence_id: format!("e-{}-ml", s.subject_id),
                     subject_id: s.subject_id.clone(),
                     origin: self.id.clone(),
@@ -165,36 +197,6 @@ impl Model {
                     category,
                     description,
                     indicator,
-                };
-                let abstain = |why: &str| {
-                    evidence(
-                        EvidenceCategory::Observation,
-                        format!("classificador estático absteve-se: {why}"),
-                        None,
-                    )
-                };
-                match (&s.pe, vector) {
-                    (None, _) => abstain("estrutura PE não lida"),
-                    (Some(pe), _) if !pe.is_64 => {
-                        abstain("PE de 32 bits fora do domínio do modelo (EMBER2024 Win64)")
-                    }
-                    (_, None) => abstain("vetor de features indisponível para este PE"),
-                    (_, Some(f)) => {
-                        let x: Vec<f32> = f.values.iter().map(|v| v.unwrap_or(f32::NAN)).collect();
-                        match self.score(&x) {
-                            None => abstain("vetor de features com dimensão inesperada"),
-                            Some(p) => evidence(
-                                EvidenceCategory::Inference,
-                                format!(
-                                    "classificador estático (shadow): score {p:.3}, {} do limiar {:.3}; \
-                                     não entra na avaliação",
-                                    if p >= self.threshold { "acima" } else { "abaixo" },
-                                    self.threshold
-                                ),
-                                Some(Indicator::MlScore),
-                            ),
-                        }
-                    }
                 }
             })
             .collect()

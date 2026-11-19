@@ -10,8 +10,9 @@ use cerberus::store::ledger::LedgerDb;
 use cerberus::store::sqlite::SqliteHistory;
 
 const USAGE: &str = "uso:
-  cerberus scan [--hashes <lista.json>]... [--rules <regras.yar>]... [--model <modelo.json>] [--history <banco.sqlite>] [--profile rapido|completo] <arquivo ou pasta>...
-      (padrão: rapido; completo acrescenta as ferramentas externas instaladas, em shadow)
+  cerberus scan [--hashes <lista.json>]... [--rules <regras.yar>]... [--model <modelo.json>] [--history <banco.sqlite>] [--profile rapido|inteligente|completo|personalizado] [--tools <id,...>] <arquivo ou pasta>...
+      (padrão: rapido. inteligente roda as ferramentas externas só onde a política vê um gatilho;
+       completo roda todas; personalizado roda só as de --tools. Ferramentas ficam em shadow)
   cerberus history list <banco.sqlite> [--offset <n>] [--limit <n>]   (padrão: 0, 20)
   cerberus history show <banco.sqlite> <scan_id>
   cerberus history hash <banco.sqlite> <sha256>
@@ -94,7 +95,14 @@ fn main() -> ExitCode {
             let run = || -> Result<(ScanReport, Option<&str>), String> {
                 let (files, options) = split_options(
                     rest,
-                    &["--hashes", "--rules", "--model", "--history", "--profile"],
+                    &[
+                        "--hashes",
+                        "--rules",
+                        "--model",
+                        "--history",
+                        "--profile",
+                        "--tools",
+                    ],
                 )?;
                 if files.is_empty() {
                     return Err(USAGE.to_string());
@@ -103,13 +111,38 @@ fn main() -> ExitCode {
                 let selected: Vec<&Path> = files.iter().map(Path::new).collect();
                 let expanded = cerberus::scan::expand_selection(&selected)?;
                 let paths: Vec<&Path> = expanded.iter().map(PathBuf::as_path).collect();
-                let tools = match values(&options, "--profile").last().copied() {
-                    None | Some("rapido") => None,
-                    Some("completo") => Some(ToolSet {
+                let chosen: Vec<&str> = values(&options, "--tools")
+                    .iter()
+                    .flat_map(|v| v.split(','))
+                    .collect();
+                let manifest = cerberus::tools::manifest();
+                if let Some(bad) = chosen
+                    .iter()
+                    .find(|id| !manifest.iter().any(|t| t.tool_id == **id))
+                {
+                    return Err(format!("ferramenta fora do manifesto: {bad}"));
+                }
+                let profile = values(&options, "--profile")
+                    .last()
+                    .copied()
+                    .unwrap_or("rapido");
+                if !chosen.is_empty() && profile != "personalizado" {
+                    return Err("--tools só vale com --profile personalizado".to_string());
+                }
+                let tools = match profile {
+                    "rapido" => None,
+                    "inteligente" | "completo" | "personalizado" => Some(ToolSet {
                         root: cerberus::tools::default_root()?,
-                        specs: cerberus::tools::manifest(),
+                        specs: manifest
+                            .into_iter()
+                            .filter(|t| {
+                                profile != "personalizado" || chosen.contains(&t.tool_id.as_str())
+                            })
+                            .collect(),
+                        smart: profile == "inteligente",
+                        max_routed: cerberus::scan::MAX_ROUTED_PER_SCAN,
                     }),
-                    Some(other) => return Err(format!("perfil desconhecido: {other}")),
+                    other => return Err(format!("perfil desconhecido: {other}")),
                 };
                 let report = scan_paths_with_tools(
                     &paths,

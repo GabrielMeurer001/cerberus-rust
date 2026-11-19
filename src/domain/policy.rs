@@ -2,10 +2,73 @@
 
 use std::collections::HashMap;
 
-use super::contract::{Assessment, Evidence, Finding, Indicator, ReadStatus, Subject};
+use super::contract::{
+    Assessment, Evidence, Finding, Format, HIGH_ENTROPY_MILLI, IMAGE_SCN_MEM_EXECUTE, Indicator,
+    PeAnomaly, ReadStatus, Subject,
+};
 
 /// 0.5.0: `ml_score` do classificador estático é registrado e nunca decide (shadow, ADR-015).
-pub const POLICY_VERSION: &str = "0.5.0";
+/// 0.6.0: roteador do perfil inteligente (ADR-018); escolhe etapas, nunca muda a avaliação.
+pub const POLICY_VERSION: &str = "0.6.0";
+
+/// Total de funções importadas até o qual um PE nativo conta como "poucos imports": típico de
+/// executável empacotado, que resolve o resto em tempo de execução.
+pub const FEW_IMPORTS: usize = 2;
+
+/// O que o classificador estático disse sobre o objeto, para o roteador.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MlSignal {
+    /// Nenhum modelo carregado.
+    Absent,
+    /// O modelo se absteve (fora do domínio ou sem vetor). Não é gatilho: no EXP-08, todo PE de
+    /// 32 bits se abstém, e o perfil inteligente ficava tão caro quanto o completo.
+    Abstained,
+    Below,
+    Above,
+}
+
+/// Motivo pelo qual o perfil inteligente aprofunda a análise do objeto, ou `None` (ADR-018).
+/// Os gatilhos só escolhem etapas caras; a avaliação continua sendo a de `assess`.
+pub fn deep_analysis_trigger(
+    subject: &Subject,
+    evidence: &[Evidence],
+    ml: MlSignal,
+) -> Option<&'static str> {
+    if subject.format != Format::Pe {
+        return None;
+    }
+    let packing = evidence.iter().any(|e| {
+        e.subject_id == subject.subject_id && e.indicator == Some(Indicator::PackingPattern)
+    });
+    let pe = subject.pe.as_ref();
+    // Entropia alta só em seção executável: em `.rsrc` é o normal de ícones comprimidos (EXP-08).
+    let anomaly = pe.is_some_and(|pe| {
+        pe.anomalies.iter().any(|a| {
+            matches!(
+                a,
+                PeAnomaly::WritableExecutableSection | PeAnomaly::EntryOutsideSections
+            )
+        }) || pe.sections.iter().any(|s| {
+            s.characteristics & IMAGE_SCN_MEM_EXECUTE != 0
+                && s.entropy_milli.is_some_and(|e| e > HIGH_ENTROPY_MILLI)
+        })
+    });
+    let few_imports = pe.is_some_and(|pe| {
+        !pe.is_dotnet && pe.imports.iter().map(|l| l.functions.len()).sum::<usize>() <= FEW_IMPORTS
+    });
+    [
+        (packing, "regra de empacotamento"),
+        (ml == MlSignal::Above, "classificador acima do limiar"),
+        (anomaly, "anomalia estrutural"),
+        (few_imports, "poucos imports"),
+        (
+            subject.read_status != ReadStatus::Complete,
+            "leitura incompleta",
+        ),
+    ]
+    .into_iter()
+    .find_map(|(hit, why)| hit.then_some(why))
+}
 
 /// Motores que, juntos, formam o plano mínimo para afirmar "ausência de evidências detectadas"
 /// (ADR-004). Lista de hashes sozinha é fraca demais: um arquivo novo nunca está nela.

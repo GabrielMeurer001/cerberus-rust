@@ -13,7 +13,9 @@ use crate::domain::contract::{
     EvidenceCategory, Format, ReadStatus, SCHEMA_VERSION, ScanReport, StageRecord, StageStatus,
     Subject,
 };
-use crate::domain::policy::{POLICY_VERSION, assess, propagate_to_containers};
+use crate::domain::policy::{
+    MlSignal, POLICY_VERSION, assess, deep_analysis_trigger, propagate_to_containers,
+};
 use crate::engines::hash::HashIndex;
 use crate::engines::ml::Model;
 use crate::engines::yara::{MAX_RULES_BYTES, RuleSet};
@@ -40,12 +42,22 @@ pub struct Engines {
     pub model: Option<Model>,
 }
 
-/// Ferramentas externas pedidas pelo perfil completo (ADR-016, ADR-018).
+/// Ferramentas externas pedidas pelos perfis inteligente, completo e personalizado (ADR-016,
+/// ADR-018). O perfil rápido não monta um `ToolSet`.
 pub struct ToolSet {
     /// Pasta onde o usuário instalou as ferramentas.
     pub root: PathBuf,
     pub specs: Vec<crate::tools::ToolSpec>,
+    /// Perfil inteligente: a ferramenta só roda onde a política vê um gatilho.
+    pub smart: bool,
+    /// Teto de arquivos aprofundados pelo perfil inteligente numa análise; acima disso a etapa
+    /// vira `budget_exceeded`.
+    pub max_routed: usize,
 }
+
+/// Teto padrão do perfil inteligente.
+/// shortcut: valor fixo provisório, medir a taxa de escalonamento nos corpora.
+pub const MAX_ROUTED_PER_SCAN: usize = 100;
 
 /// Maior lista de hashes aceita; acima disso a configuração é recusada.
 const MAX_HASH_LIST_BYTES: u64 = 512 * 1024 * 1024;
@@ -212,7 +224,6 @@ pub fn scan_paths_with_tools(
             &budget,
             isolation,
             engines,
-            tools,
             &mut out,
         );
     }
@@ -222,7 +233,11 @@ pub fn scan_paths_with_tools(
         out.evidence
             .extend(model.apply(&out.subjects, &out.features));
     }
-    record_ml_stage(&mut out, engines.model.as_ref().map(Model::id));
+    record_ml_stage(&mut out, engines.model.as_ref().map(Model::engine_id));
+    // Depois do ML: o score é um dos gatilhos do perfil inteligente.
+    if let Some(tools) = tools {
+        run_tools(paths, &budget, engines.model.as_ref(), tools, &mut out);
+    }
     let hash_engines = engines.hashes.engine_ids();
     let mut findings: Vec<_> = out
         .subjects
@@ -258,7 +273,6 @@ fn scan_file(
     budget: &Budget,
     isolation: &Isolation,
     engines: &Engines,
-    tools: Option<&ToolSet>,
     out: &mut Collected,
 ) {
     let mut subject = Subject::new(subject_id, None, path.display().to_string());
@@ -358,9 +372,6 @@ fn scan_file(
                     out,
                 ),
             }
-            if let Some(tools) = tools {
-                record_tools(subject_id, &bytes, tools, out);
-            }
         }
         None => {
             classify_format(&mut subject, &name, &prefix, out);
@@ -408,46 +419,130 @@ fn scan_file(
     }
 }
 
-/// Ferramentas do perfil no arquivo selecionado. PE dentro de contêiner fica `not_applicable`.
-/// shortcut: só o arquivo selecionado e só o adaptador do DiE; filhos de contêiner entram na H5.
-fn record_tools(subject_id: &str, bytes: &[u8], tools: &ToolSet, out: &mut Collected) {
-    let is_pe = out
-        .subjects
-        .iter()
-        .any(|s| s.subject_id == subject_id && s.format == Format::Pe);
-    let child_prefix = format!("{subject_id}/");
-    for spec in &tools.specs {
-        let (record, evidence) = if !is_pe || !spec.supported_formats.iter().any(|f| f == "pe") {
-            (
-                stage(
-                    &spec.tool_id,
-                    StageStatus::NotApplicable,
-                    Some("formato fora do suporte da ferramenta"),
-                ),
-                Vec::new(),
-            )
-        } else if spec.tool_id != "die" {
-            (
-                stage(
-                    &spec.tool_id,
-                    StageStatus::NotApplicable,
-                    Some("sem adaptador nesta versão"),
-                ),
-                Vec::new(),
-            )
-        } else {
-            crate::tools::die_findings(spec, &tools.root, subject_id, bytes)
+/// Bytes do arquivo selecionado de novo, só se ainda forem os mesmos já analisados (mesmo
+/// SHA-256): a ferramenta nunca descreve um conteúdo diferente do relatório.
+fn reread_same(path: &Path, sha256: Option<&str>, budget: &Budget) -> Option<Vec<u8>> {
+    let mut bytes = Vec::new();
+    File::open(path)
+        .ok()?
+        .take(budget.max_parse_bytes + 1)
+        .read_to_end(&mut bytes)
+        .ok()?;
+    let same = bytes.len() as u64 <= budget.max_parse_bytes
+        && sha256 == Some(format!("{:x}", Sha256::digest(&bytes)).as_str());
+    same.then_some(bytes)
+}
+
+/// Ferramentas do perfil no arquivo selecionado (ADR-016, ADR-018). PE dentro de contêiner
+/// fica `not_applicable`. shortcut: só o arquivo selecionado e só o adaptador do DiE; filhos de
+/// contêiner entram na H5.
+fn run_tools(
+    paths: &[&Path],
+    budget: &Budget,
+    model: Option<&Model>,
+    tools: &ToolSet,
+    out: &mut Collected,
+) {
+    let mut routed = 0usize;
+    for (index, path) in paths.iter().enumerate() {
+        let id = format!("s{index}");
+        let Some(subject) = out.subjects.iter().find(|s| s.subject_id == id) else {
+            continue;
         };
-        out.evidence.extend(evidence);
-        for s in out.subjects.iter_mut() {
-            if s.subject_id == subject_id {
-                s.stages.push(record.clone());
-            } else if s.subject_id.starts_with(&child_prefix) && s.format == Format::Pe {
-                s.stages.push(stage(
-                    &spec.tool_id,
-                    StageStatus::NotApplicable,
-                    Some("objeto interno: ferramentas só no arquivo selecionado nesta versão"),
-                ));
+        let reason = if tools.smart {
+            let ml = match model {
+                None => MlSignal::Absent,
+                Some(m) => match m.above_threshold(subject, &out.features) {
+                    None => MlSignal::Abstained,
+                    Some(true) => MlSignal::Above,
+                    Some(false) => MlSignal::Below,
+                },
+            };
+            deep_analysis_trigger(subject, &out.evidence, ml)
+        } else {
+            Some("perfil completo")
+        };
+        let is_pe = subject.format == Format::Pe;
+        let sha256 = subject.sha256.clone();
+        let too_large = subject.size.is_none_or(|n| n > budget.max_parse_bytes);
+        let over_budget = tools.smart && routed >= tools.max_routed;
+        if reason.is_some() && is_pe && !over_budget {
+            routed += 1;
+        }
+        let mut bytes = None;
+        for spec in &tools.specs {
+            let skip = |detail: &str| {
+                (
+                    stage(&spec.tool_id, StageStatus::NotApplicable, Some(detail)),
+                    Vec::new(),
+                )
+            };
+            let (mut record, evidence) = if !is_pe
+                || !spec.supported_formats.iter().any(|f| f == "pe")
+            {
+                skip("formato fora do suporte da ferramenta")
+            } else if spec.tool_id != "die" {
+                skip("sem adaptador nesta versão")
+            } else if reason.is_none() {
+                skip("nenhum gatilho do perfil inteligente")
+            } else if over_budget {
+                (
+                    stage(
+                        &spec.tool_id,
+                        StageStatus::BudgetExceeded,
+                        Some(&format!(
+                            "orçamento de {} arquivos do perfil inteligente esgotado",
+                            tools.max_routed
+                        )),
+                    ),
+                    Vec::new(),
+                )
+            } else if too_large {
+                (
+                    stage(
+                        &spec.tool_id,
+                        StageStatus::BudgetExceeded,
+                        Some(&format!(
+                            "arquivo acima do orçamento de {} bytes entregue a ferramentas",
+                            budget.max_parse_bytes
+                        )),
+                    ),
+                    Vec::new(),
+                )
+            } else {
+                if bytes.is_none() {
+                    bytes = reread_same(path, sha256.as_deref(), budget);
+                }
+                match &bytes {
+                    None => (
+                        stage(
+                            &spec.tool_id,
+                            StageStatus::Failed,
+                            Some("arquivo mudou ou ficou ilegível desde a leitura; não analisado"),
+                        ),
+                        Vec::new(),
+                    ),
+                    Some(b) => crate::tools::die_findings(spec, &tools.root, &id, b),
+                }
+            };
+            if let Some(why) = reason.filter(|_| record.status != StageStatus::NotApplicable) {
+                record.detail = Some(match record.detail {
+                    Some(d) => format!("acionada por {why}; {d}"),
+                    None => format!("acionada por {why}"),
+                });
+            }
+            out.evidence.extend(evidence);
+            let child_prefix = format!("{id}/");
+            for s in out.subjects.iter_mut() {
+                if s.subject_id == id {
+                    s.stages.push(record.clone());
+                } else if s.subject_id.starts_with(&child_prefix) && s.format == Format::Pe {
+                    s.stages.push(stage(
+                        &spec.tool_id,
+                        StageStatus::NotApplicable,
+                        Some("objeto interno: ferramentas só no arquivo selecionado nesta versão"),
+                    ));
+                }
             }
         }
     }

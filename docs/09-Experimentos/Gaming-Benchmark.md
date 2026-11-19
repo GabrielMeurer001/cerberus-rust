@@ -110,13 +110,13 @@ O oficial do EMBER2024 dá score acima de 0,95 aos mesmos seis arquivos. A class
 | | Resultado |
 | --- | --- |
 | Suspeitos | **0 de 1.886** arquivos (limite de 95%: 0,16%), 0 de 33 grupos (limite: 8,7%) |
-| Inconclusivos | 13 (cobertura de 99,3%) |
+| Inconclusivos | 13 (cobertura de 99,3%); 7 depois da correção do leitor PE (99,6%) |
 | Latência | p50 de 49 ms, p95 de 206 ms |
 
 As regras não sinalizam os PyInstaller do Heroic que o G1 sinaliza. Os 13 inconclusivos são lacunas honestas, não alertas:
 
 - **7 acima do orçamento de parsing de 64 MiB.** São `GameAssembly.dll` (BloonsTD6, Phasmophobia), dois do RE Requiem, um do RetroArch, `vgk.sys` (Vanguard) e um do Riot Client.
-- **6 com erro do goblin `cannot map exception_rva into offset`.** São 2 DLLs do Riot Client (Voicemod) e 4 executáveis do Ubisoft Connect, todos PEs legítimos. O leitor recusa um diretório de exceções que aponta para fora das seções mapeadas, e o PE inteiro fica sem estrutura.
+- **6 com erro do goblin.** São 2 DLLs do Riot Client (Voicemod), com `cannot map exception_rva`, e 4 executáveis do Ubisoft Connect, com `cannot map tls callback`. Todos são PEs legítimos: o diretório de exceções ou a tabela TLS aponta para fora das seções mapeadas, e o modo estrito do goblin derrubava o PE inteiro. **Corrigido no mesmo dia:** como o Cerberus não usa essas duas tabelas, o leitor repete o parse estrito numa cópia com os dois diretórios zerados e só aceita o resultado se o resto do PE for válido (`T-PE-01`). Na nova passada, os 6 ficaram completos e sem evidência: 1.879 completos, 7 parciais por orçamento e 0 suspeitos. Os 171 casos com SHA-256 divergente nessa passada são arquivos que os launchers atualizaram depois da coleta, não mudanças de avaliação.
 
 ## Conclusões
 
@@ -125,7 +125,7 @@ As regras não sinalizam os PyInstaller do Heroic que o G1 sinaliza. Os 13 incon
 - **PyInstaller sem assinatura é a classe de FP a tratar** antes de o ML sair do shadow. Os caminhos são o roteador da H3, que reconhece o empacotador pelo DiE e trata o score do PE externo como pouco confiável, e a análise do conteúdo empacotado. Baixar o limiar não resolve: os scores passam de 0,99.
 - **O ML continua em shadow**, sem efeito em veredito. O resultado não muda nenhuma avaliação entregue ao usuário.
 - **As regras de produção ficam em 0 de 1.886.** O número sustenta o `DET-02` em software de jogos, mas com poucos grupos: 33 grupos dão limite de 8,7%.
-- **Achado de cobertura:** o erro `exception_rva` do goblin derruba a estrutura de PEs legítimos de launchers grandes. Tratar o diretório de exceções como lacuna local, em vez de falha do PE inteiro, recuperaria esses 6 casos. Isso fica para uma tarefa própria no leitor PE.
+- **Achado de cobertura, já corrigido:** diretórios de exceções e TLS inválidos derrubavam a estrutura de PEs legítimos de launchers. Como o leitor ignora essas tabelas, que não usa, os 6 casos foram recuperados. Os 7 parciais restantes passam do orçamento de parsing de 64 MiB, que é um limite deliberado.
 
 ## Limitações
 
