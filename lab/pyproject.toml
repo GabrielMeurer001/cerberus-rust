@@ -11,7 +11,7 @@ dependencies = [
     "optuna>=4.0,<5",
     "pefile==2024.8.26",
     "polars>=1.10,<2",
-    "pyarrow>=17.0,<21",
+    "pyarrow>=17.0,<24",
     "scikit-learn>=1.5,<2",
     "signify==0.7.1",
     "thrember @ git+https://github.com/FutureComputing4AI/EMBER2024.git@0ef753e81d98bf209f71b03cd331dfc190b5b54d",
