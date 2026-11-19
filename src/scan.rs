@@ -40,6 +40,13 @@ pub struct Engines {
     pub model: Option<Model>,
 }
 
+/// Ferramentas externas pedidas pelo perfil completo (ADR-016, ADR-018).
+pub struct ToolSet {
+    /// Pasta onde o usuário instalou as ferramentas.
+    pub root: PathBuf,
+    pub specs: Vec<crate::tools::ToolSpec>,
+}
+
 /// Maior lista de hashes aceita; acima disso a configuração é recusada.
 const MAX_HASH_LIST_BYTES: u64 = 512 * 1024 * 1024;
 
@@ -181,6 +188,17 @@ pub fn scan_paths_with(
     isolation: &Isolation,
     engines: &Engines,
 ) -> ScanReport {
+    scan_paths_with_tools(paths, budget, isolation, engines, None)
+}
+
+/// Como `scan_paths_with`, com as ferramentas externas do perfil completo quando houver.
+pub fn scan_paths_with_tools(
+    paths: &[&Path],
+    budget: Budget,
+    isolation: &Isolation,
+    engines: &Engines,
+    tools: Option<&ToolSet>,
+) -> ScanReport {
     let started = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_millis() as u64)
@@ -194,6 +212,7 @@ pub fn scan_paths_with(
             &budget,
             isolation,
             engines,
+            tools,
             &mut out,
         );
     }
@@ -239,6 +258,7 @@ fn scan_file(
     budget: &Budget,
     isolation: &Isolation,
     engines: &Engines,
+    tools: Option<&ToolSet>,
     out: &mut Collected,
 ) {
     let mut subject = Subject::new(subject_id, None, path.display().to_string());
@@ -308,35 +328,40 @@ fn scan_file(
     let name = path.to_string_lossy();
 
     match kept {
-        Some(bytes) => match isolation {
-            Isolation::InProcess => {
-                let mut scanner = engines
-                    .rules
-                    .as_ref()
-                    .map(|r| r.scanner(std::time::Duration::from_millis(budget.max_item_ms)));
-                // Só para testes e fixtures próprias: o rascunho do RAR fica na pasta temporária.
-                let mut rar = crate::rar::UnrarExtractor::new(std::env::temp_dir());
-                let mut expansion = Expansion {
-                    scanner: scanner
-                        .as_mut()
-                        .map(|s| s as &mut dyn crate::domain::budget::ContentScanner),
-                    rar: Some(&mut rar),
-                    features: engines.model.is_some(),
-                    ..Expansion::default()
-                };
-                analyze_object(subject, &name, &bytes, 0, budget, &mut expansion, out);
+        Some(bytes) => {
+            match isolation {
+                Isolation::InProcess => {
+                    let mut scanner = engines
+                        .rules
+                        .as_ref()
+                        .map(|r| r.scanner(std::time::Duration::from_millis(budget.max_item_ms)));
+                    // Só para testes e fixtures próprias: o rascunho do RAR fica na pasta temporária.
+                    let mut rar = crate::rar::UnrarExtractor::new(std::env::temp_dir());
+                    let mut expansion = Expansion {
+                        scanner: scanner
+                            .as_mut()
+                            .map(|s| s as &mut dyn crate::domain::budget::ContentScanner),
+                        rar: Some(&mut rar),
+                        features: engines.model.is_some(),
+                        ..Expansion::default()
+                    };
+                    analyze_object(subject, &name, &bytes, 0, budget, &mut expansion, out);
+                }
+                Isolation::Worker(exe) => analyze_in_worker(
+                    exe,
+                    subject,
+                    &name,
+                    &bytes,
+                    budget,
+                    engines.rules.as_ref(),
+                    engines.model.is_some(),
+                    out,
+                ),
             }
-            Isolation::Worker(exe) => analyze_in_worker(
-                exe,
-                subject,
-                &name,
-                &bytes,
-                budget,
-                engines.rules.as_ref(),
-                engines.model.is_some(),
-                out,
-            ),
-        },
+            if let Some(tools) = tools {
+                record_tools(subject_id, &bytes, tools, out);
+            }
+        }
         None => {
             classify_format(&mut subject, &name, &prefix, out);
             subject.read_status = if subject.format == Format::Unknown {
@@ -380,6 +405,51 @@ fn scan_file(
                 Some("verificada só quando há padrão de empacotamento no arquivo (ADR-012)"),
             )
         });
+    }
+}
+
+/// Ferramentas do perfil no arquivo selecionado. PE dentro de contêiner fica `not_applicable`.
+/// shortcut: só o arquivo selecionado e só o adaptador do DiE; filhos de contêiner entram na H5.
+fn record_tools(subject_id: &str, bytes: &[u8], tools: &ToolSet, out: &mut Collected) {
+    let is_pe = out
+        .subjects
+        .iter()
+        .any(|s| s.subject_id == subject_id && s.format == Format::Pe);
+    let child_prefix = format!("{subject_id}/");
+    for spec in &tools.specs {
+        let (record, evidence) = if !is_pe || !spec.supported_formats.iter().any(|f| f == "pe") {
+            (
+                stage(
+                    &spec.tool_id,
+                    StageStatus::NotApplicable,
+                    Some("formato fora do suporte da ferramenta"),
+                ),
+                Vec::new(),
+            )
+        } else if spec.tool_id != "die" {
+            (
+                stage(
+                    &spec.tool_id,
+                    StageStatus::NotApplicable,
+                    Some("sem adaptador nesta versão"),
+                ),
+                Vec::new(),
+            )
+        } else {
+            crate::tools::die_findings(spec, &tools.root, subject_id, bytes)
+        };
+        out.evidence.extend(evidence);
+        for s in out.subjects.iter_mut() {
+            if s.subject_id == subject_id {
+                s.stages.push(record.clone());
+            } else if s.subject_id.starts_with(&child_prefix) && s.format == Format::Pe {
+                s.stages.push(stage(
+                    &spec.tool_id,
+                    StageStatus::NotApplicable,
+                    Some("objeto interno: ferramentas só no arquivo selecionado nesta versão"),
+                ));
+            }
+        }
     }
 }
 

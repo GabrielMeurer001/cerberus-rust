@@ -273,3 +273,31 @@ pub fn analyze(
         ReadStatus::Partial
     }
 }
+
+/// Todas as entradas de arquivo de um ZIP confiável pelo hash (instalação de ferramenta, ADR-016),
+/// com o mesmo leitor endurecido da análise. Falha inteira se algo não puder ser lido: uma
+/// instalação parcial nunca é aceita. Diretórios vazios são omitidos.
+pub fn entries(
+    bytes: &[u8],
+    max_entries: usize,
+    max_total: u64,
+) -> Result<Vec<(String, Vec<u8>)>, String> {
+    let directory = read_central_directory(bytes).map_err(|Unreadable(_, gap)| gap)?;
+    if directory.broken_at.is_some() || directory.records.len() > max_entries {
+        return Err("diretório central ilegível ou com entradas demais".to_string());
+    }
+    let mut total = 0u64;
+    let mut out = Vec::with_capacity(directory.records.len());
+    for record in &directory.records {
+        if record.name.ends_with('/') {
+            continue;
+        }
+        let content = read_entry_bytes(bytes, record, max_total - total).map_err(|(_, gap)| gap)?;
+        total += content.len() as u64;
+        if total >= max_total {
+            return Err(format!("conteúdo expandido acima de {max_total} bytes"));
+        }
+        out.push((record.name.clone(), content));
+    }
+    Ok(out)
+}

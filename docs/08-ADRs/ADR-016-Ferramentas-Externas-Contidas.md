@@ -26,8 +26,12 @@ updated: 2026-11-19
 
 **Alternativas.** Rodar ferramentas dentro do worker exigiria abrir o limite de processos e levar runtimes para a fronteira de parsing. Rodá-las sem contenção viola o ADR-009. Reimplementar DiE ou capa em Rust é inviável no prazo e perderia as regras mantidas pela comunidade.
 
-**Riscos aceitos.** Ferramenta nativa ou PyInstaller pode não funcionar em LPAC; o EXP-08 mede, e a alternativa é AppContainer comum, nunca processo aberto. Cada perfil novo é registrado na máquina do usuário e removido por `cerberus sandbox-reset`. Esquemas de saída mudam entre versões.
+**Resultado do EXP-08 (19/11/2026).** O DiE 4.0.0 não inicia em LPAC (`0xC0000022`) e funciona em AppContainer comum, com cerca de 1 s por arquivo. O manifesto registra `lpac: false` só para ele. O [EXP-08](../09-Experimentos/Ferramentas-Contidas.md) e o `T-TOOL-01` mostram que, mesmo fora do LPAC, a ferramenta não lê arquivo do usuário, não abre rede nem cria processo. A ACE na pasta da ferramenta é herdável, para as DLLs e o banco de assinaturas.
 
-**Verificação.** `TOOL-01` e `SEC-01` repetido. Testes previstos no [plano](../07-Planejamento/Plano-Arquitetura-Hibrida.md).
+**Efeitos na máquina do usuário.** Perfil `Cerberus.Tool.die`, ACE de leitura e execução na pasta `%LOCALAPPDATA%\Cerberus\tools\die-4.0.0` e os arquivos instalados ali. `cerberus sandbox-reset` remove o perfil.
+
+**Riscos aceitos.** O DiE roda em AppContainer comum, que ainda lê o que o sistema libera a "todos os pacotes de aplicativo". Ferramenta nova começa em LPAC e só sai dele com medição equivalente. Cada perfil novo é registrado na máquina do usuário e removido por `cerberus sandbox-reset`. Esquemas de saída mudam entre versões.
+
+**Verificação.** `T-TOOL-01` (contenção e limites), `T-TOOL-02` (instalação), `T-TOOL-03` (perfil completo sem mudança de avaliação), `T-DIE-01` (saída do DiE) e o [EXP-08](../09-Experimentos/Ferramentas-Contidas.md).
 
 **Reavaliação.** Após o EXP-08, a cada nova ferramenta ou versão maior, ou se o Windows mudar o comportamento de perfis AppContainer.

@@ -5,12 +5,13 @@ use cerberus::domain::budget::Budget;
 use cerberus::domain::contract::ScanReport;
 use cerberus::eval::{self, Label};
 use cerberus::history::{self, Recorded};
-use cerberus::scan::{Engines, Isolation, load_engines, scan_paths_with};
+use cerberus::scan::{Engines, Isolation, ToolSet, load_engines, scan_paths_with_tools};
 use cerberus::store::ledger::LedgerDb;
 use cerberus::store::sqlite::SqliteHistory;
 
 const USAGE: &str = "uso:
-  cerberus scan [--hashes <lista.json>]... [--rules <regras.yar>]... [--model <modelo.json>] [--history <banco.sqlite>] <arquivo ou pasta>...
+  cerberus scan [--hashes <lista.json>]... [--rules <regras.yar>]... [--model <modelo.json>] [--history <banco.sqlite>] [--profile rapido|completo] <arquivo ou pasta>...
+      (padrão: rapido; completo acrescenta as ferramentas externas instaladas, em shadow)
   cerberus history list <banco.sqlite> [--offset <n>] [--limit <n>]   (padrão: 0, 20)
   cerberus history show <banco.sqlite> <scan_id>
   cerberus history hash <banco.sqlite> <sha256>
@@ -19,7 +20,9 @@ const USAGE: &str = "uso:
   cerberus eval import <banco-de-engenharia.sqlite> <rodada.json>...   (separado do histórico)
   cerberus corpus init <pasta> [--label benign|malicious|synthetic] [--origin <texto>] [--out <manifesto.json>] [--depth <n>]
       (padrão: benign, corpus/local/manifest.json)
-  cerberus sandbox-reset   (remove o perfil AppContainer do worker)";
+  cerberus tools list
+  cerberus tools install <ferramenta> <pacote-oficial.zip>   (confere o SHA-256 do manifesto)
+  cerberus sandbox-reset   (remove os perfis AppContainer do worker e das ferramentas)";
 
 fn fail(message: &str) -> ExitCode {
     eprintln!("{message}");
@@ -81,14 +84,18 @@ fn main() -> ExitCode {
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     match args.as_slice() {
         ["worker"] => cerberus::worker::serve(),
-        ["sandbox-reset"] => match cerberus::worker::remove_profile() {
+        ["sandbox-reset"] => match cerberus::worker::remove_profile()
+            .and_then(|()| cerberus::tools::remove_profiles(&cerberus::tools::manifest()))
+        {
             Ok(()) => ExitCode::SUCCESS,
             Err(e) => fail(&e),
         },
         ["scan", rest @ ..] => {
             let run = || -> Result<(ScanReport, Option<&str>), String> {
-                let (files, options) =
-                    split_options(rest, &["--hashes", "--rules", "--model", "--history"])?;
+                let (files, options) = split_options(
+                    rest,
+                    &["--hashes", "--rules", "--model", "--history", "--profile"],
+                )?;
                 if files.is_empty() {
                     return Err(USAGE.to_string());
                 }
@@ -96,7 +103,21 @@ fn main() -> ExitCode {
                 let selected: Vec<&Path> = files.iter().map(Path::new).collect();
                 let expanded = cerberus::scan::expand_selection(&selected)?;
                 let paths: Vec<&Path> = expanded.iter().map(PathBuf::as_path).collect();
-                let report = scan_paths_with(&paths, Budget::default(), &isolation()?, &engines);
+                let tools = match values(&options, "--profile").last().copied() {
+                    None | Some("rapido") => None,
+                    Some("completo") => Some(ToolSet {
+                        root: cerberus::tools::default_root()?,
+                        specs: cerberus::tools::manifest(),
+                    }),
+                    Some(other) => return Err(format!("perfil desconhecido: {other}")),
+                };
+                let report = scan_paths_with_tools(
+                    &paths,
+                    Budget::default(),
+                    &isolation()?,
+                    &engines,
+                    tools.as_ref(),
+                );
                 Ok((report, values(&options, "--history").last().copied()))
             };
             match run() {
@@ -120,6 +141,50 @@ fn main() -> ExitCode {
                         }
                         Err(e) => return fail(&format!("histórico: {e}")),
                     }
+                    ExitCode::SUCCESS
+                }
+                Err(e) => fail(&e),
+            }
+        }
+        ["tools", "list"] => {
+            let root = match cerberus::tools::default_root() {
+                Ok(r) => r,
+                Err(e) => return fail(&e),
+            };
+            for spec in cerberus::tools::manifest() {
+                let state = match cerberus::tools::installed(&root, &spec) {
+                    cerberus::tools::Installed::Ready => "instalada",
+                    cerberus::tools::Installed::Missing => "não instalada",
+                    cerberus::tools::Installed::HashMismatch => "executável diverge do manifesto",
+                };
+                println!(
+                    "{} {} ({}, {}): {state}
+  pacote: {}
+  sha256: {}",
+                    spec.tool_id,
+                    spec.version,
+                    spec.name,
+                    spec.license,
+                    spec.source_url,
+                    spec.package_sha256
+                );
+            }
+            ExitCode::SUCCESS
+        }
+        ["tools", "install", id, package] => {
+            let run = || -> Result<PathBuf, String> {
+                let spec = cerberus::tools::manifest()
+                    .into_iter()
+                    .find(|s| s.tool_id == *id)
+                    .ok_or_else(|| format!("ferramenta fora do manifesto: {id}"))?;
+                let root = cerberus::tools::default_root()?;
+                std::fs::create_dir_all(&root)
+                    .map_err(|e| format!("{}: {}", root.display(), e.kind()))?;
+                cerberus::tools::install(&root, &spec, Path::new(package))
+            };
+            match run() {
+                Ok(dir) => {
+                    eprintln!("instalada em {}", dir.display());
                     ExitCode::SUCCESS
                 }
                 Err(e) => fail(&e),

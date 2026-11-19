@@ -17,7 +17,7 @@ use crate::engines::yara::RuleSet;
 use crate::parsers::pe_features::DIM;
 use crate::parsers::{analyze_object, check_tree, classify_format};
 
-mod sandbox;
+pub(crate) mod sandbox;
 use sandbox::Sandboxed;
 pub use sandbox::remove_profile;
 

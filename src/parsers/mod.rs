@@ -1,5 +1,6 @@
 //! Leitores estáticos e classificação de bytes inertes (sem acesso a disco).
 
+pub mod die;
 pub mod pe;
 pub mod pe_features;
 mod pe_ordinals;

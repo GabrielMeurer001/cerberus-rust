@@ -15,6 +15,8 @@ pub mod scan;
 pub mod signature;
 /// Adaptadores de persistência do histórico (F3, ADR-001).
 pub mod store;
+/// Ferramentas externas contidas, instaladas pelo usuário (ADR-016).
+pub mod tools;
 /// Worker isolado para interpretar bytes não confiáveis (F1b).
 pub mod worker;
 

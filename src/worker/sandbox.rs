@@ -1,11 +1,31 @@
-//! Lançamento do worker contido (ADR-009). No Windows: AppContainer sem capacidades (sem acesso a
-//! arquivos do usuário nem rede), criado suspenso, colocado num Job Object (memória, um processo,
+//! Lançamento de processos contidos: o worker (ADR-009) e as ferramentas externas (ADR-016).
+//! No Windows: AppContainer LPAC sem capacidades (sem acesso a arquivos do usuário nem rede), um
+//! perfil por chamador, criado suspenso, colocado num Job Object (memória, número de processos,
 //! encerramento com o job) e só então retomado. Fora do Windows: processo comum, sem contenção.
 
 use std::io::{Read, Write};
 use std::path::Path;
 
-/// Processo worker em execução, com os três canais padrão.
+/// Perfil AppContainer do worker de parsing.
+pub const WORKER_PROFILE: &str = "Cerberus.ParserWorker";
+
+/// O que lançar e com quais limites.
+pub struct Launch<'a> {
+    /// Nome do perfil AppContainer; cada perfil tem SID e pasta privada próprios.
+    pub profile: &'a str,
+    pub exe: &'a Path,
+    /// Argumentos estruturados, citados um a um; nunca passam por shell.
+    pub args: &'a [String],
+    /// Arquivo ou pasta que recebe leitura e execução para o SID do perfil.
+    pub grant: &'a Path,
+    pub max_memory: u64,
+    pub max_processes: u32,
+    /// LPAC: perde também o acesso concedido a "todos os pacotes de aplicativo" (ADR-009).
+    /// Só o AppContainer comum quando o EXP-08 mostrou que a ferramenta não carrega em LPAC.
+    pub lpac: bool,
+}
+
+/// Processo contido em execução, com os três canais padrão.
 pub struct Sandboxed {
     pub stdin: Box<dyn Write + Send>,
     pub stdout: Box<dyn Read + Send>,
@@ -14,8 +34,21 @@ pub struct Sandboxed {
 }
 
 impl Sandboxed {
+    /// Worker de parsing: o próprio binário com `worker`, um processo.
     pub fn spawn(exe: &Path, max_memory: u64) -> Result<Self, String> {
-        let (inner, stdin, stdout, stderr) = imp::spawn(exe, max_memory)?;
+        Self::launch(&Launch {
+            profile: WORKER_PROFILE,
+            exe,
+            args: &["worker".to_string()],
+            grant: exe,
+            max_memory,
+            max_processes: 1,
+            lpac: true,
+        })
+    }
+
+    pub fn launch(launch: &Launch) -> Result<Self, String> {
+        let (inner, stdin, stdout, stderr) = imp::spawn(launch)?;
         Ok(Self {
             stdin,
             stdout,
@@ -40,13 +73,60 @@ impl Sandboxed {
 
 /// Remove o perfil AppContainer criado para o worker (Windows); no-op em outros sistemas.
 pub fn remove_profile() -> Result<(), String> {
-    imp::remove_profile()
+    imp::remove_profile(WORKER_PROFILE)
+}
+
+/// Remove um perfil AppContainer pelo nome (ferramentas externas).
+pub fn remove_profile_named(profile: &str) -> Result<(), String> {
+    imp::remove_profile(profile)
 }
 
 /// Pasta privada do AppContainer (`...\Packages\<perfil>\AC\Temp`), a única em que o worker pode
 /// escrever. Usada como rascunho do extrator de RAR (ADR-013).
 pub fn scratch_dir() -> Result<std::path::PathBuf, String> {
-    imp::scratch_dir()
+    imp::scratch_dir(WORKER_PROFILE)
+}
+
+/// Pasta privada de outro perfil: entrada de uma ferramenta externa (ADR-016).
+pub fn scratch_dir_of(profile: &str) -> Result<std::path::PathBuf, String> {
+    imp::scratch_dir(profile)
+}
+
+/// Linha de comando do Windows com cada argumento citado pelas regras do MSVCRT
+/// (`CommandLineToArgvW`): barras antes de aspas são dobradas e aspas são escapadas.
+pub fn command_line(exe: &Path, args: &[String]) -> String {
+    let mut line = quote(&exe.display().to_string());
+    for arg in args {
+        line.push(' ');
+        line.push_str(&quote(arg));
+    }
+    line
+}
+
+fn quote(arg: &str) -> String {
+    if !arg.is_empty() && !arg.contains([' ', '\t', '"']) {
+        return arg.to_string();
+    }
+    let mut out = String::from('"');
+    let mut slashes = 0;
+    for c in arg.chars() {
+        match c {
+            '\\' => slashes += 1,
+            '"' => {
+                out.extend(std::iter::repeat_n('\\', slashes * 2 + 1));
+                out.push('"');
+                slashes = 0;
+            }
+            _ => {
+                out.extend(std::iter::repeat_n('\\', slashes));
+                out.push(c);
+                slashes = 0;
+            }
+        }
+    }
+    out.extend(std::iter::repeat_n('\\', slashes * 2));
+    out.push('"');
+    out
 }
 
 type Spawned = (
@@ -58,12 +138,14 @@ type Spawned = (
 
 #[cfg(windows)]
 mod imp {
+    use std::collections::{HashMap, HashSet};
     use std::ffi::OsStr;
     use std::fs::File;
     use std::os::windows::ffi::OsStrExt;
     use std::os::windows::io::{FromRawHandle, RawHandle};
     use std::path::Path;
-    use std::sync::OnceLock;
+    use std::path::PathBuf;
+    use std::sync::{Mutex, OnceLock};
 
     use windows_sys::Win32::Foundation::{
         CloseHandle, GENERIC_EXECUTE, GENERIC_READ, HANDLE, HANDLE_FLAG_INHERIT, LocalFree,
@@ -80,7 +162,7 @@ mod imp {
     };
     use windows_sys::Win32::Security::{
         ACL, DACL_SECURITY_INFORMATION, FreeSid, NO_INHERITANCE, PSECURITY_DESCRIPTOR, PSID,
-        SECURITY_ATTRIBUTES, SECURITY_CAPABILITIES,
+        SECURITY_ATTRIBUTES, SECURITY_CAPABILITIES, SUB_CONTAINERS_AND_OBJECTS_INHERIT,
     };
     use windows_sys::Win32::System::JobObjects::{
         AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_ACTIVE_PROCESS,
@@ -100,10 +182,8 @@ mod imp {
         UpdateProcThreadAttribute, WaitForSingleObject,
     };
 
-    use super::Spawned;
+    use super::{Launch, Spawned};
 
-    /// Nome do perfil AppContainer registrado para o usuário (removível com `cerberus sandbox-reset`).
-    const APP_CONTAINER: &str = "Cerberus.ParserWorker";
     const JOB_INFO_LEN: u32 = std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32;
 
     fn wide(s: impl AsRef<OsStr>) -> Vec<u16> {
@@ -139,12 +219,20 @@ mod imp {
     unsafe impl Send for Sid {}
     unsafe impl Sync for Sid {}
 
-    /// SID obtido uma vez por processo: criar ou consultar o perfil custa uma ida ao registro.
-    fn cached_sid() -> Result<&'static Sid, String> {
-        static SID: OnceLock<Result<Sid, String>> = OnceLock::new();
-        SID.get_or_init(app_container_sid)
-            .as_ref()
-            .map_err(Clone::clone)
+    /// SID obtido uma vez por perfil e processo: criar ou consultar o perfil custa uma ida ao
+    /// registro. Os poucos perfis (worker e ferramentas) vivem até o fim do processo.
+    fn cached_sid(profile: &str) -> Result<&'static Sid, String> {
+        static SIDS: OnceLock<Mutex<HashMap<String, &'static Sid>>> = OnceLock::new();
+        let mut sids = SIDS
+            .get_or_init(Default::default)
+            .lock()
+            .map_err(|_| "cache de SIDs envenenado".to_string())?;
+        if let Some(sid) = sids.get(profile) {
+            return Ok(sid);
+        }
+        let sid: &'static Sid = Box::leak(Box::new(app_container_sid(profile)?));
+        sids.insert(profile.to_string(), sid);
+        Ok(sid)
     }
 
     impl Drop for Sid {
@@ -154,15 +242,27 @@ mod imp {
         }
     }
 
-    pub fn scratch_dir() -> Result<std::path::PathBuf, String> {
+    pub fn scratch_dir(profile: &str) -> Result<PathBuf, String> {
+        static DIRS: OnceLock<Mutex<HashMap<String, PathBuf>>> = OnceLock::new();
+        let dirs = DIRS.get_or_init(Default::default);
+        if let Some(dir) = dirs.lock().ok().and_then(|d| d.get(profile).cloned()) {
+            return Ok(dir);
+        }
+        let dir = container_folder(profile)?;
+        if let Ok(mut d) = dirs.lock() {
+            d.insert(profile.to_string(), dir.clone());
+        }
+        Ok(dir)
+    }
+
+    fn container_folder(profile: &str) -> Result<PathBuf, String> {
         use std::os::windows::ffi::OsStringExt;
         use windows_sys::Win32::Security::Authorization::ConvertSidToStringSidW;
         use windows_sys::Win32::Security::Isolation::GetAppContainerFolderPath;
         use windows_sys::Win32::System::Com::CoTaskMemFree;
 
-        static DIR: OnceLock<Result<std::path::PathBuf, String>> = OnceLock::new();
-        DIR.get_or_init(|| {
-            let sid = cached_sid()?;
+        {
+            let sid = cached_sid(profile)?;
             let mut text: *mut u16 = std::ptr::null_mut();
             // SAFETY: SID válido; a API aloca a string, liberada com LocalFree.
             if unsafe { ConvertSidToStringSidW(sid.0, &mut text) } == 0 {
@@ -185,8 +285,7 @@ mod imp {
             };
             let temp = path.join("Temp");
             Ok(if temp.is_dir() { temp } else { path })
-        })
-        .clone()
+        }
     }
 
     /// HRESULT_FROM_WIN32(ERROR_ALREADY_EXISTS).
@@ -196,10 +295,10 @@ mod imp {
 
     /// SID do perfil AppContainer, criando o perfil na primeira execução. O Windows exige o perfil
     /// para criar o diretório de objetos do contêiner; só o SID derivado não basta.
-    fn app_container_sid() -> Result<Sid, String> {
+    fn app_container_sid(profile: &str) -> Result<Sid, String> {
         // Chamadas simultâneas de processos distintos falham ao disputar o registro do perfil
         // (E_UNEXPECTED, ERROR_KEY_DELETED, ERROR_BAD_ENVIRONMENT); o mutex da sessão serializa.
-        let lock_name = wide("Local\\Cerberus.ParserWorker.Profile");
+        let lock_name = wide(format!("Local\\{profile}.Profile"));
         // SAFETY: nome terminado em zero; atributos nulos e sem posse inicial.
         let lock = Owned(unsafe { CreateMutexW(std::ptr::null(), 0, lock_name.as_ptr()) });
         if lock.0.is_null() {
@@ -210,15 +309,15 @@ mod imp {
         if waited != WAIT_OBJECT_0 && waited != WAIT_ABANDONED {
             return Err(format!("mutex do perfil AppContainer: espera {waited:#x}"));
         }
-        let result = create_or_open_profile();
+        let result = create_or_open_profile(profile);
         // SAFETY: mutex adquirido acima por esta thread.
         unsafe { ReleaseMutex(lock.0) };
         result
     }
 
-    fn create_or_open_profile() -> Result<Sid, String> {
-        let name = wide(APP_CONTAINER);
-        let display = wide("Cerberus parser worker");
+    fn create_or_open_profile(profile: &str) -> Result<Sid, String> {
+        let name = wide(profile);
+        let display = wide(profile);
         let mut sid: PSID = std::ptr::null_mut();
         // SAFETY: strings terminadas em zero, sem capacidades; a API aloca o SID em `sid`.
         let hr = unsafe {
@@ -249,8 +348,8 @@ mod imp {
     }
 
     /// Remove o perfil AppContainer do usuário. A ACE já concedida no binário fica órfã e inócua.
-    pub fn remove_profile() -> Result<(), String> {
-        let name = wide(APP_CONTAINER);
+    pub fn remove_profile(profile: &str) -> Result<(), String> {
+        let name = wide(profile);
         // SAFETY: nome terminado em zero.
         let hr = unsafe { DeleteAppContainerProfile(name.as_ptr()) };
         if hr < 0 {
@@ -259,12 +358,23 @@ mod imp {
         Ok(())
     }
 
-    /// Concede leitura e execução do binário ao SID do AppContainer, uma vez por processo.
-    /// Sem isso o worker não consegue carregar a própria imagem fora de pastas do sistema.
-    fn grant_image_access(exe: &Path, sid: &Sid) -> Result<(), String> {
-        static DONE: OnceLock<Result<(), String>> = OnceLock::new();
-        DONE.get_or_init(|| {
-            let path = wide(exe);
+    /// Concede leitura e execução ao SID do AppContainer, uma vez por caminho e perfil. Sem isso o
+    /// processo não carrega a própria imagem fora de pastas do sistema. Numa pasta, a ACE é
+    /// herdável e vale para os arquivos dela (DLLs e banco de uma ferramenta).
+    fn grant_image_access(target: &Path, profile: &str, sid: &Sid) -> Result<(), String> {
+        static DONE: OnceLock<Mutex<HashSet<(PathBuf, String)>>> = OnceLock::new();
+        let key = (target.to_path_buf(), profile.to_string());
+        let done = DONE.get_or_init(Default::default);
+        if done.lock().is_ok_and(|d| d.contains(&key)) {
+            return Ok(());
+        }
+        let inheritance = if target.is_dir() {
+            SUB_CONTAINERS_AND_OBJECTS_INHERIT
+        } else {
+            NO_INHERITANCE
+        };
+        let result = {
+            let path = wide(target);
             let mut dacl: *mut ACL = std::ptr::null_mut();
             let mut sd: PSECURITY_DESCRIPTOR = std::ptr::null_mut();
             // SAFETY: caminho terminado em zero; `dacl` aponta para dentro de `sd`, liberado abaixo.
@@ -286,7 +396,7 @@ mod imp {
             let entry = EXPLICIT_ACCESS_W {
                 grfAccessPermissions: GENERIC_READ | GENERIC_EXECUTE,
                 grfAccessMode: GRANT_ACCESS,
-                grfInheritance: NO_INHERITANCE,
+                grfInheritance: inheritance,
                 Trustee: TRUSTEE_W {
                     pMultipleTrustee: std::ptr::null_mut(),
                     MultipleTrusteeOperation: NO_MULTIPLE_TRUSTEE,
@@ -325,8 +435,13 @@ mod imp {
             // SAFETY: descritor alocado por GetNamedSecurityInfoW.
             unsafe { LocalFree(sd) };
             result
-        })
-        .clone()
+        };
+        if result.is_ok()
+            && let Ok(mut d) = done.lock()
+        {
+            d.insert(key);
+        }
+        result
     }
 
     /// Pipe anônimo; só a ponta do filho é herdável.
@@ -359,7 +474,7 @@ mod imp {
         job: Owned,
     }
 
-    fn create_job(max_memory: u64) -> Result<Owned, String> {
+    fn create_job(max_memory: u64, max_processes: u32) -> Result<Owned, String> {
         // SAFETY: atributos e nome nulos criam um job anônimo.
         let job = Owned(unsafe { CreateJobObjectW(std::ptr::null(), std::ptr::null()) });
         if job.0.is_null() {
@@ -371,7 +486,7 @@ mod imp {
             | JOB_OBJECT_LIMIT_ACTIVE_PROCESS
             | JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
             | JOB_OBJECT_LIMIT_DIE_ON_UNHANDLED_EXCEPTION;
-        info.BasicLimitInformation.ActiveProcessLimit = 1;
+        info.BasicLimitInformation.ActiveProcessLimit = max_processes.max(1);
         info.ProcessMemoryLimit = usize::try_from(max_memory).unwrap_or(usize::MAX);
         // SAFETY: ponteiro e tamanho correspondem à classe JobObjectExtendedLimitInformation.
         let ok = unsafe {
@@ -388,11 +503,12 @@ mod imp {
         Ok(job)
     }
 
-    pub fn spawn(exe: &Path, max_memory: u64) -> Result<Spawned, String> {
-        let sid = cached_sid()?;
+    pub fn spawn(launch: &Launch) -> Result<Spawned, String> {
+        let exe = launch.exe;
+        let sid = cached_sid(launch.profile)?;
         // Falha ao ajustar a ACL não impede tentar: a imagem pode já ser legível (ex.: Program Files).
-        let acl_note = grant_image_access(exe, sid).err();
-        let job = create_job(max_memory)?;
+        let acl_note = grant_image_access(launch.grant, launch.profile, sid).err();
+        let job = create_job(launch.max_memory, launch.max_processes)?;
         let (stdin_parent, stdin_child) = pipe(true)?;
         let (stdout_parent, stdout_child) = pipe(false)?;
         let (stderr_parent, stderr_child) = pipe(false)?;
@@ -404,8 +520,8 @@ mod imp {
             Reserved: 0,
         };
         let inherited = [stdin_child.0, stdout_child.0, stderr_child.0];
-        // PROCESS_CREATION_ALL_APPLICATION_PACKAGES_OPT_OUT
-        let lpac_opt_out: u32 = 1;
+        // PROCESS_CREATION_ALL_APPLICATION_PACKAGES_OPT_OUT (1) para LPAC; 0 é o AppContainer comum.
+        let lpac_opt_out: u32 = u32::from(launch.lpac);
         let mut size = 0usize;
         // SAFETY: primeira chamada só consulta o tamanho necessário (falha esperada).
         unsafe { InitializeProcThreadAttributeList(std::ptr::null_mut(), 3, 0, &mut size) };
@@ -486,7 +602,7 @@ mod imp {
         // Diretório de trabalho legível pelo AppContainer; pastas do usuário não são.
         let cwd = wide(Path::new(&system_root).join("System32"));
         let application = wide(exe);
-        let mut command_line = wide(format!("\"{}\" worker", exe.display()));
+        let mut command_line = wide(super::command_line(exe, launch.args));
         // SAFETY: zero é valor inicial válido para a struct de saída.
         let mut pi: PROCESS_INFORMATION = unsafe { std::mem::zeroed() };
         // SAFETY: strings terminadas em zero, bloco de ambiente terminado em zero duplo, lista de
@@ -597,19 +713,27 @@ mod imp {
     use std::path::Path;
     use std::process::{Child, Command, Stdio};
 
-    use super::Spawned;
+    use super::{Launch, Spawned};
 
     pub struct Process(Child);
 
-    pub fn spawn(exe: &Path, _max_memory: u64) -> Result<Spawned, String> {
-        let mut child = Command::new(exe)
-            .arg("worker")
+    pub fn scratch_dir(_profile: &str) -> Result<std::path::PathBuf, String> {
+        Ok(std::env::temp_dir())
+    }
+
+    pub fn remove_profile(_profile: &str) -> Result<(), String> {
+        Ok(())
+    }
+
+    pub fn spawn(launch: &Launch) -> Result<Spawned, String> {
+        let mut child = Command::new(launch.exe)
+            .args(launch.args)
             .env_clear()
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()
-            .map_err(|e| format!("worker não iniciou: {}", e.kind()))?;
+            .map_err(|e| format!("processo não iniciou: {}", e.kind()))?;
         let stdin = child.stdin.take().expect("stdin configurado");
         let stdout = child.stdout.take().expect("stdout configurado");
         let stderr = child.stderr.take().expect("stderr configurado");
@@ -635,13 +759,5 @@ mod imp {
         pub fn peak_memory(&self) -> Option<u64> {
             None
         }
-    }
-
-    pub fn scratch_dir() -> Result<std::path::PathBuf, String> {
-        Ok(std::env::temp_dir())
-    }
-
-    pub fn remove_profile() -> Result<(), String> {
-        Ok(())
     }
 }
