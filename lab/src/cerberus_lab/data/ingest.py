@@ -25,14 +25,19 @@ def load_dataset_manifest(path: Path = DEFAULT_DATASET_MANIFEST) -> dict:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+def _files(manifest: dict, subsets: tuple[str, ...]) -> list[dict]:
+    return [f for f in manifest["fonte"]["arquivos"] if f.get("subconjunto", "Win64") in subsets]
+
+
 def verify_local_zips(
     manifest_path: Path = DEFAULT_DATASET_MANIFEST,
     storage_dir: Path = DEFAULT_STORAGE_DIR,
+    subsets: tuple[str, ...] = ("Win64",),
 ) -> list[dict]:
-    """Confere presença, tamanho e SHA-256 dos arquivos Win64 já baixados."""
+    """Confere presença, tamanho e SHA-256 dos arquivos já baixados dos subconjuntos pedidos."""
     manifest = load_dataset_manifest(manifest_path)
     results = []
-    for item in manifest["fonte"]["arquivos"]:
+    for item in _files(manifest, subsets):
         target = storage_dir / item["nome"]
         if not target.is_file():
             results.append({"name": item["nome"], "status": "missing", "path": str(target)})
@@ -57,14 +62,15 @@ def verify_local_zips(
 def download_ember2024_win64(
     manifest_path: Path = DEFAULT_DATASET_MANIFEST,
     storage_dir: Path = DEFAULT_STORAGE_DIR,
+    subsets: tuple[str, ...] = ("Win64",),
 ) -> list[dict]:
-    """Baixa apenas os arquivos Win64 declarados no manifesto na revisão fixada e confere SHA-256."""
+    """Baixa só os arquivos dos subconjuntos pedidos, na revisão fixada, e confere SHA-256."""
     manifest = load_dataset_manifest(manifest_path)
     repo = manifest["fonte"]["repositorio_dados"].rstrip("/")
     revision = manifest["fonte"]["revisao"]
     storage_dir.mkdir(parents=True, exist_ok=True)
 
-    for item in manifest["fonte"]["arquivos"]:
+    for item in _files(manifest, subsets):
         name = item["nome"]
         target = storage_dir / name
         if target.is_file() and target.stat().st_size == int(item["bytes"]):
@@ -72,7 +78,7 @@ def download_ember2024_win64(
                 continue
         download_verified(f"{repo}/resolve/{revision}/{name}", target, item["sha256"], int(item["bytes"]))
 
-    return verify_local_zips(manifest_path, storage_dir)
+    return verify_local_zips(manifest_path, storage_dir, subsets)
 
 
 def download_verified(url: str, target: Path, sha256: str, expected_bytes: int) -> str:

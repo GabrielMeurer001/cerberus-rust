@@ -85,8 +85,8 @@ def _load_local_benign(path: Path) -> tuple[list[str], list[str], np.ndarray]:
     return hashes, paths, np.asarray(vecs, dtype=np.float32)
 
 
-def _load_challenge(storage_dir: Path) -> tuple[list[str], np.ndarray]:
-    """Vetoriza (sem máscara) só os registros Win64 do challenge set; nunca usado em treino."""
+def _load_challenge(storage_dir: Path, file_type: str = "Win64") -> tuple[list[str], np.ndarray]:
+    """Vetoriza (sem máscara) só os registros de `file_type` do challenge set; nunca usado em treino."""
     from thrember.features import PEFeatureExtractor
 
     ext = PEFeatureExtractor()
@@ -98,12 +98,12 @@ def _load_challenge(storage_dir: Path) -> tuple[list[str], np.ndarray]:
             with zf.open(member) as fh:
                 for line in fh:
                     raw = json.loads(line)
-                    if raw.get("file_type") != "Win64":
+                    if raw.get("file_type") != file_type:
                         continue
                     hashes.append(str(raw["sha256"]).lower())
                     vecs.append(ext.process_raw_features(raw))
     if not hashes:
-        raise ValueError("challenge.zip sem registros Win64")
+        raise ValueError(f"challenge.zip sem registros {file_type}")
     return hashes, np.asarray(vecs, dtype=np.float32)
 
 

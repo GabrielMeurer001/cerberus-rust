@@ -77,7 +77,9 @@ Caixas marcadas indicam entregas ou verificações com evidência registrada, de
 - [x] **H1** Estrutura PE no relatório (entropia por seção, exports, overlay, .NET, Rich, recursos e anomalias) e estágios tipados `ml` e `signature`, contrato 0.9.0 e Inspetor. No corpus de mods, 3.157 casos sem nenhuma mudança de avaliação ou de leitura contra a versão anterior. [ADR-017](../08-ADRs/ADR-017-Risco-Confianca-Cobertura.md) · [Contratos](../03-Arquitetura/Contratos.md)
 - [x] **H2** Sandbox de ferramentas por perfil AppContainer, `cerberus tools install/list`, perfil `scan --profile completo` e DiE 4.0.0 em shadow. O DiE não inicia em LPAC e roda em AppContainer comum, com cerca de 1 s por arquivo; nos 30 executáveis medidos nenhuma avaliação mudou. [EXP-08](../09-Experimentos/Ferramentas-Contidas.md) · [ADR-016](../08-ADRs/ADR-016-Ferramentas-Externas-Contidas.md)
 - [x] **H3** Perfis rápido, inteligente, completo e personalizado na CLI, com roteador na política 0.6.0. Nos 60 executáveis do Windows medidos, o inteligente não aprofundou nenhum; nos downloads oficiais do EXP-09, aprofundou só os 5 *stubs* do Heroic que o G1 marca, e o DiE identificou PyInstaller em 3. Nenhuma avaliação mudou. O desktop segue no perfil rápido. [ADR-018](../08-ADRs/ADR-018-Roteamento-e-Fusao.md)
-- [ ] **H4 a H9** ML ampliado, capa e FLOSS, Structure e fusão, emulação, LLM e relatórios de laboratório, cada um com seu gate no plano.
+- [x] **H4 · Win32** Modelo LightGBM para PE de 32 bits treinado no EMBER2024 Win32, um modelo por domínio no núcleo (`--model` repetido). No challenge Win32, 38% de recall no limiar; nos benignos de jogos, 5 FP em 18.526 PE32 nativos (AutoHotkey, desinstalador NSIS do Unity, proxy de injeção do Mod Organizer 2) e 0 em 20.390 .NET. Em shadow. [EXP-10](../09-Experimentos/Modelo-Win32.md)
+- [ ] **H4 · resto** Fechar `ML-01..03`, modelo .NET, calibração e faixa de revisão no manifesto, G2/G3 só com ganho pareado.
+- [ ] **H5 a H9** capa e FLOSS, Structure e fusão, emulação, LLM e relatórios de laboratório, cada um com seu gate no plano.
 
 ### P2 · Health e sensores — planejada
 

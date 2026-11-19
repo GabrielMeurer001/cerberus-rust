@@ -394,3 +394,68 @@ fn t_inf_06_score_no_worker_nao_muda_a_avaliacao() {
         );
     }
 }
+
+#[test]
+fn t_inf_07_um_modelo_por_dominio_de_pe() {
+    let text = std::fs::read_to_string(fixture("modelo.txt")).unwrap();
+    let with_domain = |name: &str, domain: Option<&str>| {
+        let mut m: Value = serde_json::from_str(&manifest(&text)).unwrap();
+        m["name"] = name.into();
+        if let Some(d) = domain {
+            m["domain"] = d.into();
+        }
+        Model::parse(m.to_string().as_bytes(), text.as_bytes())
+    };
+    let vector = |id: &str| FeatureVector {
+        subject_id: id.into(),
+        values: base_vector()
+            .into_iter()
+            .map(|x| (!x.is_nan()).then_some(x))
+            .collect(),
+    };
+    let subjects = [pe_subject("pe64", true), pe_subject("pe32", false)];
+    let features = [vector("pe64"), vector("pe32")];
+    let origin_of = |model: &Model, id: &str| {
+        let e = model.apply(&subjects, &features);
+        let e = e.into_iter().find(|e| e.subject_id == id).unwrap();
+        (
+            e.indicator == Some(Indicator::MlScore),
+            e.origin,
+            e.description,
+        )
+    };
+
+    // pe64 por omissão + pe32: cada PE é pontuado pelo booster do seu domínio.
+    let both = with_domain("win64", None)
+        .unwrap()
+        .merge(with_domain("win32", Some("pe32")).unwrap())
+        .expect("T-INF-07/dois-dominios-juntam");
+    let (scored64, origin64, _) = origin_of(&both, "pe64");
+    let (scored32, origin32, _) = origin_of(&both, "pe32");
+    assert!(
+        scored64 && origin64.contains("win64"),
+        "T-INF-07/pe64-pelo-win64: {origin64}"
+    );
+    assert!(
+        scored32 && origin32.contains("win32"),
+        "T-INF-07/pe32-pelo-win32: {origin32}"
+    );
+
+    // Só pe32: o PE de 64 bits se abstém, com o motivo.
+    let only32 = with_domain("win32", Some("pe32")).unwrap();
+    let (scored, _, why) = origin_of(&only32, "pe64");
+    assert!(
+        !scored && why.contains("PE de 64 bits fora"),
+        "T-INF-07/so-pe32-abstem-pe64: {why}"
+    );
+
+    // Mesmo domínio duas vezes e domínio desconhecido são recusados.
+    let twice = with_domain("a", None)
+        .unwrap()
+        .merge(with_domain("b", Some("pe64")).unwrap());
+    assert!(twice.is_err(), "T-INF-07/dominio-repetido-recusado");
+    assert!(
+        with_domain("c", Some("arm64")).is_err(),
+        "T-INF-07/dominio-desconhecido-recusado"
+    );
+}

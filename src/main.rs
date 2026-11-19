@@ -10,7 +10,7 @@ use cerberus::store::ledger::LedgerDb;
 use cerberus::store::sqlite::SqliteHistory;
 
 const USAGE: &str = "uso:
-  cerberus scan [--hashes <lista.json>]... [--rules <regras.yar>]... [--model <modelo.json>] [--history <banco.sqlite>] [--profile rapido|inteligente|completo|personalizado] [--tools <id,...>] <arquivo ou pasta>...
+  cerberus scan [--hashes <lista.json>]... [--rules <regras.yar>]... [--model <modelo.json>]... [--history <banco.sqlite>] [--profile rapido|inteligente|completo|personalizado] [--tools <id,...>] <arquivo ou pasta>...
       (padrão: rapido. inteligente roda as ferramentas externas só onde a política vê um gatilho;
        completo roda todas; personalizado roda só as de --tools. Ferramentas ficam em shadow)
   cerberus history list <banco.sqlite> [--offset <n>] [--limit <n>]   (padrão: 0, 20)
@@ -70,8 +70,13 @@ fn values<'a>(options: &[(&str, &'a str)], name: &str) -> Vec<&'a str> {
 fn engines(options: &[(&str, &str)]) -> Result<Engines, String> {
     let paths = |name| -> Vec<&Path> { values(options, name).into_iter().map(Path::new).collect() };
     let mut engines = load_engines(&paths("--hashes"), &paths("--rules"))?;
-    if let Some(manifest) = values(options, "--model").last() {
-        engines.model = Some(cerberus::scan::load_model(Path::new(manifest))?);
+    // Um --model por domínio (pe64, pe32); o mesmo domínio duas vezes é recusado.
+    for manifest in values(options, "--model") {
+        let loaded = cerberus::scan::load_model(Path::new(manifest))?;
+        engines.model = Some(match engines.model.take() {
+            None => loaded,
+            Some(model) => model.merge(loaded)?,
+        });
     }
     Ok(engines)
 }

@@ -114,6 +114,8 @@ def run_g1_baselines(
     max_train: int | None = None,
     max_val: int | None = None,
     seed: int = 42,
+    name: str | None = None,
+    domain: str = "pe64",
 ) -> dict:
     """Treina baselines G1 no split congelado `train`/`val`, calibra em `calibration` e define limiares em `threshold`.
 
@@ -225,9 +227,10 @@ def run_g1_baselines(
         manifest_path = export_cerberus_lgbm_v1(
             booster,
             export_dir,
-            name=f"ember2024-lgbm-{tag}",
+            name=name or f"ember2024-lgbm-{tag}",
             threshold=raw_threshold,
             contract=ctr,
+            domain=domain,
         )
         local_benign = evaluate_local_benign_oracle(booster, raw_threshold)
 

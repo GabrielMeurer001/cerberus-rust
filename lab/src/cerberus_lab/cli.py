@@ -26,6 +26,7 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Baixa os arquivos ausentes (~7 GB) da revisão fixada no manifesto",
     )
+    ingest_p.add_argument("--subset", action="append", choices=["Win64", "Win32"], help="Subconjunto (padrão: Win64)")
 
     smoke_p = sub.add_parser("smoke", help="Roda smoke test sintético (LogReg, RF, LightGBM + MLflow)")
     smoke_p.add_argument(
@@ -47,6 +48,7 @@ def main(argv: list[str] | None = None) -> int:
     mat_p.add_argument("--max-per-week", type=int, default=None)
     mat_p.add_argument("--unmasked", action="store_true", help="Mantém as 174 colunas MISSING (só ablação A3)")
     mat_p.add_argument("--splits", default=None, help="Splits a vetorizar, separados por vírgula")
+    mat_p.add_argument("--subset", default="Win64", choices=["Win64", "Win32"])
 
     g1_p = sub.add_parser("train-g1", help="Treina baselines G1 (LogReg, RF, LightGBM) nos splits congelados")
     g1_p.add_argument("--splits-dir", type=Path, default=DEFAULT_STORAGE_DIR / "splits_v1")
@@ -59,6 +61,8 @@ def main(argv: list[str] | None = None) -> int:
     g1_p.add_argument("--max-train", type=int, default=None)
     g1_p.add_argument("--max-val", type=int, default=None)
     g1_p.add_argument("--seed", type=int, default=42)
+    g1_p.add_argument("--name", default=None, help="Nome no manifesto exportado")
+    g1_p.add_argument("--domain", default="pe64", choices=["pe64", "pe32"], help="Domínio de PE do modelo")
 
     fetch_p = sub.add_parser("fetch-external", help="Baixa um modelo externo do registry na revisão e SHA-256 fixados")
     fetch_p.add_argument("model_id", nargs="?", default="ember2024-win64")
@@ -81,6 +85,13 @@ def main(argv: list[str] | None = None) -> int:
     ev_p.add_argument("--benign-dir", type=Path, default=REPO_ROOT / "corpus" / "local" / "benign_gaming")
     ev_p.add_argument("--mlflow-uri", default=f"sqlite:///{(LAB_ROOT / 'mlflow.db').as_posix()}")
 
+    dom_p = sub.add_parser("eval-domain", help="H4: FP nos benignos do EXP-09 e recall no challenge, por domínio")
+    dom_p.add_argument("manifest", type=Path)
+    dom_p.add_argument("--pe-kind", default="PE32", choices=["PE32", "PE64"])
+    dom_p.add_argument("--training-scope", default="ember2024/Win32_train")
+    dom_p.add_argument("--challenge-type", default="Win32")
+    dom_p.add_argument("--benign-dir", type=Path, default=REPO_ROOT / "corpus" / "local" / "benign_gaming")
+
     args = parser.parse_args(argv)
     if args.cmd == "check-contract":
         ctr = load_contract()
@@ -98,7 +109,8 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.cmd == "ingest":
-        status = download_ember2024_win64() if args.download else verify_local_zips()
+        subsets = tuple(args.subset or ["Win64"])
+        status = download_ember2024_win64(subsets=subsets) if args.download else verify_local_zips(subsets=subsets)
         print(json.dumps(status, indent=2))
         return 0 if all(item["status"] == "ok" for item in status) else 1
 
@@ -119,6 +131,7 @@ def main(argv: list[str] | None = None) -> int:
             workers=args.workers,
             max_per_week=args.max_per_week,
             unmasked=args.unmasked,
+            subset=args.subset,
             **({"splits": tuple(x.strip() for x in args.splits.split(","))} if args.splits else {}),
         )
         return 0
@@ -141,6 +154,20 @@ def main(argv: list[str] | None = None) -> int:
             path, _, depth = rest.rpartition("@") if "@" in rest else (rest, "", "1")
             sources.append(Source(category, Path(path), int(depth)))
         print(json.dumps(collect(sources, args.out_dir, workers=args.workers), indent=2))
+        return 0
+
+    if args.cmd == "eval-domain":
+        from cerberus_lab.evaluation.domain_eval import run_domain_eval
+
+        report = run_domain_eval(
+            args.manifest,
+            pe_kind=args.pe_kind,
+            training_scope=args.training_scope,
+            challenge_type=args.challenge_type,
+            benign_dir=args.benign_dir,
+        )
+        print(json.dumps({k: report[k] for k in ("model", "challenge")}, indent=2, ensure_ascii=False))
+        print(json.dumps(report["benign"]["strata"], indent=2, ensure_ascii=False))
         return 0
 
     if args.cmd == "eval-benign":
@@ -168,6 +195,8 @@ def main(argv: list[str] | None = None) -> int:
             max_train=args.max_train,
             max_val=args.max_val,
             seed=args.seed,
+            name=args.name,
+            domain=args.domain,
         )
         return 0
 

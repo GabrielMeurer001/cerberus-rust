@@ -20,6 +20,15 @@ const MAX_LEAVES: usize = 1 << 17;
 /// `kZeroThreshold` do LightGBM (float promovido a double).
 const ZERO_THRESHOLD: f64 = 1e-35_f32 as f64;
 
+/// Domínio de PE que um booster cobre. Manifesto sem `domain` é `pe64` (G1, EMBER2024 Win64).
+#[derive(Deserialize, Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum Domain {
+    #[default]
+    Pe64,
+    Pe32,
+}
+
 #[derive(Deserialize)]
 struct Manifest {
     format: String,
@@ -28,6 +37,8 @@ struct Manifest {
     threshold: f64,
     booster_file: String,
     booster_sha256: String,
+    #[serde(default)]
+    domain: Domain,
 }
 
 /// Uma árvore em vetores, como no formato texto: filho negativo `c` aponta a folha `!c`.
@@ -74,11 +85,27 @@ impl Tree {
     }
 }
 
-pub struct Model {
+struct Booster {
     id: String,
     threshold: f64,
     sigmoid: f64,
     trees: Vec<Tree>,
+    domain: Domain,
+}
+
+impl Booster {
+    fn score(&self, x: &[f32]) -> Option<f64> {
+        if x.len() != DIM {
+            return None;
+        }
+        let raw: f64 = self.trees.iter().map(|t| t.leaf_value(x)).sum();
+        Some(1.0 / (1.0 + (-self.sigmoid * raw).exp()))
+    }
+}
+
+/// Um booster por domínio de PE (PE32+ e PE32), carregados de manifestos separados.
+pub struct Model {
+    boosters: Vec<Booster>,
 }
 
 impl Model {
@@ -123,47 +150,79 @@ impl Model {
         let text = std::str::from_utf8(booster).map_err(|_| "modelo LightGBM não é UTF-8")?;
         let (sigmoid, trees) = parse_booster(text)?;
         Ok(Self {
-            id: format!("{ENGINE}:{}@{}", m.name, &hash[..12]),
-            threshold: m.threshold,
-            sigmoid,
-            trees,
+            boosters: vec![Booster {
+                id: format!("{ENGINE}:{}@{}", m.name, &hash[..12]),
+                threshold: m.threshold,
+                sigmoid,
+                trees,
+                domain: m.domain,
+            }],
         })
     }
 
-    /// `lightgbm:<nome>@<12 hex do SHA-256 do modelo>`.
+    /// Junta modelos de domínios diferentes; dois boosters para o mesmo domínio são recusados.
+    pub fn merge(mut self, other: Model) -> Result<Self, String> {
+        for b in other.boosters {
+            if self.boosters.iter().any(|a| a.domain == b.domain) {
+                return Err(format!("dois modelos para o domínio {:?}", b.domain));
+            }
+            self.boosters.push(b);
+        }
+        Ok(self)
+    }
+
+    /// `lightgbm:<nome>@<12 hex do SHA-256 do modelo>` do primeiro booster.
     pub fn engine_id(&self) -> &str {
-        &self.id
+        &self.boosters[0].id
     }
 
-    /// Probabilidade da classe maliciosa; `None` se o vetor não tiver a dimensão do esquema.
+    /// Probabilidade da classe maliciosa pelo primeiro booster; `None` se o vetor não tiver a
+    /// dimensão do esquema.
     pub fn score(&self, x: &[f32]) -> Option<f64> {
-        if x.len() != DIM {
-            return None;
-        }
-        let raw: f64 = self.trees.iter().map(|t| t.leaf_value(x)).sum();
-        Some(1.0 / (1.0 + (-self.sigmoid * raw).exp()))
+        self.boosters[0].score(x)
     }
 
-    /// Score do PE ou o motivo da abstenção. O modelo só cobre PE32+ (EMBER2024 Win64).
-    fn outcome(&self, s: &Subject, features: &[FeatureVector]) -> Result<f64, &'static str> {
-        let vector = features.iter().find(|f| f.subject_id == s.subject_id);
-        match (&s.pe, vector) {
-            (None, _) => Err("estrutura PE não lida"),
-            (Some(pe), _) if !pe.is_64 => {
-                Err("PE de 32 bits fora do domínio do modelo (EMBER2024 Win64)")
-            }
-            (_, None) => Err("vetor de features indisponível para este PE"),
-            (_, Some(f)) => {
-                let x: Vec<f32> = f.values.iter().map(|v| v.unwrap_or(f32::NAN)).collect();
-                self.score(&x)
-                    .ok_or("vetor de features com dimensão inesperada")
-            }
-        }
+    /// Booster do domínio do PE e o score, ou o motivo da abstenção.
+    fn outcome(
+        &self,
+        s: &Subject,
+        features: &[FeatureVector],
+    ) -> Result<(&Booster, f64), &'static str> {
+        let Some(pe) = &s.pe else {
+            return Err("estrutura PE não lida");
+        };
+        let (domain, outside) = if pe.is_64 {
+            (
+                Domain::Pe64,
+                "PE de 64 bits fora do domínio dos modelos carregados",
+            )
+        } else {
+            (
+                Domain::Pe32,
+                "PE de 32 bits fora do domínio dos modelos carregados",
+            )
+        };
+        let booster = self
+            .boosters
+            .iter()
+            .find(|b| b.domain == domain)
+            .ok_or(outside)?;
+        let f = features
+            .iter()
+            .find(|f| f.subject_id == s.subject_id)
+            .ok_or("vetor de features indisponível para este PE")?;
+        let x: Vec<f32> = f.values.iter().map(|v| v.unwrap_or(f32::NAN)).collect();
+        booster
+            .score(&x)
+            .map(|p| (booster, p))
+            .ok_or("vetor de features com dimensão inesperada")
     }
 
     /// Score acima do limiar operacional; `None` quando o modelo se absteve (ADR-018).
     pub fn above_threshold(&self, s: &Subject, features: &[FeatureVector]) -> Option<bool> {
-        self.outcome(s, features).ok().map(|p| p >= self.threshold)
+        self.outcome(s, features)
+            .ok()
+            .map(|(b, p)| p >= b.threshold)
     }
 
     /// Uma evidência por PE: score (inferência com `ml_score`) ou abstenção (observação sem
@@ -173,18 +232,20 @@ impl Model {
             .iter()
             .filter(|s| s.format == Format::Pe)
             .map(|s| {
-                let (category, description, indicator) = match self.outcome(s, features) {
+                let (origin, category, description, indicator) = match self.outcome(s, features) {
                     Err(why) => (
+                        self.boosters[0].id.clone(),
                         EvidenceCategory::Observation,
                         format!("classificador estático absteve-se: {why}"),
                         None,
                     ),
-                    Ok(p) => (
+                    Ok((b, p)) => (
+                        b.id.clone(),
                         EvidenceCategory::Inference,
                         format!(
                             "classificador estático (shadow): score {p:.3}, {} do limiar {:.3};                              não entra na avaliação",
-                            if p >= self.threshold { "acima" } else { "abaixo" },
-                            self.threshold
+                            if p >= b.threshold { "acima" } else { "abaixo" },
+                            b.threshold
                         ),
                         Some(Indicator::MlScore),
                     ),
@@ -192,7 +253,7 @@ impl Model {
                 Evidence {
                     evidence_id: format!("e-{}-ml", s.subject_id),
                     subject_id: s.subject_id.clone(),
-                    origin: self.id.clone(),
+                    origin,
                     origin_version: TOOL_VERSION.to_string(),
                     category,
                     description,

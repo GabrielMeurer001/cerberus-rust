@@ -49,3 +49,26 @@ def test_calibration_and_two_thresholds() -> None:
         assert np.all((scores >= 0.0) & (scores <= 1.0))
         policy = select_two_thresholds(y, scores)
         assert 0.0 <= policy["threshold_low"] <= policy["threshold_high"] <= 1.0
+
+
+def test_export_declares_pe_domain(tmp_path: Path) -> None:
+    import lightgbm as lgb
+    import pytest
+
+    from cerberus_lab.export.lgbm_native import export_cerberus_lgbm_v1
+
+    contract = load_contract()
+    rng = np.random.default_rng(0)
+    x = rng.normal(size=(200, contract.dim)).astype(np.float32)
+    x = contract.mask_missing(x)
+    y = (x[:, 0] > 0).astype(np.int32)
+    booster = lgb.train({"objective": "binary", "verbose": -1, "num_leaves": 4}, lgb.Dataset(x, y), 3)
+
+    default = json.loads(export_cerberus_lgbm_v1(booster, tmp_path / "a", name="a", threshold=0.5).read_text())
+    assert default["domain"] == "pe64"
+    pe32 = json.loads(
+        export_cerberus_lgbm_v1(booster, tmp_path / "b", name="b", threshold=0.5, domain="pe32").read_text()
+    )
+    assert pe32["domain"] == "pe32"
+    with pytest.raises(ValueError):
+        export_cerberus_lgbm_v1(booster, tmp_path / "c", name="c", threshold=0.5, domain="arm64")

@@ -561,10 +561,10 @@ fn record_ml_stage(out: &mut Collected, model: Option<&str>) {
     for s in out.subjects.iter_mut().filter(|s| s.format == Format::Pe) {
         let record = match model {
             None => stage("ml", StageStatus::Disabled, Some("nenhum modelo carregado")),
-            Some(id) => match out
+            Some(_) => match out
                 .evidence
                 .iter()
-                .find(|e| e.subject_id == s.subject_id && e.origin == id)
+                .find(|e| e.evidence_id == format!("e-{}-ml", s.subject_id))
             {
                 Some(e) if e.category == EvidenceCategory::Inference => {
                     stage("ml", StageStatus::Completed, None)

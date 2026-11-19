@@ -37,6 +37,7 @@ def export_cerberus_lgbm_v1(
     contract: FeatureContract | None = None,
     booster_filename: str = "modelo.txt",
     manifest_filename: str = "manifest.json",
+    domain: str = "pe64",
 ) -> Path:
     """Salva `modelo.txt` (LF) e `manifest.json` no contrato exato de `src/engines/ml.rs`."""
     ctr = contract or load_contract()
@@ -44,6 +45,8 @@ def export_cerberus_lgbm_v1(
         raise ValueError("nome deve ter até 64 caracteres em [A-Za-z0-9._-]")
     if not (0.0 < threshold < 1.0):
         raise ValueError(f"threshold fora de (0, 1): {threshold}")
+    if domain not in ("pe64", "pe32"):
+        raise ValueError(f"domínio não suportado pelo núcleo: {domain}")
     if Path(booster_filename).name != booster_filename:
         raise ValueError("booster_filename deve ser apenas um nome de arquivo")
 
@@ -63,6 +66,7 @@ def export_cerberus_lgbm_v1(
         "threshold": float(threshold),
         "booster_file": booster_filename,
         "booster_sha256": digest,
+        "domain": domain,
     }
     manifest_path = out_dir / manifest_filename
     manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")

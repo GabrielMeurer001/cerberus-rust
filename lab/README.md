@@ -22,6 +22,11 @@ uv run cerberus-lab train-g1
 uv run cerberus-lab fetch-external ember2024-win64
 # E01: oficial e G1 só em conjuntos sem interseção com o treino do oficial (benignos locais, challenge):
 uv run cerberus-lab compare-external
+# H4 · Win32 (EXP-10): download conferido (~15 GB), splits, modelo pe32 e avaliação por domínio:
+uv run cerberus-lab ingest --download --subset Win32
+uv run cerberus-lab materialize --subset Win32 --workers 6 --out-dir ../corpus/local/ember2024/splits_win32_v1
+uv run cerberus-lab train-g1 --splits-dir ../corpus/local/ember2024/splits_win32_v1 --models lgbm --domain pe32 --name ember2024-win32-lgbm --export-dir ../models/lgbm-ember2024-win32-g1
+uv run cerberus-lab eval-domain ../models/lgbm-ember2024-win32-g1/manifest.json --pe-kind PE32 --training-scope ember2024/Win32_train --challenge-type Win32
 # A3/A4: ablação das 174 colunas e hiperparâmetros oficiais, contra a base no mesmo val:
 uv run cerberus-lab materialize --unmasked --splits train,val --out-dir ../corpus/local/ember2024/splits_v1_full
 uv run cerberus-lab train-variants

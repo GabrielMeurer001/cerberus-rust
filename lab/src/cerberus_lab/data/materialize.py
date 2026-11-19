@@ -99,6 +99,7 @@ def materialize_ember2024_win64(
     max_per_week: int | None = None,
     unmasked: bool = False,
     splits: tuple[str, ...] = SPLIT_ORDER,
+    subset: str = "Win64",
 ) -> dict:
     """Gera splits congelados (`X_<split>.npy`, `y_<split>.npy`), `metadata.parquet` e `split_manifest.json`.
 
@@ -115,10 +116,12 @@ def materialize_ember2024_win64(
     target_dir = out_dir or (storage_dir / "splits_v1")
     target_dir.mkdir(parents=True, exist_ok=True)
 
-    train_zip = storage_dir / "Win64_train.zip"
-    test_zip = storage_dir / "Win64_test.zip"
+    if subset not in ("Win64", "Win32"):
+        raise ValueError(f"subconjunto não suportado: {subset}")
+    train_zip = storage_dir / f"{subset}_train.zip"
+    test_zip = storage_dir / f"{subset}_test.zip"
     if not train_zip.is_file() or not test_zip.is_file():
-        raise FileNotFoundError(f"zips Win64 ausentes em {storage_dir}; rode `cerberus-lab ingest --download`")
+        raise FileNotFoundError(f"zips {subset} ausentes em {storage_dir}; rode `cerberus-lab ingest --download`")
 
     t0 = time.perf_counter()
     print("Passagem 1/2: lendo metadados e auditando splits temporais (ML-01)...", flush=True)
@@ -237,7 +240,7 @@ def materialize_ember2024_win64(
         mm.flush()
 
     manifest = {
-        "dataset_id": "ember2024-win64",
+        "dataset_id": f"ember2024-{subset.lower()}",
         "feature_schema_version": ctr.feature_schema_version,
         "dim": ctr.dim,
         "dtype": ctr.dtype,
