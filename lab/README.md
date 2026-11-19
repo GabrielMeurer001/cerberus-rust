@@ -25,6 +25,9 @@ uv run cerberus-lab compare-external
 # A3/A4: ablação das 174 colunas e hiperparâmetros oficiais, contra a base no mesmo val:
 uv run cerberus-lab materialize --unmasked --splits train,val --out-dir ../corpus/local/ember2024/splits_v1_full
 uv run cerberus-lab train-variants
+# EXP-09: benignos por origem (só leitura; retomável) e FP do G1/oficial por categoria:
+uv run cerberus-lab collect-benign --source game="C:/Program Files (x86)/Steam/steamapps/common"@1 --source mod=../corpus/local/download/thunderstore
+uv run cerberus-lab eval-benign
 ```
 
 Extras opcionais por gate:

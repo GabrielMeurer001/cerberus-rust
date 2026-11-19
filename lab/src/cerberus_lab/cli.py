@@ -72,6 +72,15 @@ def main(argv: list[str] | None = None) -> int:
     var_p.add_argument("--seed", type=int, default=42)
     var_p.add_argument("--mlflow-uri", default=f"sqlite:///{(LAB_ROOT / 'mlflow.db').as_posix()}")
 
+    col_p = sub.add_parser("collect-benign", help="EXP-09: vetores EMBER v3 de PEs benignos por origem (só leitura)")
+    col_p.add_argument("--source", action="append", required=True, metavar="CATEGORIA=CAMINHO[@PROFUNDIDADE]")
+    col_p.add_argument("--out-dir", type=Path, default=REPO_ROOT / "corpus" / "local" / "benign_gaming")
+    col_p.add_argument("--workers", type=int, default=None)
+
+    ev_p = sub.add_parser("eval-benign", help="EXP-09: FP do G1 e do oficial nos benignos coletados, sem vazamento")
+    ev_p.add_argument("--benign-dir", type=Path, default=REPO_ROOT / "corpus" / "local" / "benign_gaming")
+    ev_p.add_argument("--mlflow-uri", default=f"sqlite:///{(LAB_ROOT / 'mlflow.db').as_posix()}")
+
     args = parser.parse_args(argv)
     if args.cmd == "check-contract":
         ctr = load_contract()
@@ -121,6 +130,24 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "compare-external":
         report = run_external_comparison(args.model_id, mlflow_uri=args.mlflow_uri)
         print(json.dumps(report, indent=2))
+        return 0
+
+    if args.cmd == "collect-benign":
+        from cerberus_lab.data.benign import Source, collect
+
+        sources = []
+        for spec in args.source:
+            category, _, rest = spec.partition("=")
+            path, _, depth = rest.rpartition("@") if "@" in rest else (rest, "", "1")
+            sources.append(Source(category, Path(path), int(depth)))
+        print(json.dumps(collect(sources, args.out_dir, workers=args.workers), indent=2))
+        return 0
+
+    if args.cmd == "eval-benign":
+        from cerberus_lab.evaluation.benign_eval import run_benign_eval
+
+        report = run_benign_eval(benign_dir=args.benign_dir, mlflow_uri=args.mlflow_uri)
+        print(json.dumps({k: report[k] for k in ("n_collected", "removed_in_ember2024", "n_evaluated", "strata")}, indent=2, ensure_ascii=False))
         return 0
 
     if args.cmd == "train-variants":
