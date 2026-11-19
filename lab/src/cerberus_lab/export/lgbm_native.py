@@ -45,7 +45,7 @@ def export_cerberus_lgbm_v1(
         raise ValueError("nome deve ter até 64 caracteres em [A-Za-z0-9._-]")
     if not (0.0 < threshold < 1.0):
         raise ValueError(f"threshold fora de (0, 1): {threshold}")
-    if domain not in ("pe64", "pe32"):
+    if domain not in ("pe64", "pe32", "dotnet"):
         raise ValueError(f"domínio não suportado pelo núcleo: {domain}")
     if Path(booster_filename).name != booster_filename:
         raise ValueError("booster_filename deve ser apenas um nome de arquivo")

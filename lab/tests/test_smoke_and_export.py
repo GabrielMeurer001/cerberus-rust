@@ -70,6 +70,10 @@ def test_export_declares_pe_domain(tmp_path: Path) -> None:
         export_cerberus_lgbm_v1(booster, tmp_path / "b", name="b", threshold=0.5, domain="pe32").read_text()
     )
     assert pe32["domain"] == "pe32"
+    net = json.loads(
+        export_cerberus_lgbm_v1(booster, tmp_path / "d", name="d", threshold=0.5, domain="dotnet").read_text()
+    )
+    assert net["domain"] == "dotnet"
     with pytest.raises(ValueError):
         export_cerberus_lgbm_v1(booster, tmp_path / "c", name="c", threshold=0.5, domain="arm64")
 

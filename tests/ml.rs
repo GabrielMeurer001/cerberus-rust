@@ -413,8 +413,23 @@ fn t_inf_07_um_modelo_por_dominio_de_pe() {
             .map(|x| (!x.is_nan()).then_some(x))
             .collect(),
     };
-    let subjects = [pe_subject("pe64", true), pe_subject("pe32", false)];
-    let features = [vector("pe64"), vector("pe32")];
+    let dotnet = |id: &str, is_64: bool| {
+        let mut s = pe_subject(id, is_64);
+        s.pe.as_mut().unwrap().is_dotnet = true;
+        s
+    };
+    let subjects = [
+        pe_subject("pe64", true),
+        pe_subject("pe32", false),
+        dotnet("net32", false),
+        dotnet("net64", true),
+    ];
+    let features = [
+        vector("pe64"),
+        vector("pe32"),
+        vector("net32"),
+        vector("net64"),
+    ];
     let origin_of = |model: &Model, id: &str| {
         let e = model.apply(&subjects, &features);
         let e = e.into_iter().find(|e| e.subject_id == id).unwrap();
@@ -448,6 +463,25 @@ fn t_inf_07_um_modelo_por_dominio_de_pe() {
         !scored && why.contains("PE de 64 bits fora"),
         "T-INF-07/so-pe32-abstem-pe64: {why}"
     );
+
+    // PE .NET, de 32 ou 64 bits, só pelo booster dotnet; sem ele, abstenção com o motivo.
+    let (scored, _, why) = origin_of(&both, "net32");
+    assert!(
+        !scored && why.contains("PE .NET fora"),
+        "T-INF-07/net-sem-dotnet-abstem: {why}"
+    );
+    let all = both
+        .merge(with_domain("net", Some("dotnet")).unwrap())
+        .expect("T-INF-07/tres-dominios-juntam");
+    for id in ["net32", "net64"] {
+        let (scored, origin, _) = origin_of(&all, id);
+        assert!(
+            scored && origin.contains("net"),
+            "T-INF-07/{id}-pelo-dotnet: {origin}"
+        );
+    }
+    let (_, origin32, _) = origin_of(&all, "pe32");
+    assert!(origin32.contains("win32"), "T-INF-07/pe32-continua-win32");
 
     // Mesmo domínio duas vezes e domínio desconhecido são recusados.
     let twice = with_domain("a", None)

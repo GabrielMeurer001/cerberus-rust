@@ -116,7 +116,7 @@ def materialize_ember2024_win64(
     target_dir = out_dir or (storage_dir / "splits_v1")
     target_dir.mkdir(parents=True, exist_ok=True)
 
-    if subset not in ("Win64", "Win32"):
+    if subset not in ("Win64", "Win32", "Dot_Net"):
         raise ValueError(f"subconjunto não suportado: {subset}")
     train_zip = storage_dir / f"{subset}_train.zip"
     test_zip = storage_dir / f"{subset}_test.zip"

@@ -79,7 +79,8 @@ Caixas marcadas indicam entregas ou verificações com evidência registrada, de
 - [x] **H3** Perfis rápido, inteligente, completo e personalizado na CLI, com roteador na política 0.6.0. Nos 60 executáveis do Windows medidos, o inteligente não aprofundou nenhum; nos downloads oficiais do EXP-09, aprofundou só os 5 *stubs* do Heroic que o G1 marca, e o DiE identificou PyInstaller em 3. Nenhuma avaliação mudou. O desktop segue no perfil rápido. [ADR-018](../08-ADRs/ADR-018-Roteamento-e-Fusao.md)
 - [x] **H4 · Win32** Modelo LightGBM para PE de 32 bits treinado no EMBER2024 Win32, um modelo por domínio no núcleo (`--model` repetido). No challenge Win32, 38% de recall no limiar; nos benignos de jogos, 5 FP em 18.526 PE32 nativos (AutoHotkey, desinstalador NSIS do Unity, proxy de injeção do Mod Organizer 2) e 0 em 20.390 .NET. Em shadow. [EXP-10](../09-Experimentos/Modelo-Win32.md)
 - [x] **H4 · calibração e faixa** Tabela isotônica e faixa de revisão nos manifestos do G1 e do Win32, sem retreinar (`cerberus-lab calibrate`). O núcleo mostra a probabilidade calibrada e a faixa, e a faixa virou gatilho do perfil inteligente. [ADR-015](../08-ADRs/ADR-015-Classificador-Estatico.md) · [EXP-10](../09-Experimentos/Modelo-Win32.md)
-- [ ] **H4 · resto** Fechar `ML-01..03`, modelo .NET, G2/G3 só com ganho pareado.
+- [x] **H4 · .NET** Modelo LightGBM para PE .NET treinado no EMBER2024 Dot_Net, calibrado, com domínio `dotnet` no núcleo: PE .NET de 32 ou 64 bits só vai para ele. No challenge .NET, 60% de recall no limiar, contra 0,1% do Win32; nos benignos, 1 FP em 23.861 .NET (processo auxiliar do launcher Hydra). Em shadow. [EXP-11](../09-Experimentos/Modelo-DotNet.md)
+- [ ] **H4 · resto** Fechar `ML-01..03`, G2/G3 só com ganho pareado.
 - [ ] **H5 a H9** capa e FLOSS, Structure e fusão, emulação, LLM e relatórios de laboratório, cada um com seu gate no plano.
 
 ### P2 · Health e sensores — planejada

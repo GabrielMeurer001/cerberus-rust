@@ -57,7 +57,7 @@ São as mesmas classes que antivírus costumam marcar: interpretadores de script
 
 ## Integração no núcleo
 
-O manifesto ganhou `domain` (`pe64` por omissão, ou `pe32`). A CLI aceita um `--model` por domínio, e o `Model` em Rust guarda um booster por domínio; o mesmo domínio duas vezes é recusado. Cada PE é pontuado pelo booster do seu domínio, e PE sem booster correspondente vira abstenção com o motivo. Numa varredura com os dois modelos, 40 executáveis do `SysWOW64` foram pontuados pelo Win32 e o `notepad.exe` pelo G1, sem abstenção, e os scores bateram com o LightGBM do Python até o arredondamento do relatório (0,0005). O roteador do perfil inteligente passa a receber o sinal do ML também em PE32.
+O manifesto ganhou `domain` (`pe64` por omissão, ou `pe32`). A CLI aceita um `--model` por domínio, e o `Model` em Rust guarda um booster por domínio; o mesmo domínio duas vezes é recusado. Cada PE é pontuado pelo booster do seu domínio, e PE sem booster correspondente vira abstenção com o motivo. Numa varredura com os dois modelos, 40 executáveis do `SysWOW64` foram pontuados pelo Win32 e o `notepad.exe` pelo G1, sem abstenção, e os scores bateram com o LightGBM do Python até o arredondamento do relatório (0,0005). O roteador do perfil inteligente passa a receber o sinal do ML também em PE32. Desde o [EXP-11](Modelo-DotNet.md), PE .NET não é mais pontuado por este modelo: vai para o booster `dotnet` ou vira abstenção.
 
 ## Calibração e faixa de revisão
 

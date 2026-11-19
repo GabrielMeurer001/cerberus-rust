@@ -1,7 +1,8 @@
 """Avaliação de um modelo `cerberus-lgbm/1` no seu domínio de PE (H4).
 
 Mede, sem abrir o teste selado do treino:
-- falsos positivos nos benignos do EXP-09 do mesmo domínio (`PE32` ou `PE64`), depois de tirar
+- falsos positivos nos benignos do EXP-09 do mesmo domínio (`PE32`, `PE64` ou `DOTNET`, este de
+  32 e 64 bits), depois de tirar
   todo hash presente em qualquer zip do EMBER2024 e de conferir a interseção com o escopo de
   treino do modelo;
 - recall no challenge set do mesmo tipo de arquivo (malware evasivo, nunca treinado).
@@ -44,7 +45,8 @@ def run_domain_eval(
     df = load_benign(benign_dir, with_vectors=True)
     n_collected = df.height
     ember = set(load_hash_index(storage_dir)["sha256"].to_list())
-    df = df.filter(~pl.col("sha256").is_in(list(ember)) & (pl.col("pe_kind") == pe_kind))
+    in_domain = pl.col("dotnet") if pe_kind == "DOTNET" else pl.col("pe_kind") == pe_kind
+    df = df.filter(~pl.col("sha256").is_in(list(ember)) & in_domain)
     assert_disjoint(seen, df["sha256"].to_list(), what=f"benignos EXP-09 {pe_kind}")
     scores = model.predict(ctr.mask_missing(df["vector"].to_numpy().astype(np.float32)))
     df = df.drop("vector").with_columns(
@@ -67,7 +69,8 @@ def run_domain_eval(
             "own_threshold": _stratum(sub, s >= thr),
             "grid": {f">={t}": int((s >= t).sum()) for t in SCORE_GRID},
         }
-    native = strata["nativo"]
+    # Categorias e maiores scores no domínio do modelo: nativos para PE32/PE64, .NET para DOTNET.
+    native = strata["dotnet"] if pe_kind == "DOTNET" else strata["nativo"]
     for cat in sorted(native["category"].unique().to_list()):
         sub = native.filter(pl.col("category") == cat)
         report["benign"]["by_category_native"][cat] = _stratum(sub, sub["score"].to_numpy() >= thr)

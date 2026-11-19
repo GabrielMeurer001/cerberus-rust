@@ -77,7 +77,7 @@ fn values<'a>(options: &[(&str, &'a str)], name: &str) -> Vec<&'a str> {
 fn engines(options: &[(&str, &str)]) -> Result<Engines, String> {
     let paths = |name| -> Vec<&Path> { values(options, name).into_iter().map(Path::new).collect() };
     let mut engines = load_engines(&paths("--hashes"), &paths("--rules"))?;
-    // Um --model por domínio (pe64, pe32); o mesmo domínio duas vezes é recusado.
+    // Um --model por domínio (pe64, pe32, dotnet); o mesmo domínio duas vezes é recusado.
     for manifest in values(options, "--model") {
         let loaded = cerberus::scan::load_model(Path::new(manifest))?;
         engines.model = Some(match engines.model.take() {

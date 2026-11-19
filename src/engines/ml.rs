@@ -21,12 +21,14 @@ const MAX_LEAVES: usize = 1 << 17;
 const ZERO_THRESHOLD: f64 = 1e-35_f32 as f64;
 
 /// Domínio de PE que um booster cobre. Manifesto sem `domain` é `pe64` (G1, EMBER2024 Win64).
+/// PE .NET é sempre `dotnet`, de 32 ou 64 bits: o EMBER2024 separa .NET de Win32 e Win64.
 #[derive(Deserialize, Debug, Clone, Copy, PartialEq, Eq, Default)]
 #[serde(rename_all = "lowercase")]
 pub enum Domain {
     #[default]
     Pe64,
     Pe32,
+    Dotnet,
 }
 
 #[derive(Deserialize)]
@@ -275,7 +277,12 @@ impl Model {
         let Some(pe) = &s.pe else {
             return Err("estrutura PE não lida");
         };
-        let (domain, outside) = if pe.is_64 {
+        let (domain, outside) = if pe.is_dotnet {
+            (
+                Domain::Dotnet,
+                "PE .NET fora do domínio dos modelos carregados",
+            )
+        } else if pe.is_64 {
             (
                 Domain::Pe64,
                 "PE de 64 bits fora do domínio dos modelos carregados",
