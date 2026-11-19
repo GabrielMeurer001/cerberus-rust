@@ -1,10 +1,21 @@
 //! Leitura estática de PE. Bytes são dados inertes: nada é carregado, mapeado como código ou executado.
 
-use crate::domain::contract::{ImportedLibrary, PeInfo, ReadStatus, SectionInfo};
+use crate::domain::contract::{
+    ImportedLibrary, Overlay, PeAnomaly, PeInfo, ReadStatus, SectionInfo,
+};
 
+use super::pe_features::entropy_h;
 use super::run_guarded;
 
 pub const PE_PARSER: &str = "goblin 0.10";
+
+/// Entropia, em milésimos de bit por byte, acima da qual a seção conta como `HighEntropySection`.
+/// shortcut: limiar fixo provisório, recalibrar com o Gaming Benchmark (EXP-09).
+pub const HIGH_ENTROPY_MILLI: u16 = 7200;
+/// Seções menores que isto não entram na anomalia de entropia: poucos bytes dão entropia instável.
+const MIN_ENTROPY_BYTES: usize = 512;
+const IMAGE_SCN_MEM_EXECUTE: u32 = 0x2000_0000;
+const IMAGE_SCN_MEM_WRITE: u32 = 0x8000_0000;
 
 /// Limites aplicados ao conteúdo já carregado em memória.
 #[derive(Debug, Clone, Copy)]
@@ -28,21 +39,56 @@ pub fn analyze(bytes: &[u8], budget: PeBudget) -> PeOutcome {
     };
 
     let mut gaps = Vec::new();
+    let mut anomalies = Vec::new();
+    let mut flag = |a: PeAnomaly| {
+        if !anomalies.contains(&a) {
+            anomalies.push(a);
+        }
+    };
     let file_len = bytes.len() as u64;
     let mut sections = Vec::with_capacity(pe.sections.len());
+    let mut last_raw_end = 0u64;
+    let mut entry_inside = pe.entry == 0;
     for s in &pe.sections {
         let name = s.name().unwrap_or("<nome inválido>").to_string();
-        let end = u64::from(s.pointer_to_raw_data).checked_add(u64::from(s.size_of_raw_data));
+        let start = u64::from(s.pointer_to_raw_data);
+        let end = start.checked_add(u64::from(s.size_of_raw_data));
         if end.is_none_or(|end| end > file_len) {
             gaps.push(format!("seção {name} declara dados além do fim do arquivo"));
+            flag(PeAnomaly::SectionBeyondEof);
         }
+        // Só os bytes que existem no arquivo; tamanho declarado não é confiável.
+        let data = bytes
+            .get(start.min(file_len) as usize..end.unwrap_or(file_len).min(file_len) as usize)
+            .unwrap_or(&[]);
+        if !data.is_empty() {
+            last_raw_end = last_raw_end.max(start + data.len() as u64);
+        }
+        let entropy_milli = (!data.is_empty()).then(|| (entropy_h(data) * 1000.0).round() as u16);
+        if entropy_milli.is_some_and(|e| e > HIGH_ENTROPY_MILLI) && data.len() >= MIN_ENTROPY_BYTES
+        {
+            flag(PeAnomaly::HighEntropySection);
+        }
+        if s.characteristics & IMAGE_SCN_MEM_EXECUTE != 0
+            && s.characteristics & IMAGE_SCN_MEM_WRITE != 0
+        {
+            flag(PeAnomaly::WritableExecutableSection);
+        }
+        let span = s.virtual_size.max(s.size_of_raw_data);
+        let entry = pe.entry as u64;
+        let va = u64::from(s.virtual_address);
+        entry_inside |= va <= entry && entry < va + u64::from(span);
         sections.push(SectionInfo {
             name,
             virtual_size: s.virtual_size,
             raw_size: s.size_of_raw_data,
             raw_offset: s.pointer_to_raw_data,
             characteristics: s.characteristics,
+            entropy_milli,
         });
+    }
+    if !entry_inside {
+        flag(PeAnomaly::EntryOutsideSections);
     }
 
     let mut imports: Vec<ImportedLibrary> = Vec::new();
@@ -66,10 +112,42 @@ pub fn analyze(bytes: &[u8], budget: PeBudget) -> PeOutcome {
     }
 
     let header = &pe.header;
-    let has_certificate_table = header
-        .optional_header
-        .and_then(|oh| oh.data_directories.get_certificate_table().copied())
+    let directories = header.optional_header.map(|oh| oh.data_directories);
+    let certificate = directories
+        .and_then(|dd| dd.get_certificate_table().copied())
+        .filter(|dd| dd.size > 0);
+    let is_dotnet = directories
+        .and_then(|dd| dd.get_clr_runtime_header().copied())
         .is_some_and(|dd| dd.size > 0);
+
+    // Overlay: bytes depois da última seção com dados. A tabela de certificados aponta por
+    // offset de arquivo e costuma ocupar exatamente esse trecho em PE assinado.
+    let overlay = (last_raw_end > 0 && file_len > last_raw_end).then(|| {
+        let only_certificate = certificate.is_some_and(|c| {
+            u64::from(c.virtual_address) == last_raw_end
+                && u64::from(c.virtual_address) + u64::from(c.size) >= file_len
+        });
+        Overlay {
+            offset: last_raw_end,
+            size: file_len - last_raw_end,
+            only_certificate,
+        }
+    });
+    if overlay.as_ref().is_some_and(|o| !o.only_certificate) {
+        flag(PeAnomaly::OverlayPresent);
+    }
+
+    let exports = pe
+        .exports
+        .iter()
+        .filter_map(|e| e.name)
+        .take(budget.max_imports)
+        .map(str::to_string)
+        .collect();
+    let resource_types = pe.resource_data.as_ref().map_or(0, |r| {
+        let dir = &r.image_resource_directory;
+        u32::from(dir.number_of_named_entries) + u32::from(dir.number_of_id_entries)
+    });
 
     PeOutcome {
         read_status: if gaps.is_empty() {
@@ -83,9 +161,16 @@ pub fn analyze(bytes: &[u8], budget: PeBudget) -> PeOutcome {
             is_64: pe.is_64,
             is_dll: pe.is_lib,
             entry_point_rva: pe.entry,
-            has_certificate_table,
+            has_certificate_table: certificate.is_some(),
             sections,
             imports,
+            exports,
+            exports_total: u32::try_from(pe.exports.len()).unwrap_or(u32::MAX),
+            overlay,
+            is_dotnet,
+            has_rich_header: header.rich_header.is_some(),
+            resource_types,
+            anomalies,
         }),
         gaps,
     }

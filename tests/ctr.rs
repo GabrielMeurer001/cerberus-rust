@@ -16,6 +16,7 @@ fn subject(id: &str, status: ReadStatus, sha: Option<&str>) -> Subject {
         pe: None,
         worker: None,
         scanned_by: vec![],
+        stages: vec![],
     }
 }
 
@@ -58,12 +59,36 @@ fn t_ctr_01_round_trip_preserva_campos() {
             raw_size: 2,
             raw_offset: 3,
             characteristics: 4,
+            entropy_milli: Some(7_950),
         }],
         imports: vec![ImportedLibrary {
             dll: "kernel32.dll".into(),
             functions: vec!["ExitProcess".into()],
         }],
+        exports: vec!["Exportada".into()],
+        exports_total: 2,
+        overlay: Some(Overlay {
+            offset: 0x400,
+            size: 16,
+            only_certificate: false,
+        }),
+        is_dotnet: true,
+        has_rich_header: true,
+        resource_types: 3,
+        anomalies: vec![PeAnomaly::HighEntropySection, PeAnomaly::OverlayPresent],
     });
+    with_pe.stages = vec![
+        StageRecord {
+            stage: "ml".into(),
+            status: StageStatus::NotApplicable,
+            detail: Some("fora do domínio".into()),
+        },
+        StageRecord {
+            stage: "signature".into(),
+            status: StageStatus::Completed,
+            detail: None,
+        },
+    ];
     let cases = [
         ("relatorio-vazio", report(vec![], vec![])),
         ("pe-com-estrutura", report(vec![with_pe], vec![])),

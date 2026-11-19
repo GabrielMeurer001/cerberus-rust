@@ -9,7 +9,10 @@ use sha2::{Digest, Sha256};
 
 use crate::TOOL_VERSION;
 use crate::domain::budget::{Budget, Collected, Expansion};
-use crate::domain::contract::{Format, ReadStatus, SCHEMA_VERSION, ScanReport, Subject};
+use crate::domain::contract::{
+    EvidenceCategory, Format, ReadStatus, SCHEMA_VERSION, ScanReport, StageRecord, StageStatus,
+    Subject,
+};
 use crate::domain::policy::{POLICY_VERSION, assess, propagate_to_containers};
 use crate::engines::hash::HashIndex;
 use crate::engines::ml::Model;
@@ -200,6 +203,7 @@ pub fn scan_paths_with(
         out.evidence
             .extend(model.apply(&out.subjects, &out.features));
     }
+    record_ml_stage(&mut out, engines.model.as_ref().map(Model::id));
     let hash_engines = engines.hashes.engine_ids();
     let mut findings: Vec<_> = out
         .subjects
@@ -361,5 +365,53 @@ fn scan_file(
     if is_pe && packed {
         out.evidence
             .push(signature::evidence(subject_id, &signature::verify(&file)));
+    }
+    if let Some(subject) = out
+        .subjects
+        .iter_mut()
+        .find(|s| s.subject_id == subject_id && is_pe)
+    {
+        subject.stages.push(if packed {
+            stage("signature", StageStatus::Completed, None)
+        } else {
+            stage(
+                "signature",
+                StageStatus::NotApplicable,
+                Some("verificada só quando há padrão de empacotamento no arquivo (ADR-012)"),
+            )
+        });
+    }
+}
+
+fn stage(name: &str, status: StageStatus, detail: Option<&str>) -> StageRecord {
+    StageRecord {
+        stage: name.to_string(),
+        status,
+        detail: detail.map(str::to_string),
+    }
+}
+
+/// Estágio do classificador em cada PE (ADR-017): sem modelo, desligado; abstenção, não aplicável.
+fn record_ml_stage(out: &mut Collected, model: Option<&str>) {
+    for s in out.subjects.iter_mut().filter(|s| s.format == Format::Pe) {
+        let record = match model {
+            None => stage("ml", StageStatus::Disabled, Some("nenhum modelo carregado")),
+            Some(id) => match out
+                .evidence
+                .iter()
+                .find(|e| e.subject_id == s.subject_id && e.origin == id)
+            {
+                Some(e) if e.category == EvidenceCategory::Inference => {
+                    stage("ml", StageStatus::Completed, None)
+                }
+                Some(e) => stage("ml", StageStatus::NotApplicable, Some(&e.description)),
+                None => stage(
+                    "ml",
+                    StageStatus::Failed,
+                    Some("modelo carregado sem resultado"),
+                ),
+            },
+        };
+        s.stages.push(record);
     }
 }

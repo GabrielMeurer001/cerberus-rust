@@ -325,6 +325,10 @@ fn validate(
     root.bytes_read = sent.bytes_read;
     root.worker = None;
 
+    // Estágios são registrados pelo núcleo (ADR-017): um worker comprometido não os forja.
+    if response.subjects.iter().any(|s| !s.stages.is_empty()) {
+        return fail("estágio que só o núcleo registra");
+    }
     if response.subjects.len() > budget.max_entries.saturating_add(1) {
         return fail("objetos acima do orçamento de entradas");
     }

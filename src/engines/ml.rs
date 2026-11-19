@@ -82,6 +82,11 @@ pub struct Model {
 }
 
 impl Model {
+    /// Origem das evidências deste modelo no relatório.
+    pub fn id(&self) -> &str {
+        &self.id
+    }
+
     /// Valida manifesto e modelo. Recusa esquema de features diferente, hash divergente, árvore
     /// malformada e nó que use coluna não reproduzida em Rust (`MISSING`).
     pub fn parse(manifest: &[u8], booster: &[u8]) -> Result<Self, String> {

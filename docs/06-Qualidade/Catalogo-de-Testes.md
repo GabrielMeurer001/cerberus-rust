@@ -3,7 +3,7 @@ id: CATALOGO-TESTES
 title: Catálogo de testes
 status: vigente
 owner: qualidade
-updated: 2026-11-17
+updated: 2026-11-19
 ---
 
 # Catálogo de testes
@@ -14,7 +14,7 @@ Cada teste tem um propósito e cresce por casos. Antes de criar um ID, procure a
 
 | ID | Nível | Propósito | Critério | Fixtures | Casos | Status |
 | --- | --- | --- | --- | --- | --- | --- |
-| T-CTR-01 | N0 | O relatório sobrevive a serialização e leitura sem perder campos. | AR-01 | geradas no teste | 4 | active |
+| T-CTR-01 | N0 | O relatório sobrevive a serialização e leitura sem perder campos, inclusive estrutura PE e estágios da 0.9.0. | AR-01 | geradas no teste | 4 | active |
 | T-CTR-02 | N0 | Relatório com versão major incompatível é recusado com erro explícito; minor anterior continua legível. | AR-01 | geradas no teste | 4 | active |
 | T-POL-01 | N0 | Classificação respeita cobertura e plano mínimo; indicadores maliciosos (hash ou regra) e padrões suspeitos valem com leitura parcial; benigno é só contexto; empacotamento vira contexto só com assinatura válida do mesmo objeto, que nunca rebaixa ameaça nem suspeita comum. | DET-01 | geradas no teste | 15 | active |
 | T-POL-02 | N0 | Ameaça ou suspeita interna propaga a contêineres e ancestrais pela maior gravidade, sem atingir irmãos nem outros arquivos. | DET-01 | árvore sintética | 5 | active |
@@ -39,6 +39,7 @@ Cada teste tem um propósito e cresce por casos. Antes de criar um ID, procure a
 | T-GUI-01 | N3 | O shell desktop usa os mesmos motores da CLI (identificador do pacote de regras e lista de hashes) e recusa seleção vazia; aceita só ID de análise no formato do núcleo; grava no histórico local de forma idempotente, com as contagens da lista. Fica em `frontend/src-tauri` e roda com `cargo test` lá. | AR-01, DET-01, DB-01 | pacote base embutido, lista vazia, SQLite temporário | 6 | active |
 | T-PE-01 | N1 | PE válido tem cabeçalhos, seções e imports reconhecidos. | DET-01 | PE mínimo sintético e binário do próprio Cerberus | 3 | active |
 | T-PE-02 | N2 | PE truncado, inconsistente ou acima do orçamento gera status de leitura e lacuna, nunca pânico. | SEC-01, DET-01 | PE mínimo sintético corrompido e binário do próprio Cerberus | 5 | active |
+| T-PE-03 | N1 | A estrutura PE do relatório traz entropia por seção, overlay (com e sem só assinatura), .NET, cabeçalho Rich e cada código de anomalia, sem anomalia falsa no PE mínimo nem no binário do Cerberus. | DET-01, COV-01 | PE mínimo sintético alterado e binário do próprio Cerberus | 10 | active |
 | T-FEAT-01 | N1 | Vetor EMBER v3 tem 2.568 colunas, `NaN` exatamente nas faixas declaradas em `MISSING` e o grupo `general` esperado. | ML-03 | PE mínimo sintético e binário do próprio Cerberus | 2 | active |
 | T-FEAT-02 | N1 | Entrada que o pefile recusaria (vazia, texto, MZ truncado, sem assinatura PE) gera abstenção, nunca vetor. | ML-02 | bytes sintéticos | 4 | active |
 | T-FEAT-03 | N1 | Duas extrações do mesmo arquivo são idênticas bit a bit. | ML-03 | binário do próprio Cerberus | 1 | active |
@@ -50,6 +51,7 @@ Cada teste tem um propósito e cresce por casos. Antes de criar um ID, procure a
 | T-INF-04 | N1 | Score só para PE32+ com vetor; PE de 32 bits, PE não lido e PE sem vetor viram abstenção; não PE não gera evidência. | ML-02 | objetos sintéticos | 5 | active |
 | T-INF-05 | N1 | Resposta do worker só traz vetor pedido, de PE conhecido, sem repetição e na dimensão do esquema. | SEC-01 | ZIP com PE mínimo, respostas adulteradas | 4 | active |
 | T-INF-06 | N2 | No worker contido, o score aparece no PE e no PE dentro do ZIP, o vetor não vaza no relatório e avaliação e motores aplicados ficam iguais aos de sem modelo. | DET-01 | binário do próprio Cerberus, ZIP e texto | 3 | active |
+| T-COV-01 | N2 | Estágios opcionais (`ml`, `signature`) têm estado explícito registrado pelo núcleo: desligado sem modelo, concluído com modelo, não aplicável sem empacotamento, ausente em objeto não PE, sempre com motivo. | COV-01 | binário do próprio Cerberus, PE mínimo, texto e modelo sintético | 8 | active |
 | T-ZIP-01 | N1 | ZIP válido tem entradas enumeradas em memória, sem gravar em disco, com IDs distintos (inclusive nomes repetidos) e formato de cada entrada. | DET-01 | ZIPs montados no teste e binário do próprio Cerberus | 4 | active |
 | T-ZIP-02 | N2 | ZIP quebrado, cifrado, ZIP64, com método não suportado ou registro central ilegível gera status de leitura e lacuna. | SEC-01, DET-01 | ZIPs montados e corrompidos no teste | 7 | active |
 | T-ZIP-03 | N2 | Aninhamento, expansão e número de entradas respeitam orçamento; pai agrega lacunas dos filhos. | AR-02, DET-01 | ZIPs aninhados e bomba de zeros montados no teste | 5 | active |
@@ -60,4 +62,4 @@ Cada teste tem um propósito e cresce por casos. Antes de criar um ID, procure a
 | T-EVAL-02 | N5 | `corpus init` registra arquivos por SHA-256 sem copiar, deduplica cópias, mantém IDs `C-LOC` estáveis e respeita `--depth`. | DET-02 | pasta temporária com arquivos sintéticos | 4 | active |
 | T-EVAL-03 | N5 | `eval import` grava rodadas num banco de engenharia que devolve exatamente o JSON do ledger (mesma comparação), é idempotente, recusa conflito, caso repetido e versão incompatível sem gravar, tem esquema só estrutural, não se mistura com o histórico do produto e não devolve rodada corrompida. | DB-01 | corpus sintético em pasta temporária, SQLite de engenharia | 11 | active |
 | T-FUZ-01 | N2 | Parser mantém invariantes de árvore, lacuna, hash e orçamento sob mutação determinística de PE, ZIP, 7z e RAR (este pelo UnRAR). | SEC-01, DET-01 | PE, ZIP, 7z e RAR montados no teste, 12.200 mutações | 7 | active |
-| T-FUZ-02 | N2 | Validação da resposta do worker recusa adulterações dirigidas (inclusive motor, indicador de hash e assinatura forjados) e só aceita árvore do pedido sob mutação do JSON. | SEC-01, AR-01 | resposta legítima montada no teste, 3.000 mutações | 10 | active |
+| T-FUZ-02 | N2 | Validação da resposta do worker recusa adulterações dirigidas (inclusive motor, indicador de hash, assinatura e estágio forjados) e só aceita árvore do pedido sob mutação do JSON. | SEC-01, AR-01 | resposta legítima montada no teste, 3.000 mutações | 11 | active |

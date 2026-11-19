@@ -4,9 +4,9 @@
 
 mod common;
 
-use cerberus::domain::contract::ReadStatus;
+use cerberus::domain::contract::{PeAnomaly, ReadStatus};
 use cerberus::parsers::pe::{PeBudget, analyze};
-use common::{COFF, SECTION, minimal_pe64, own_binary, put16, put32};
+use common::{COFF, OPT, SECTION, minimal_pe64, own_binary, put16, put32};
 
 const BUDGET: PeBudget = PeBudget {
     max_imports: 10_000,
@@ -116,4 +116,127 @@ fn t_pe_02_pe_quebrado_gera_status_e_lacuna() {
             "T-PE-02/{name}: PeInfo só quando a estrutura foi lida"
         );
     }
+}
+
+/// Bytes pseudoaleatórios determinísticos (LCG): entropia perto de 8 sem fixture externa.
+fn noise(len: usize) -> Vec<u8> {
+    let mut x: u32 = 0x1234_5678;
+    (0..len)
+        .map(|_| {
+            x = x.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            (x >> 24) as u8
+        })
+        .collect()
+}
+
+#[test]
+fn t_pe_03_estrutura_e_anomalias_no_relatorio() {
+    const DATA_DIRS: usize = OPT + 112;
+    let base = minimal_pe64();
+    let mut high_entropy = base.clone();
+    high_entropy[0x200..0x400].copy_from_slice(&noise(0x200));
+    let mut writable_exec = base.clone();
+    put32(&mut writable_exec, SECTION + 36, 0xE000_0020);
+    let mut entry_outside = base.clone();
+    put32(&mut entry_outside, OPT + 16, 0x9000);
+    let mut overlay = base.clone();
+    overlay.extend_from_slice(&[0xAB; 16]);
+    // WIN_CERTIFICATE mínimo no fim, apontado pela tabela de certificados (índice 4).
+    let mut signed = base.clone();
+    signed.extend_from_slice(&[16, 0, 0, 0, 0, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    put32(&mut signed, DATA_DIRS + 4 * 8, 0x400);
+    put32(&mut signed, DATA_DIRS + 4 * 8 + 4, 16);
+    let mut past_end = base.clone();
+    put32(&mut past_end, SECTION + 20, 0x10_0000);
+
+    // (caso, bytes, anomalias esperadas, overlay esperado (tamanho, só certificado))
+    type Case = (&'static str, Vec<u8>, Vec<PeAnomaly>, Option<(u64, bool)>);
+    let cases: Vec<Case> = vec![
+        ("pe-minimo-sem-anomalia", base, vec![], None),
+        (
+            "secao-de-entropia-alta",
+            high_entropy,
+            vec![PeAnomaly::HighEntropySection],
+            None,
+        ),
+        (
+            "secao-gravavel-e-executavel",
+            writable_exec,
+            vec![PeAnomaly::WritableExecutableSection],
+            None,
+        ),
+        (
+            "entrada-fora-das-secoes",
+            entry_outside,
+            vec![PeAnomaly::EntryOutsideSections],
+            None,
+        ),
+        (
+            "overlay-com-dados",
+            overlay,
+            vec![PeAnomaly::OverlayPresent],
+            Some((16, false)),
+        ),
+        ("overlay-so-assinatura", signed, vec![], Some((16, true))),
+        (
+            "secao-alem-do-fim",
+            past_end,
+            vec![PeAnomaly::SectionBeyondEof],
+            None,
+        ),
+    ];
+    for (name, bytes, anomalies, overlay) in cases {
+        let info = analyze(&bytes, BUDGET)
+            .info
+            .unwrap_or_else(|| panic!("T-PE-03/{name}: sem PeInfo"));
+        assert_eq!(info.anomalies, anomalies, "T-PE-03/{name}: anomalias");
+        assert_eq!(
+            info.overlay.as_ref().map(|o| (o.size, o.only_certificate)),
+            overlay,
+            "T-PE-03/{name}: overlay"
+        );
+        assert!(!info.is_dotnet, "T-PE-03/{name}: .NET inesperado");
+    }
+
+    // Diretório CLR (índice 14) presente: assembly .NET, como os mods BepInEx.
+    let mut dotnet = minimal_pe64();
+    put32(&mut dotnet, DATA_DIRS + 14 * 8, 0x1000);
+    put32(&mut dotnet, DATA_DIRS + 14 * 8 + 4, 0x48);
+    // IMAGE_COR20_HEADER mínimo no início da `.text` (RVA 0x1000, offset 0x200): cb e versão 2.5.
+    put32(&mut dotnet, 0x200, 0x48);
+    put16(&mut dotnet, 0x204, 2);
+    put16(&mut dotnet, 0x206, 5);
+    // Diretório de metadados logo depois, com a assinatura `BSJB`.
+    put32(&mut dotnet, 0x208, 0x1048);
+    put32(&mut dotnet, 0x20C, 0x20);
+    dotnet[0x248..0x24C].copy_from_slice(b"BSJB");
+    let out = analyze(&dotnet, BUDGET);
+    assert!(
+        out.info.as_ref().is_some_and(|i| i.is_dotnet),
+        "T-PE-03/assembly-dotnet: {:?} {:?}",
+        out.read_status,
+        out.gaps
+    );
+
+    // Entropia em milésimos: seção zerada vale 0; ruído passa do limiar.
+    let zero = analyze(&minimal_pe64(), BUDGET).info.unwrap();
+    assert_eq!(
+        zero.sections[0].entropy_milli,
+        Some(0),
+        "T-PE-03/entropia-zero"
+    );
+
+    // Binário benigno real do Cerberus: MSVC grava cabeçalho Rich e a entrada fica numa seção.
+    let own = analyze(&own_binary(), BUDGET).info.unwrap();
+    assert!(own.has_rich_header, "T-PE-03/binario-proprio: Rich");
+    assert!(
+        own.sections
+            .iter()
+            .all(|s| s.raw_size == 0 || s.entropy_milli.is_some()),
+        "T-PE-03/binario-proprio: entropia por seção"
+    );
+    assert!(
+        !own.anomalies.contains(&PeAnomaly::EntryOutsideSections),
+        "T-PE-03/binario-proprio: entrada"
+    );
 }

@@ -160,7 +160,7 @@ fn t_fuz_02_resposta_do_worker_so_aceita_arvore_do_pedido() {
         f(&mut v);
         serde_json::to_vec(&v).unwrap()
     };
-    let directed: [(&str, Vec<u8>); 9] = [
+    let directed: [(&str, Vec<u8>); 10] = [
         (
             "topo-trocado",
             forged(&|v| v["subjects"][0]["subject_id"] = "s9".into()),
@@ -220,6 +220,14 @@ fn t_fuz_02_resposta_do_worker_so_aceita_arvore_do_pedido() {
                     "origin_version": "wintrust", "category": "observation", "description": "x",
                     "indicator": "valid_signature"
                 }])
+            }),
+        ),
+        // Estágio é registrado só pelo núcleo (ADR-017).
+        (
+            "estagio-forjado",
+            forged(&|v| {
+                v["subjects"][0]["stages"] =
+                    serde_json::json!([{ "stage": "ml", "status": "completed" }])
             }),
         ),
     ];

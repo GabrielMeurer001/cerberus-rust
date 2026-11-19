@@ -17,6 +17,7 @@ fn subject_with(id: &str, parent: Option<&str>, status: ReadStatus) -> Subject {
         pe: None,
         worker: None,
         scanned_by: vec![],
+        stages: vec![],
     }
 }
 

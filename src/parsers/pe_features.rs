@@ -1037,7 +1037,7 @@ fn subsystem_index(subsystem: u16) -> usize {
 // ---------------------------------------------------------------- utilitários numéricos
 
 /// `entropy_H` do pefile: f64, `math.log(p, 2)` e soma na ordem da primeira ocorrência.
-fn entropy_h(data: &[u8]) -> f64 {
+pub(super) fn entropy_h(data: &[u8]) -> f64 {
     if data.is_empty() {
         return 0.0;
     }

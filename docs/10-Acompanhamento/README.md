@@ -70,10 +70,10 @@ Caixas marcadas indicam entregas ou verificações com evidência registrada, de
 - [ ] Fechar a validação de proveniência e separação dos dados (`ML-01`), medir em teste cego o ganho de detecção ao mesmo teto de falsos positivos (`ML-02`) e medir reprodução, tempo e memória do *shadow mode* (`ML-03`). A matriz oficial ainda mantém os três critérios `BLOCKED`. [ADR-015](../08-ADRs/ADR-015-Classificador-Estatico.md) · [Critérios de aceite](../06-Qualidade/Criterios-de-Aceite.md)
 - [ ] Avaliar as etapas opcionais descritas em `lab/README.md`. G2 compara XGBoost e CatBoost, G3 avalia MLP, G4 prevê SHAP e gráficos, G5b prevê ONNX sob condição e G6 propõe um piloto com GNN.
 
-### P5 · Arquitetura híbrida — H0 documental entregue
+### P5 · Arquitetura híbrida — H0 e H1 entregues
 
 - [x] **H0** Documentar diagnóstico, pesquisa das camadas, modelos especializados, ADRs de ferramentas contidas, cobertura e roteamento, Gaming Benchmark e critérios novos. [Arquitetura híbrida](../03-Arquitetura/Arquitetura-Hibrida.md) · [Plano](../07-Planejamento/Plano-Arquitetura-Hibrida.md)
-- [ ] **H1** Estrutura PE no relatório e estágios tipados (`COV-01`, `NOT TESTED`). [ADR-017](../08-ADRs/ADR-017-Risco-Confianca-Cobertura.md)
+- [x] **H1** Estrutura PE no relatório (entropia por seção, exports, overlay, .NET, Rich, recursos e anomalias) e estágios tipados `ml` e `signature`, contrato 0.9.0 e Inspetor. No corpus de mods, 3.157 casos sem nenhuma mudança de avaliação ou de leitura contra a versão anterior. [ADR-017](../08-ADRs/ADR-017-Risco-Confianca-Cobertura.md) · [Contratos](../03-Arquitetura/Contratos.md)
 - [ ] **H2** Sandbox de ferramentas e DiE em shadow (`TOOL-01`, `NOT TESTED`). [ADR-016](../08-ADRs/ADR-016-Ferramentas-Externas-Contidas.md)
 - [ ] **H3 a H9** Roteador, ML ampliado, capa e FLOSS, Structure e fusão, emulação, LLM e relatórios de laboratório, cada um com seu gate no plano.
 

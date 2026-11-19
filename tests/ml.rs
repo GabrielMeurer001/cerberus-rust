@@ -223,8 +223,7 @@ fn pe_subject(id: &str, is_64: bool) -> Subject {
         is_dll: false,
         entry_point_rva: 0,
         has_certificate_table: false,
-        sections: Vec::new(),
-        imports: Vec::new(),
+        ..PeInfo::default()
     });
     s
 }

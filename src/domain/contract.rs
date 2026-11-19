@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 /// Versão do esquema do relatório. Mudança de major exige suporte explícito ou erro recuperável.
-pub const SCHEMA_VERSION: &str = "0.8.0";
+pub const SCHEMA_VERSION: &str = "0.9.0";
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -89,6 +89,32 @@ pub struct Subject {
     /// Motores que examinaram o conteúdo deste objeto no worker (desde 0.5.0).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub scanned_by: Vec<String>,
+    /// Etapas opcionais registradas pelo núcleo, com estado tipado (desde 0.9.0, ADR-017).
+    /// Etapa omitida nunca conta como resultado negativo.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub stages: Vec<StageRecord>,
+}
+
+/// Estado de uma etapa de análise (desde 0.9.0, ADR-017).
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum StageStatus {
+    Completed,
+    NotApplicable,
+    Disabled,
+    Unavailable,
+    BudgetExceeded,
+    Failed,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct StageRecord {
+    /// Identificador estável da etapa (`ml`, `signature`, futuras ferramentas).
+    pub stage: String,
+    pub status: StageStatus,
+    /// Motivo legível do estado; texto do núcleo, nunca do arquivo analisado.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -118,11 +144,12 @@ impl Subject {
             pe: None,
             worker: None,
             scanned_by: Vec::new(),
+            stages: Vec::new(),
         }
     }
 }
 
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq)]
 pub struct PeInfo {
     pub parser: String,
     pub machine: u16,
@@ -133,15 +160,68 @@ pub struct PeInfo {
     pub has_certificate_table: bool,
     pub sections: Vec<SectionInfo>,
     pub imports: Vec<ImportedLibrary>,
+    /// Nomes exportados, até o orçamento de imports (desde 0.9.0).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub exports: Vec<String>,
+    /// Total de exports declarados, inclusive os não listados (desde 0.9.0).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub exports_total: u32,
+    /// Bytes depois da última seção (desde 0.9.0).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub overlay: Option<Overlay>,
+    /// Diretório CLR presente: assembly .NET (desde 0.9.0).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub is_dotnet: bool,
+    /// Cabeçalho Rich do linker da Microsoft presente (desde 0.9.0).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub has_rich_header: bool,
+    /// Tipos de recurso no diretório raiz (desde 0.9.0).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub resource_types: u32,
+    /// Anomalias estruturais observadas; contexto, nunca veredito (desde 0.9.0).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub anomalies: Vec<PeAnomaly>,
+}
+
+fn is_zero(n: &u32) -> bool {
+    *n == 0
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct Overlay {
+    pub offset: u64,
+    pub size: u64,
+    /// O overlay é só a tabela de certificados (assinatura no fim do arquivo).
+    pub only_certificate: bool,
+}
+
+/// Anomalia estrutural de PE (desde 0.9.0). Jogos e instaladores legítimos também as têm.
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum PeAnomaly {
+    /// Seção declara dados além do fim do arquivo.
+    SectionBeyondEof,
+    /// Ponto de entrada fora de todas as seções.
+    EntryOutsideSections,
+    /// Seção gravável e executável ao mesmo tempo.
+    WritableExecutableSection,
+    /// Seção com entropia alta: compactada, cifrada ou com dados comprimidos.
+    HighEntropySection,
+    /// Dados depois da última seção que não são só a assinatura.
+    OverlayPresent,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq)]
 pub struct SectionInfo {
     pub name: String,
     pub virtual_size: u32,
     pub raw_size: u32,
     pub raw_offset: u32,
     pub characteristics: u32,
+    /// Entropia de Shannon dos dados no arquivo, em milésimos de bit por byte (0 a 8000).
+    /// Ausente quando a seção não tem dados no arquivo (desde 0.9.0).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub entropy_milli: Option<u16>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
