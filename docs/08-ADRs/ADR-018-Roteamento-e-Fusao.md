@@ -23,7 +23,7 @@ updated: 2026-11-19
 
 **Alternativas.** Rodar todas as ferramentas sempre tem custo inaceitável em pastas grandes. Um roteador aprendido exigiria rótulos de "precisa de investigação" que não existem. Votação simples conta duas vezes detectores correlacionados.
 
-**Implementação (H3, 19/11/2026).** `scan --profile rapido|inteligente|completo|personalizado`, com `--tools` no personalizado. O roteador é `deep_analysis_trigger` em `src/domain/policy.rs` (política 0.6.0) e roda depois do ML, para usar o score. Gatilhos finais, nesta ordem: regra de empacotamento no objeto; classificador acima do limiar; seção executável com entropia acima de 7,2 bits/byte, seção gravável e executável ou entrada fora das seções; até 2 funções importadas em PE nativo (não .NET); leitura incompleta. O perfil inteligente aprofunda no máximo 100 arquivos por análise (`ToolSet::max_routed`); acima disso a etapa fica `budget_exceeded`. Antes de entregar à ferramenta, o núcleo relê o arquivo e confere o SHA-256: conteúdo diferente vira `failed`, arquivo acima do orçamento de leitura vira `budget_exceeded`.
+**Implementação (H3, 19/11/2026).** `scan --profile rapido|inteligente|completo|personalizado`, com `--tools` no personalizado. O roteador é `deep_analysis_trigger` em `src/domain/policy.rs` (política 0.6.0) e roda depois do ML, para usar o score. Gatilhos finais, nesta ordem: regra de empacotamento no objeto; classificador acima do limiar; classificador na faixa de revisão do manifesto (H4, [ADR-015](ADR-015-Classificador-Estatico.md)); seção executável com entropia acima de 7,2 bits/byte, seção gravável e executável ou entrada fora das seções; até 2 funções importadas em PE nativo (não .NET); leitura incompleta. O perfil inteligente aprofunda no máximo 100 arquivos por análise (`ToolSet::max_routed`); acima disso a etapa fica `budget_exceeded`. Antes de entregar à ferramenta, o núcleo relê o arquivo e confere o SHA-256: conteúdo diferente vira `failed`, arquivo acima do orçamento de leitura vira `budget_exceeded`.
 
 **Medição.** Com o DiE e o G1:
 
@@ -32,6 +32,8 @@ updated: 2026-11-19
 | 60 executáveis do Windows (30 de 64 e 30 de 32 bits), primeira versão dos gatilhos | 32: 28 por abstenção do classificador (todo PE32), 4 por entropia alta em `.rsrc` | 49 s, contra 52 s do completo |
 | Os mesmos 60, gatilhos ajustados | 0 | 4 s, igual ao rápido |
 | 29 executáveis dos downloads oficiais do EXP-09 | os 5 *stubs* do Heroic que o G1 marca acima do limiar, mais 4 arquivos acima de 64 MiB (`budget_exceeded`) | o DiE identificou PyInstaller em 3 dos 5 |
+
+Com os dois modelos calibrados (H4), o perfil inteligente aprofundou 11 dos 89 arquivos dos downloads do EXP-09 e dos 60 do Windows: 6 acima do limiar e 5 na faixa de revisão. Outros 4 ficaram `budget_exceeded` por tamanho.
 
 Duas mudanças saíram da medição. A abstenção do classificador deixou de ser gatilho, porque no Windows ela significa só "PE de 32 bits" e tornava o perfil inteligente tão caro quanto o completo. A entropia alta passou a contar só em seção executável, porque em `.rsrc` é o normal de ícones comprimidos. A anomalia continua no relatório como contexto. Em nenhum conjunto a avaliação mudou entre perfis.
 

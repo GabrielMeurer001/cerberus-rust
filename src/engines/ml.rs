@@ -39,6 +39,62 @@ struct Manifest {
     booster_sha256: String,
     #[serde(default)]
     domain: Domain,
+    /// Tabela isotônica ajustada no split de calibração (`x` crescente, `y` não decrescente).
+    #[serde(default)]
+    calibration: Option<Calibration>,
+    /// Início da faixa de revisão, em score cru; a faixa vai até `threshold`.
+    #[serde(default)]
+    review_threshold: Option<f64>,
+}
+
+#[derive(Deserialize)]
+struct Calibration {
+    method: String,
+    x: Vec<f64>,
+    y: Vec<f64>,
+}
+
+/// Maior tabela de calibração aceita.
+const MAX_CALIBRATION_POINTS: usize = 10_000;
+
+/// Onde o score cai em relação à faixa de revisão e ao limiar operacional.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Band {
+    Below,
+    Review,
+    Above,
+}
+
+/// Recusa tabela que não seja uma função monótona de [0, 1] em [0, 1].
+fn check_calibration(c: &Calibration) -> Result<(), String> {
+    let bad = |why: &str| Err(format!("manifesto do modelo: calibração {why}"));
+    if c.method != "isotonic" {
+        return bad("com método diferente de isotonic");
+    }
+    if c.x.len() != c.y.len() || !(2..=MAX_CALIBRATION_POINTS).contains(&c.x.len()) {
+        return bad("com tamanho inválido");
+    }
+    let unit = |v: &f64| v.is_finite() && (0.0..=1.0).contains(v);
+    if !c.x.iter().all(unit) || !c.y.iter().all(unit) {
+        return bad("fora de [0, 1]");
+    }
+    if c.x.windows(2).any(|w| w[0] >= w[1]) || c.y.windows(2).any(|w| w[0] > w[1]) {
+        return bad("não monótona");
+    }
+    Ok(())
+}
+
+/// Interpolação linear com saturação nas pontas, como `IsotonicRegression.predict`.
+fn interpolate(x: &[f64], y: &[f64], p: f64) -> f64 {
+    let i = x.partition_point(|&v| v < p);
+    if i == 0 {
+        return y[0];
+    }
+    if i == x.len() {
+        return y[x.len() - 1];
+    }
+    let t = (p - x[i - 1]) / (x[i] - x[i - 1]);
+    y[i - 1] + t * (y[i] - y[i - 1])
 }
 
 /// Uma árvore em vetores, como no formato texto: filho negativo `c` aponta a folha `!c`.
@@ -91,9 +147,25 @@ struct Booster {
     sigmoid: f64,
     trees: Vec<Tree>,
     domain: Domain,
+    calibration: Option<(Vec<f64>, Vec<f64>)>,
+    review_threshold: Option<f64>,
 }
 
 impl Booster {
+    fn band(&self, p: f64) -> Band {
+        if p >= self.threshold {
+            Band::Above
+        } else if self.review_threshold.is_some_and(|r| p >= r) {
+            Band::Review
+        } else {
+            Band::Below
+        }
+    }
+
+    fn calibrated(&self, p: f64) -> Option<f64> {
+        self.calibration.as_ref().map(|(x, y)| interpolate(x, y, p))
+    }
+
     fn score(&self, x: &[f32]) -> Option<f64> {
         if x.len() != DIM {
             return None;
@@ -129,6 +201,16 @@ impl Model {
         if !(m.threshold > 0.0 && m.threshold < 1.0) {
             return Err("manifesto do modelo: limiar fora de (0, 1)".into());
         }
+        if m.review_threshold
+            .is_some_and(|r| !(r > 0.0 && r < m.threshold))
+        {
+            return Err(
+                "manifesto do modelo: início da faixa de revisão fora de (0, limiar)".into(),
+            );
+        }
+        if let Some(c) = &m.calibration {
+            check_calibration(c)?;
+        }
         if m.name.is_empty()
             || m.name.len() > 64
             || !m
@@ -156,6 +238,8 @@ impl Model {
                 sigmoid,
                 trees,
                 domain: m.domain,
+                calibration: m.calibration.map(|c| (c.x, c.y)),
+                review_threshold: m.review_threshold,
             }],
         })
     }
@@ -218,11 +302,10 @@ impl Model {
             .ok_or("vetor de features com dimensão inesperada")
     }
 
-    /// Score acima do limiar operacional; `None` quando o modelo se absteve (ADR-018).
-    pub fn above_threshold(&self, s: &Subject, features: &[FeatureVector]) -> Option<bool> {
-        self.outcome(s, features)
-            .ok()
-            .map(|(b, p)| p >= b.threshold)
+    /// Faixa do score em relação à revisão e ao limiar; `None` quando o modelo se absteve
+    /// (ADR-018).
+    pub fn band(&self, s: &Subject, features: &[FeatureVector]) -> Option<Band> {
+        self.outcome(s, features).ok().map(|(b, p)| b.band(p))
     }
 
     /// Uma evidência por PE: score (inferência com `ml_score`) ou abstenção (observação sem
@@ -243,9 +326,18 @@ impl Model {
                         b.id.clone(),
                         EvidenceCategory::Inference,
                         format!(
-                            "classificador estático (shadow): score {p:.3}, {} do limiar {:.3};                              não entra na avaliação",
-                            if p >= b.threshold { "acima" } else { "abaixo" },
-                            b.threshold
+                            "classificador estático (shadow): score {p:.3}{}, {}; não entra na avaliação",
+                            b.calibrated(p)
+                                .map(|c| format!(" (probabilidade calibrada {c:.3})"))
+                                .unwrap_or_default(),
+                            match (b.band(p), b.review_threshold) {
+                                (Band::Above, _) => format!("acima do limiar {:.3}", b.threshold),
+                                (Band::Review, Some(r)) => format!(
+                                    "na faixa de revisão ({r:.3} a {:.3})",
+                                    b.threshold
+                                ),
+                                _ => format!("abaixo do limiar {:.3}", b.threshold),
+                            }
                         ),
                         Some(Indicator::MlScore),
                     ),

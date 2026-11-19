@@ -379,6 +379,13 @@ fn t_pol_04_roteador_so_aprofunda_com_gatilho() {
             None,
         ),
         (
+            "ml-na-faixa-de-revisao",
+            plain_pe(ReadStatus::Complete),
+            &none,
+            MlSignal::Review,
+            Some("classificador na faixa de revisão"),
+        ),
+        (
             "ml-acima-do-limiar",
             plain_pe(ReadStatus::Complete),
             &none,

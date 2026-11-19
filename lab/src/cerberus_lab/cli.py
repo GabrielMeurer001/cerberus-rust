@@ -85,6 +85,12 @@ def main(argv: list[str] | None = None) -> int:
     ev_p.add_argument("--benign-dir", type=Path, default=REPO_ROOT / "corpus" / "local" / "benign_gaming")
     ev_p.add_argument("--mlflow-uri", default=f"sqlite:///{(LAB_ROOT / 'mlflow.db').as_posix()}")
 
+    calib_p = sub.add_parser("calibrate", help="H4: calibração isotônica e faixa de revisão no manifesto, sem retreinar")
+    calib_p.add_argument("manifest", type=Path)
+    calib_p.add_argument("--splits-dir", type=Path, required=True)
+    calib_p.add_argument("--training-scope", required=True)
+    calib_p.add_argument("--low-fnr", type=float, default=0.01, help="Fração de maliciosos abaixo da faixa")
+
     dom_p = sub.add_parser("eval-domain", help="H4: FP nos benignos do EXP-09 e recall no challenge, por domínio")
     dom_p.add_argument("manifest", type=Path)
     dom_p.add_argument("--pe-kind", default="PE32", choices=["PE32", "PE64"])
@@ -154,6 +160,15 @@ def main(argv: list[str] | None = None) -> int:
             path, _, depth = rest.rpartition("@") if "@" in rest else (rest, "", "1")
             sources.append(Source(category, Path(path), int(depth)))
         print(json.dumps(collect(sources, args.out_dir, workers=args.workers), indent=2))
+        return 0
+
+    if args.cmd == "calibrate":
+        from cerberus_lab.export.calibration import calibrate_manifest
+
+        report = calibrate_manifest(
+            args.manifest, args.splits_dir, training_scope=args.training_scope, low_fnr_target=args.low_fnr
+        )
+        print(json.dumps(report, indent=2))
         return 0
 
     if args.cmd == "eval-domain":

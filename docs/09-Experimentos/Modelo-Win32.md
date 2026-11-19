@@ -59,6 +59,10 @@ São as mesmas classes que antivírus costumam marcar: interpretadores de script
 
 O manifesto ganhou `domain` (`pe64` por omissão, ou `pe32`). A CLI aceita um `--model` por domínio, e o `Model` em Rust guarda um booster por domínio; o mesmo domínio duas vezes é recusado. Cada PE é pontuado pelo booster do seu domínio, e PE sem booster correspondente vira abstenção com o motivo. Numa varredura com os dois modelos, 40 executáveis do `SysWOW64` foram pontuados pelo Win32 e o `notepad.exe` pelo G1, sem abstenção, e os scores bateram com o LightGBM do Python até o arredondamento do relatório (0,0005). O roteador do perfil inteligente passa a receber o sinal do ML também em PE32.
 
+## Calibração e faixa de revisão
+
+`cerberus-lab calibrate` ajustou no split de calibração uma tabela isotônica de 164 pontos. No split de limiar, o Brier caiu de 0,0195 para 0,0184. A faixa de revisão vai de 0,103 (1% dos maliciosos do split de limiar abaixo) ao limiar de 0,940. Ela contém 9,2% do split de limiar, 6,0% dos benignos desse split e 0,64% dos PE32 benignos do EXP-09 (6,9% dos de categorias de jogos). O manifesto ganhou `calibration`, `review_threshold` e `training_scope` (`ember2024/Win32_train`); o booster não mudou.
+
 ## Leitura e limites
 
 - O recall no challenge Win32 é muito maior que o do G1 no Win64, mas os dois conjuntos são diferentes: não é comparação do mesmo modelo.

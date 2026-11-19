@@ -72,3 +72,39 @@ def test_export_declares_pe_domain(tmp_path: Path) -> None:
     assert pe32["domain"] == "pe32"
     with pytest.raises(ValueError):
         export_cerberus_lgbm_v1(booster, tmp_path / "c", name="c", threshold=0.5, domain="arm64")
+
+
+def test_calibrate_adds_isotonic_table_and_review_band_without_touching_booster(tmp_path: Path) -> None:
+    import lightgbm as lgb
+
+    from cerberus_lab.export.calibration import calibrate_manifest
+    from cerberus_lab.export.lgbm_native import export_cerberus_lgbm_v1
+
+    contract = load_contract()
+    rng = np.random.default_rng(1)
+
+    def split(n: int) -> tuple[np.ndarray, np.ndarray]:
+        x = contract.mask_missing(rng.normal(size=(n, contract.dim)).astype(np.float32))
+        y = (x[:, 0] + rng.normal(scale=0.5, size=n) > 0).astype(np.int32)
+        return x, y
+
+    x_tr, y_tr = split(600)
+    booster = lgb.train({"objective": "binary", "verbose": -1, "num_leaves": 8}, lgb.Dataset(x_tr, y_tr), 20)
+    splits = tmp_path / "splits"
+    splits.mkdir()
+    for name in ("calibration", "threshold"):
+        x, y = split(400)
+        np.save(splits / f"X_{name}.npy", x)
+        np.save(splits / f"y_{name}.npy", y)
+    path = export_cerberus_lgbm_v1(booster, tmp_path / "m", name="m", threshold=0.9)
+    before = json.loads(path.read_text())
+
+    report = calibrate_manifest(path, splits, training_scope="ember2024/Win64_train")
+    after = json.loads(path.read_text())
+    xs, ys = after["calibration"]["x"], after["calibration"]["y"]
+    assert after["booster_sha256"] == before["booster_sha256"]
+    assert after["calibration"]["method"] == "isotonic" and len(xs) == len(ys) >= 2
+    assert all(a < b for a, b in zip(xs, xs[1:])) and all(a <= b for a, b in zip(ys, ys[1:]))
+    assert 0.0 < after["review_threshold"] < after["threshold"] == before["threshold"]
+    assert after["training_scope"] == "ember2024/Win64_train"
+    assert report["test_unsealed"] is False

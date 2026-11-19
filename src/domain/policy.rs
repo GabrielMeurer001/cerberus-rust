@@ -24,6 +24,8 @@ pub enum MlSignal {
     /// 32 bits se abstém, e o perfil inteligente ficava tão caro quanto o completo.
     Abstained,
     Below,
+    /// Score na faixa de revisão do manifesto, abaixo do limiar operacional.
+    Review,
     Above,
 }
 
@@ -59,6 +61,7 @@ pub fn deep_analysis_trigger(
     [
         (packing, "regra de empacotamento"),
         (ml == MlSignal::Above, "classificador acima do limiar"),
+        (ml == MlSignal::Review, "classificador na faixa de revisão"),
         (anomaly, "anomalia estrutural"),
         (few_imports, "poucos imports"),
         (

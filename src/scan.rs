@@ -17,7 +17,7 @@ use crate::domain::policy::{
     MlSignal, POLICY_VERSION, assess, deep_analysis_trigger, propagate_to_containers,
 };
 use crate::engines::hash::HashIndex;
-use crate::engines::ml::Model;
+use crate::engines::ml::{Band, Model};
 use crate::engines::yara::{MAX_RULES_BYTES, RuleSet};
 use crate::parsers::{analyze_object, classify_format};
 use crate::signature;
@@ -452,10 +452,11 @@ fn run_tools(
         let reason = if tools.smart {
             let ml = match model {
                 None => MlSignal::Absent,
-                Some(m) => match m.above_threshold(subject, &out.features) {
+                Some(m) => match m.band(subject, &out.features) {
                     None => MlSignal::Abstained,
-                    Some(true) => MlSignal::Above,
-                    Some(false) => MlSignal::Below,
+                    Some(Band::Above) => MlSignal::Above,
+                    Some(Band::Review) => MlSignal::Review,
+                    Some(Band::Below) => MlSignal::Below,
                 },
             };
             deep_analysis_trigger(subject, &out.evidence, ml)

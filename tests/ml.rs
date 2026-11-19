@@ -459,3 +459,129 @@ fn t_inf_07_um_modelo_por_dominio_de_pe() {
         "T-INF-07/dominio-desconhecido-recusado"
     );
 }
+
+#[test]
+fn t_inf_08_calibracao_e_faixa_de_revisao_do_manifesto() {
+    use cerberus::engines::ml::Band;
+
+    let text = std::fs::read_to_string(fixture("modelo.txt")).unwrap();
+    let base = load_model(&fixture("modelo.json")).unwrap();
+    let x = base_vector();
+    let p = base.score(&x).unwrap();
+    let parse = |edit: &dyn Fn(&mut Value)| {
+        let mut m: Value = serde_json::from_str(&manifest(&text)).unwrap();
+        edit(&mut m);
+        Model::parse(m.to_string().as_bytes(), text.as_bytes())
+    };
+    let subject = [pe_subject("pe64", true)];
+    let features = [FeatureVector {
+        subject_id: "pe64".into(),
+        values: x.iter().map(|v| (!v.is_nan()).then_some(*v)).collect(),
+    }];
+    let curve =
+        serde_json::json!({ "method": "isotonic", "x": [0.0, 0.5, 1.0], "y": [0.0, 0.2, 1.0] });
+    let expected_calibrated = if p <= 0.5 {
+        p * 0.4
+    } else {
+        0.2 + (p - 0.5) * 1.6
+    };
+
+    // (caso, limiar, início da faixa, faixa esperada, trecho esperado na evidência)
+    let cases = [
+        (
+            "na-faixa-de-revisao",
+            (p + 0.01).min(0.999),
+            Some(p - 0.01),
+            Band::Review,
+            "na faixa de revisão",
+        ),
+        (
+            "acima-do-limiar",
+            p - 0.001,
+            Some(p - 0.01),
+            Band::Above,
+            "acima do limiar",
+        ),
+        (
+            "abaixo-da-faixa",
+            (p + 0.02).min(0.999),
+            Some(p + 0.01),
+            Band::Below,
+            "abaixo do limiar",
+        ),
+        (
+            "sem-faixa-no-manifesto",
+            (p + 0.01).min(0.999),
+            None,
+            Band::Below,
+            "abaixo do limiar",
+        ),
+    ];
+    for (name, threshold, review, band, fragment) in cases {
+        let model = parse(&|m: &mut Value| {
+            m["threshold"] = threshold.into();
+            m["calibration"] = curve.clone();
+            if let Some(r) = review {
+                m["review_threshold"] = r.into();
+            }
+        })
+        .unwrap_or_else(|e| panic!("T-INF-08/{name}: {e}"));
+        assert_eq!(
+            model.band(&subject[0], &features),
+            Some(band),
+            "T-INF-08/{name}"
+        );
+        let e = &model.apply(&subject, &features)[0];
+        assert!(
+            e.description.contains(fragment),
+            "T-INF-08/{name}: {}",
+            e.description
+        );
+        let calibrated = format!("probabilidade calibrada {expected_calibrated:.3}");
+        assert!(
+            e.description.contains(&calibrated),
+            "T-INF-08/{name}: {}",
+            e.description
+        );
+    }
+
+    // Manifestos com calibração ou faixa inválidas são recusados na carga.
+    let invalid: [(&str, Value, Option<f64>); 6] = [
+        (
+            "x-nao-crescente",
+            serde_json::json!({"method": "isotonic", "x": [0.0, 0.5, 0.5], "y": [0.0, 0.1, 1.0]}),
+            None,
+        ),
+        (
+            "y-decrescente",
+            serde_json::json!({"method": "isotonic", "x": [0.0, 0.5, 1.0], "y": [0.0, 0.6, 0.5]}),
+            None,
+        ),
+        (
+            "fora-de-0-a-1",
+            serde_json::json!({"method": "isotonic", "x": [0.0, 1.5], "y": [0.0, 1.0]}),
+            None,
+        ),
+        (
+            "metodo-desconhecido",
+            serde_json::json!({"method": "platt", "x": [0.0, 1.0], "y": [0.0, 1.0]}),
+            None,
+        ),
+        (
+            "tamanhos-diferentes",
+            serde_json::json!({"method": "isotonic", "x": [0.0, 1.0], "y": [0.0]}),
+            None,
+        ),
+        ("faixa-acima-do-limiar", curve.clone(), Some(0.9)),
+    ];
+    for (name, calibration, review) in invalid {
+        let got = parse(&|m: &mut Value| {
+            m["threshold"] = 0.5.into();
+            m["calibration"] = calibration.clone();
+            if let Some(r) = review {
+                m["review_threshold"] = r.into();
+            }
+        });
+        assert!(got.is_err(), "T-INF-08/{name}: deveria recusar");
+    }
+}
