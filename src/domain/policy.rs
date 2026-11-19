@@ -4,7 +4,8 @@ use std::collections::HashMap;
 
 use super::contract::{Assessment, Evidence, Finding, Indicator, ReadStatus, Subject};
 
-pub const POLICY_VERSION: &str = "0.4.0";
+/// 0.5.0: `ml_score` do classificador estático é registrado e nunca decide (shadow, ADR-015).
+pub const POLICY_VERSION: &str = "0.5.0";
 
 /// Motores que, juntos, formam o plano mínimo para afirmar "ausência de evidências detectadas"
 /// (ADR-004). Lista de hashes sozinha é fraca demais: um arquivo novo nunca está nela.

@@ -1,0 +1,9 @@
+{
+  "format": "cerberus-lgbm/1",
+  "name": "fixture-sintetica",
+  "feature_schema_version": "ember-v3/cerberus-1",
+  "threshold": 0.5,
+  "booster_file": "modelo.txt",
+  "booster_sha256": "9d43225fe2203b836b1d4325ea236e54a0e4a01ab459f7689b7bcb1286bd071d",
+  "nota": "modelo sint\u00e9tico de teste; n\u00e3o detecta nada"
+}

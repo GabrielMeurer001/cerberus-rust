@@ -270,3 +270,50 @@ fn t_pol_02_ameaca_interna_propaga_aos_conteineres() {
         }
     }
 }
+
+#[test]
+fn t_pol_03_score_do_classificador_nao_decide_em_shadow() {
+    let plan = vec!["hash-list:l@1".to_string(), "yara-x:regras@1".to_string()];
+    let ml = evidence("e-ml", "s0", Some(Indicator::MlScore));
+    let bad = evidence("e-bad", "s0", Some(Indicator::MaliciousPattern));
+    // (caso, status, motores, evidências, avaliação esperada)
+    type Case<'a> = (&'a str, ReadStatus, &'a [String], Vec<Evidence>, Assessment);
+    let cases: [Case; 4] = [
+        (
+            "score sozinho com plano mínimo",
+            ReadStatus::Complete,
+            &plan,
+            vec![ml.clone()],
+            Assessment::NoEvidenceDetected,
+        ),
+        (
+            "score sem motores",
+            ReadStatus::Complete,
+            &[],
+            vec![ml.clone()],
+            Assessment::Inconclusive,
+        ),
+        (
+            "score com leitura parcial",
+            ReadStatus::Partial,
+            &plan,
+            vec![ml.clone()],
+            Assessment::Inconclusive,
+        ),
+        (
+            "score não rebaixa regra maliciosa",
+            ReadStatus::Complete,
+            &plan,
+            vec![ml, bad],
+            Assessment::ThreatIdentified,
+        ),
+    ];
+    for (name, status, engines, ev, want) in cases {
+        let finding = assess(&subject(status), engines, &ev);
+        assert_eq!(finding.assessment, want, "T-POL-03: {name}");
+        assert!(
+            finding.evidence_refs.contains(&"e-ml".to_string()),
+            "T-POL-03: {name}: score fora das referências"
+        );
+    }
+}

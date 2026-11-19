@@ -72,6 +72,19 @@ pub struct Expansion<'s> {
     pub entries: usize,
     pub scanner: Option<&'s mut dyn ContentScanner>,
     pub rar: Option<&'s mut dyn RarExtractor>,
+    /// Extrai o vetor EMBER v3 de cada PE (só quando o núcleo tem um modelo carregado).
+    pub features: bool,
+}
+
+/// Vetores de features por arquivo selecionado; PE além disso fica sem score (abstenção).
+pub const MAX_FEATURE_VECTORS: usize = 64;
+
+/// Vetor EMBER v3 de um PE (`parsers::pe_features`). `None` é coluna ausente (NaN).
+/// Vai do worker ao núcleo e nunca entra no relatório.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct FeatureVector {
+    pub subject_id: String,
+    pub values: Vec<Option<f32>>,
 }
 
 /// Objetos e evidências acumulados; o pai sempre antecede os filhos.
@@ -79,4 +92,6 @@ pub struct Expansion<'s> {
 pub struct Collected {
     pub subjects: Vec<Subject>,
     pub evidence: Vec<Evidence>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub features: Vec<FeatureVector>,
 }

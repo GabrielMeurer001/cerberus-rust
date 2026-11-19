@@ -1,6 +1,8 @@
 //! Leitores estáticos e classificação de bytes inertes (sem acesso a disco).
 
 pub mod pe;
+pub mod pe_features;
+mod pe_ordinals;
 pub mod rar;
 pub mod sevenz;
 pub mod zip;
@@ -11,7 +13,7 @@ use std::path::Path;
 use sha2::{Digest, Sha256};
 
 use crate::TOOL_VERSION;
-use crate::domain::budget::{Budget, Collected, Expansion};
+use crate::domain::budget::{Budget, Collected, Expansion, FeatureVector, MAX_FEATURE_VECTORS};
 use crate::domain::contract::{Evidence, EvidenceCategory, Format, ReadStatus, Subject};
 
 pub fn detect_format(prefix: &[u8]) -> Format {
@@ -92,6 +94,17 @@ pub fn analyze_object(
             );
             subject.gaps.extend(outcome.gaps);
             subject.pe = outcome.info;
+            if expansion.features && out.features.len() < MAX_FEATURE_VECTORS {
+                // Falha do extrator vira abstenção no núcleo, não lacuna de leitura.
+                if let Ok(v) = run_guarded("features", "extrator de features abortou", || {
+                    pe_features::extract(bytes)
+                }) {
+                    out.features.push(FeatureVector {
+                        subject_id: subject.subject_id.clone(),
+                        values: v.into_iter().map(|x| (!x.is_nan()).then_some(x)).collect(),
+                    });
+                }
+            }
             outcome.read_status
         }
         Format::Zip => zip::analyze(&mut subject, bytes, depth, budget, expansion, out),

@@ -10,11 +10,11 @@ use cerberus::store::ledger::LedgerDb;
 use cerberus::store::sqlite::SqliteHistory;
 
 const USAGE: &str = "uso:
-  cerberus scan [--hashes <lista.json>]... [--rules <regras.yar>]... [--history <banco.sqlite>] <arquivo ou pasta>...
+  cerberus scan [--hashes <lista.json>]... [--rules <regras.yar>]... [--model <modelo.json>] [--history <banco.sqlite>] <arquivo ou pasta>...
   cerberus history list <banco.sqlite> [--offset <n>] [--limit <n>]   (padrão: 0, 20)
   cerberus history show <banco.sqlite> <scan_id>
   cerberus history hash <banco.sqlite> <sha256>
-  cerberus eval <manifesto.json> [--out <pasta>] [--hashes <lista.json>]... [--rules <regras.yar>]...   (padrão: runs/)
+  cerberus eval <manifesto.json> [--out <pasta>] [--hashes <lista.json>]... [--rules <regras.yar>]... [--model <modelo.json>]   (padrão: runs/)
   cerberus eval compare <rodada-antes.json> <rodada-depois.json>
   cerberus eval import <banco-de-engenharia.sqlite> <rodada.json>...   (separado do histórico)
   cerberus corpus init <pasta> [--label benign|malicious|synthetic] [--origin <texto>] [--out <manifesto.json>] [--depth <n>]
@@ -65,7 +65,11 @@ fn values<'a>(options: &[(&str, &'a str)], name: &str) -> Vec<&'a str> {
 
 fn engines(options: &[(&str, &str)]) -> Result<Engines, String> {
     let paths = |name| -> Vec<&Path> { values(options, name).into_iter().map(Path::new).collect() };
-    load_engines(&paths("--hashes"), &paths("--rules"))
+    let mut engines = load_engines(&paths("--hashes"), &paths("--rules"))?;
+    if let Some(manifest) = values(options, "--model").last() {
+        engines.model = Some(cerberus::scan::load_model(Path::new(manifest))?);
+    }
+    Ok(engines)
 }
 
 fn pretty(value: &impl serde::Serialize) -> String {
@@ -83,7 +87,8 @@ fn main() -> ExitCode {
         },
         ["scan", rest @ ..] => {
             let run = || -> Result<(ScanReport, Option<&str>), String> {
-                let (files, options) = split_options(rest, &["--hashes", "--rules", "--history"])?;
+                let (files, options) =
+                    split_options(rest, &["--hashes", "--rules", "--model", "--history"])?;
                 if files.is_empty() {
                     return Err(USAGE.to_string());
                 }
@@ -203,7 +208,8 @@ fn main() -> ExitCode {
         }
         ["eval", rest @ ..] => {
             let run = || -> Result<(eval::RunRecord, std::path::PathBuf), String> {
-                let (positional, options) = split_options(rest, &["--out", "--hashes", "--rules"])?;
+                let (positional, options) =
+                    split_options(rest, &["--out", "--hashes", "--rules", "--model"])?;
                 let [manifest] = positional.as_slice() else {
                     return Err(USAGE.to_string());
                 };

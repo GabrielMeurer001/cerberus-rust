@@ -150,7 +150,7 @@ fn t_fuz_02_resposta_do_worker_so_aceita_arvore_do_pedido() {
     sent.bytes_read = bytes.len() as u64;
     let valid = serde_json::to_vec(&analyze(&bytes, &budget)).unwrap();
     assert!(
-        parse_response(&sent, &valid, &budget, None).is_ok(),
+        parse_response(&sent, &valid, &budget, None, false).is_ok(),
         "T-FUZ-02: resposta legítima recusada"
     );
 
@@ -225,7 +225,7 @@ fn t_fuz_02_resposta_do_worker_so_aceita_arvore_do_pedido() {
     ];
     for (name, response) in directed {
         assert!(
-            parse_response(&sent, &response, &budget, None).is_err(),
+            parse_response(&sent, &response, &budget, None, false).is_err(),
             "T-FUZ-02/{name}: adulteração aceita"
         );
     }
@@ -235,7 +235,7 @@ fn t_fuz_02_resposta_do_worker_so_aceita_arvore_do_pedido() {
     for i in 0..3000 {
         let state = rng.0;
         let response = mutate(&mut rng, &valid);
-        if let Ok(accepted) = parse_response(&sent, &response, &budget, None) {
+        if let Ok(accepted) = parse_response(&sent, &response, &budget, None, false) {
             let root = &accepted.subjects[0];
             let ok = check_tree(&accepted, &budget).is_ok()
                 && root.sha256 == sent.sha256

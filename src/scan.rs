@@ -12,6 +12,7 @@ use crate::domain::budget::{Budget, Collected, Expansion};
 use crate::domain::contract::{Format, ReadStatus, SCHEMA_VERSION, ScanReport, Subject};
 use crate::domain::policy::{POLICY_VERSION, assess, propagate_to_containers};
 use crate::engines::hash::HashIndex;
+use crate::engines::ml::Model;
 use crate::engines::yara::{MAX_RULES_BYTES, RuleSet};
 use crate::parsers::{analyze_object, classify_format};
 use crate::signature;
@@ -32,6 +33,8 @@ pub struct Engines {
     pub hashes: HashIndex,
     /// Regras YARA-X compiladas no núcleo; o casamento roda onde os bytes são interpretados.
     pub rules: Option<RuleSet>,
+    /// Classificador estático em shadow (ADR-015): pede vetores ao worker e registra o score.
+    pub model: Option<Model>,
 }
 
 /// Maior lista de hashes aceita; acima disso a configuração é recusada.
@@ -76,7 +79,44 @@ pub fn load_engines(hash_lists: &[&Path], rule_files: &[&Path]) -> Result<Engine
     Ok(Engines {
         hashes: HashIndex::from_sources(&sources)?,
         rules,
+        model: None,
     })
+}
+
+/// Maior arquivo de modelo aceito.
+const MAX_MODEL_BYTES: u64 = 256 * 1024 * 1024;
+
+/// Lê o manifesto do modelo e o arquivo LightGBM que ele aponta, na mesma pasta.
+pub fn load_model(manifest: &Path) -> Result<Model, String> {
+    let label = manifest.display();
+    let read = |path: &Path| -> Result<Vec<u8>, String> {
+        let len = std::fs::metadata(path)
+            .map_err(|e| format!("modelo {}: {}", path.display(), e.kind()))?
+            .len();
+        if len > MAX_MODEL_BYTES {
+            return Err(format!(
+                "modelo {}: acima de {MAX_MODEL_BYTES} bytes",
+                path.display()
+            ));
+        }
+        std::fs::read(path).map_err(|e| format!("modelo {}: {}", path.display(), e.kind()))
+    };
+    let text = read(manifest)?;
+    #[derive(serde::Deserialize)]
+    struct Pointer {
+        booster_file: String,
+    }
+    let pointer: Pointer =
+        serde_json::from_slice(&text).map_err(|e| format!("manifesto {label}: {e}"))?;
+    // Só um nome de arquivo: o manifesto não pode apontar para fora da própria pasta.
+    let file = Path::new(&pointer.booster_file);
+    if file.components().count() != 1 || file.file_name().is_none() {
+        return Err(format!(
+            "manifesto {label}: booster_file deve ser só um nome de arquivo"
+        ));
+    }
+    let dir = manifest.parent().unwrap_or(Path::new("."));
+    Model::parse(&text, &read(&dir.join(file))?).map_err(|e| format!("{label}: {e}"))
 }
 
 /// Maior seleção depois de abrir as pastas; acima disso a análise é recusada.
@@ -156,6 +196,10 @@ pub fn scan_paths_with(
     }
     // Motores rodam no núcleo sobre objetos já validados; a política decide em Rust.
     out.evidence.extend(engines.hashes.apply(&out.subjects));
+    if let Some(model) = &engines.model {
+        out.evidence
+            .extend(model.apply(&out.subjects, &out.features));
+    }
     let hash_engines = engines.hashes.engine_ids();
     let mut findings: Vec<_> = out
         .subjects
@@ -273,6 +317,7 @@ fn scan_file(
                         .as_mut()
                         .map(|s| s as &mut dyn crate::domain::budget::ContentScanner),
                     rar: Some(&mut rar),
+                    features: engines.model.is_some(),
                     ..Expansion::default()
                 };
                 analyze_object(subject, &name, &bytes, 0, budget, &mut expansion, out);
@@ -284,6 +329,7 @@ fn scan_file(
                 &bytes,
                 budget,
                 engines.rules.as_ref(),
+                engines.model.is_some(),
                 out,
             ),
         },

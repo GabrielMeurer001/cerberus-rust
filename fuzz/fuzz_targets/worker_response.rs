@@ -15,7 +15,7 @@ fuzz_target!(|data: &[u8]| {
     };
     let mut sent = Subject::new("s0", None, "f");
     sent.sha256 = Some("ab".repeat(32));
-    if let Ok(accepted) = parse_response(&sent, data, &budget, Some("yara-x:regras@000000000000")) {
+    if let Ok(accepted) = parse_response(&sent, data, &budget, Some("yara-x:regras@000000000000"), true) {
         let root = &accepted.subjects[0];
         assert!(check_tree(&accepted, &budget).is_ok(), "árvore inválida aceita");
         assert_eq!(root.sha256, sent.sha256, "hash do topo veio do worker");

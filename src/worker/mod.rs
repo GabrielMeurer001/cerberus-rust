@@ -11,9 +11,10 @@ use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
-use crate::domain::budget::{Budget, Collected, ContentScanner, Expansion};
-use crate::domain::contract::{Indicator, ReadStatus, Subject, WorkerStats};
+use crate::domain::budget::{Budget, Collected, ContentScanner, Expansion, MAX_FEATURE_VECTORS};
+use crate::domain::contract::{Format, Indicator, ReadStatus, Subject, WorkerStats};
 use crate::engines::yara::RuleSet;
+use crate::parsers::pe_features::DIM;
 use crate::parsers::{analyze_object, check_tree, classify_format};
 
 mod sandbox;
@@ -39,6 +40,9 @@ struct Request {
     /// Pasta privada do AppContainer para o extrator de RAR (ADR-013); sem ela, RAR vira lacuna.
     #[serde(default)]
     scratch: Option<std::path::PathBuf>,
+    /// Extrair o vetor de features dos PEs (ADR-015); o núcleo pede só com modelo carregado.
+    #[serde(default)]
+    features: bool,
 }
 
 /// Lado do worker: lê um pedido do stdin, analisa e escreve a resposta no stdout.
@@ -93,6 +97,7 @@ pub fn serve() -> ExitCode {
         rar: rar
             .as_mut()
             .map(|r| r as &mut dyn crate::domain::budget::RarExtractor),
+        features: request.features,
         ..Expansion::default()
     };
     analyze_object(
@@ -116,6 +121,7 @@ pub fn serve() -> ExitCode {
 
 /// Lado do núcleo: analisa `bytes` no worker e registra o resultado validado em `out`.
 /// Qualquer falha do worker vira status e lacuna do objeto; o núcleo segue para o próximo item.
+#[allow(clippy::too_many_arguments)]
 pub fn analyze_in_worker(
     exe: &Path,
     mut subject: Subject,
@@ -123,17 +129,24 @@ pub fn analyze_in_worker(
     bytes: &[u8],
     budget: &Budget,
     rules: Option<&RuleSet>,
+    features: bool,
     out: &mut Collected,
 ) {
     let clock = Instant::now();
-    let outcome = run_worker(exe, &subject, name, bytes, budget, rules);
+    let outcome = run_worker(exe, &subject, name, bytes, budget, rules, features);
     let stats = WorkerStats {
         peak_memory_bytes: outcome.peak_memory,
         duration_ms: clock.elapsed().as_millis() as u64,
         exit_code: outcome.exit_code,
     };
     let response = match outcome.result {
-        Ok(stdout) => parse_response(&subject, &stdout, budget, rules.map(RuleSet::engine_id)),
+        Ok(stdout) => parse_response(
+            &subject,
+            &stdout,
+            budget,
+            rules.map(RuleSet::engine_id),
+            features,
+        ),
         Err(failure) => Err(failure),
     };
     match response {
@@ -141,6 +154,7 @@ pub fn analyze_in_worker(
             response.subjects[0].worker = Some(stats);
             out.subjects.append(&mut response.subjects);
             out.evidence.append(&mut response.evidence);
+            out.features.append(&mut response.features);
         }
         Err(gap) => {
             classify_format(&mut subject, name, bytes, out);
@@ -172,6 +186,7 @@ fn run_worker(
     bytes: &[u8],
     budget: &Budget,
     rules: Option<&RuleSet>,
+    features: bool,
 ) -> Outcome {
     let failed = |gap: String| Outcome {
         result: Err(gap),
@@ -186,6 +201,7 @@ fn run_worker(
         rules_id: rules.map(|r| r.engine_id().to_string()),
         rules_len: rules.map_or(0, |r| r.serialized().len() as u64),
         scratch: sandbox::scratch_dir().ok(),
+        features,
     }) {
         Ok(h) => h,
         Err(e) => return failed(format!("pedido ao worker não serializou: {e}")),
@@ -276,16 +292,17 @@ fn run_worker(
 /// Confere a resposta do worker contra o pedido. O núcleo mantém identidade e hash do topo.
 /// Interpreta e valida a saída do worker. Pública para fuzzing da fronteira (alvo `worker_response`).
 /// `rules` é o identificador das regras enviadas, se houver: só ele pode aparecer como motor
-/// aplicado e como origem de indicadores de padrão.
+/// aplicado e como origem de indicadores de padrão. `features` diz se vetores foram pedidos.
 pub fn parse_response(
     sent: &Subject,
     stdout: &[u8],
     budget: &Budget,
     rules: Option<&str>,
+    features: bool,
 ) -> Result<Collected, String> {
     serde_json::from_slice::<Collected>(stdout)
         .map_err(|e| format!("resposta do worker inválida: {e}"))
-        .and_then(|response| validate(sent, response, budget, rules))
+        .and_then(|response| validate(sent, response, budget, rules, features))
 }
 
 fn validate(
@@ -293,6 +310,7 @@ fn validate(
     mut response: Collected,
     budget: &Budget,
     rules: Option<&str>,
+    features: bool,
 ) -> Result<Collected, String> {
     let fail = |why: &str| Err(format!("resposta do worker violou o contrato: {why}"));
     let Some(root) = response.subjects.first_mut() else {
@@ -355,6 +373,23 @@ fn validate(
                 | Indicator::PackingPattern,
             ) if Some(e.origin.as_str()) == rules => {}
             Some(_) => return fail("indicador que o worker não pode emitir"),
+        }
+    }
+    // Vetor só se pedido, um por PE conhecido, na dimensão do esquema e dentro do teto.
+    if !features && !response.features.is_empty() {
+        return fail("vetor de features não pedido");
+    }
+    if response.features.len() > MAX_FEATURE_VECTORS {
+        return fail("vetores de features acima do teto");
+    }
+    let mut with_vector = HashSet::new();
+    for f in &response.features {
+        let is_pe = response
+            .subjects
+            .iter()
+            .any(|s| s.subject_id == f.subject_id && s.format == Format::Pe);
+        if !is_pe || !with_vector.insert(f.subject_id.as_str()) || f.values.len() != DIM {
+            return fail("vetor de features inválido");
         }
     }
     // Também recusa objeto incompleto sem lacuna: lacuna oculta não entra no relatório.

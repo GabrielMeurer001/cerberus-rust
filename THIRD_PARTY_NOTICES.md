@@ -26,3 +26,21 @@ Licença completa do UnRAR: `vendor/unrar/license.txt` no pacote `unrar_sys` 0.5
 > THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 O UnRAR também credita código em domínio público (PPMII de Dmitry Shkarin, rangecoder de Dmitry Subbotin, AES de Szymon Stefanek e SHA-1 de Steve Reid) e o BLAKE2sp; esses não pedem aviso.
+
+## pefile (tabela de ordinais)
+
+`src/parsers/pe_ordinals.rs` foi gerado a partir do módulo `ordlookup` do pefile 2024.8.26 por `tools/ml/gerar_ordinais.py`. O extrator de features em `src/parsers/pe_features.rs` reproduz o comportamento do pefile e do extrator EMBER2024 descrito abaixo.
+
+> The MIT License (MIT)
+>
+> Copyright (c) 2004-2024 Ero Carrera
+>
+> Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+>
+> The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+>
+> THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+## EMBER2024 (layout de features)
+
+O vetor de `src/parsers/pe_features.rs` segue o formato "EMBER feature version 3" do `src/thrember/features.py` do repositório [FutureComputing4AI/EMBER2024](https://github.com/FutureComputing4AI/EMBER2024), sob a Apache License 2.0. O Cerberus reimplementa o formato em Rust; nenhum arquivo do repositório é copiado.

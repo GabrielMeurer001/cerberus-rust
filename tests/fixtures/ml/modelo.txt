@@ -1,0 +1,721 @@
+tree
+version=v4
+num_class=1
+num_tree_per_iteration=1
+label_index=0
+max_feature_idx=2567
+objective=binary sigmoid:1
+feature_names=Column_0 Column_1 Column_2 Column_3 Column_4 Column_5 Column_6 Column_7 Column_8 Column_9 Column_10 Column_11 Column_12 Column_13 Column_14 Column_15 Column_16 Column_17 Column_18 Column_19 Column_20 Column_21 Column_22 Column_23 Column_24 Column_25 Column_26 Column_27 Column_28 Column_29 Column_30 Column_31 Column_32 Column_33 Column_34 Column_35 Column_36 Column_37 Column_38 Column_39 Column_40 Column_41 Column_42 Column_43 Column_44 Column_45 Column_46 Column_47 Column_48 Column_49 Column_50 Column_51 Column_52 Column_53 Column_54 Column_55 Column_56 Column_57 Column_58 Column_59 Column_60 Column_61 Column_62 Column_63 Column_64 Column_65 Column_66 Column_67 Column_68 Column_69 Column_70 Column_71 Column_72 Column_73 Column_74 Column_75 Column_76 Column_77 Column_78 Column_79 Column_80 Column_81 Column_82 Column_83 Column_84 Column_85 Column_86 Column_87 Column_88 Column_89 Column_90 Column_91 Column_92 Column_93 Column_94 Column_95 Column_96 Column_97 Column_98 Column_99 Column_100 Column_101 Column_102 Column_103 Column_104 Column_105 Column_106 Column_107 Column_108 Column_109 Column_110 Column_111 Column_112 Column_113 Column_114 Column_115 Column_116 Column_117 Column_118 Column_119 Column_120 Column_121 Column_122 Column_123 Column_124 Column_125 Column_126 Column_127 Column_128 Column_129 Column_130 Column_131 Column_132 Column_133 Column_134 Column_135 Column_136 Column_137 Column_138 Column_139 Column_140 Column_141 Column_142 Column_143 Column_144 Column_145 Column_146 Column_147 Column_148 Column_149 Column_150 Column_151 Column_152 Column_153 Column_154 Column_155 Column_156 Column_157 Column_158 Column_159 Column_160 Column_161 Column_162 Column_163 Column_164 Column_165 Column_166 Column_167 Column_168 Column_169 Column_170 Column_171 Column_172 Column_173 Column_174 Column_175 Column_176 Column_177 Column_178 Column_179 Column_180 Column_181 Column_182 Column_183 Column_184 Column_185 Column_186 Column_187 Column_188 Column_189 Column_190 Column_191 Column_192 Column_193 Column_194 Column_195 Column_196 Column_197 Column_198 Column_199 Column_200 Column_201 Column_202 Column_203 Column_204 Column_205 Column_206 Column_207 Column_208 Column_209 Column_210 Column_211 Column_212 Column_213 Column_214 Column_215 Column_216 Column_217 Column_218 Column_219 Column_220 Column_221 Column_222 Column_223 Column_224 Column_225 Column_226 Column_227 Column_228 Column_229 Column_230 Column_231 Column_232 Column_233 Column_234 Column_235 Column_236 Column_237 Column_238 Column_239 Column_240 Column_241 Column_242 Column_243 Column_244 Column_245 Column_246 Column_247 Column_248 Column_249 Column_250 Column_251 Column_252 Column_253 Column_254 Column_255 Column_256 Column_257 Column_258 Column_259 Column_260 Column_261 Column_262 Column_263 Column_264 Column_265 Column_266 Column_267 Column_268 Column_269 Column_270 Column_271 Column_272 Column_273 Column_274 Column_275 Column_276 Column_277 Column_278 Column_279 Column_280 Column_281 Column_282 Column_283 Column_284 Column_285 Column_286 Column_287 Column_288 Column_289 Column_290 Column_291 Column_292 Column_293 Column_294 Column_295 Column_296 Column_297 Column_298 Column_299 Column_300 Column_301 Column_302 Column_303 Column_304 Column_305 Column_306 Column_307 Column_308 Column_309 Column_310 Column_311 Column_312 Column_313 Column_314 Column_315 Column_316 Column_317 Column_318 Column_319 Column_320 Column_321 Column_322 Column_323 Column_324 Column_325 Column_326 Column_327 Column_328 Column_329 Column_330 Column_331 Column_332 Column_333 Column_334 Column_335 Column_336 Column_337 Column_338 Column_339 Column_340 Column_341 Column_342 Column_343 Column_344 Column_345 Column_346 Column_347 Column_348 Column_349 Column_350 Column_351 Column_352 Column_353 Column_354 Column_355 Column_356 Column_357 Column_358 Column_359 Column_360 Column_361 Column_362 Column_363 Column_364 Column_365 Column_366 Column_367 Column_368 Column_369 Column_370 Column_371 Column_372 Column_373 Column_374 Column_375 Column_376 Column_377 Column_378 Column_379 Column_380 Column_381 Column_382 Column_383 Column_384 Column_385 Column_386 Column_387 Column_388 Column_389 Column_390 Column_391 Column_392 Column_393 Column_394 Column_395 Column_396 Column_397 Column_398 Column_399 Column_400 Column_401 Column_402 Column_403 Column_404 Column_405 Column_406 Column_407 Column_408 Column_409 Column_410 Column_411 Column_412 Column_413 Column_414 Column_415 Column_416 Column_417 Column_418 Column_419 Column_420 Column_421 Column_422 Column_423 Column_424 Column_425 Column_426 Column_427 Column_428 Column_429 Column_430 Column_431 Column_432 Column_433 Column_434 Column_435 Column_436 Column_437 Column_438 Column_439 Column_440 Column_441 Column_442 Column_443 Column_444 Column_445 Column_446 Column_447 Column_448 Column_449 Column_450 Column_451 Column_452 Column_453 Column_454 Column_455 Column_456 Column_457 Column_458 Column_459 Column_460 Column_461 Column_462 Column_463 Column_464 Column_465 Column_466 Column_467 Column_468 Column_469 Column_470 Column_471 Column_472 Column_473 Column_474 Column_475 Column_476 Column_477 Column_478 Column_479 Column_480 Column_481 Column_482 Column_483 Column_484 Column_485 Column_486 Column_487 Column_488 Column_489 Column_490 Column_491 Column_492 Column_493 Column_494 Column_495 Column_496 Column_497 Column_498 Column_499 Column_500 Column_501 Column_502 Column_503 Column_504 Column_505 Column_506 Column_507 Column_508 Column_509 Column_510 Column_511 Column_512 Column_513 Column_514 Column_515 Column_516 Column_517 Column_518 Column_519 Column_520 Column_521 Column_522 Column_523 Column_524 Column_525 Column_526 Column_527 Column_528 Column_529 Column_530 Column_531 Column_532 Column_533 Column_534 Column_535 Column_536 Column_537 Column_538 Column_539 Column_540 Column_541 Column_542 Column_543 Column_544 Column_545 Column_546 Column_547 Column_548 Column_549 Column_550 Column_551 Column_552 Column_553 Column_554 Column_555 Column_556 Column_557 Column_558 Column_559 Column_560 Column_561 Column_562 Column_563 Column_564 Column_565 Column_566 Column_567 Column_568 Column_569 Column_570 Column_571 Column_572 Column_573 Column_574 Column_575 Column_576 Column_577 Column_578 Column_579 Column_580 Column_581 Column_582 Column_583 Column_584 Column_585 Column_586 Column_587 Column_588 Column_589 Column_590 Column_591 Column_592 Column_593 Column_594 Column_595 Column_596 Column_597 Column_598 Column_599 Column_600 Column_601 Column_602 Column_603 Column_604 Column_605 Column_606 Column_607 Column_608 Column_609 Column_610 Column_611 Column_612 Column_613 Column_614 Column_615 Column_616 Column_617 Column_618 Column_619 Column_620 Column_621 Column_622 Column_623 Column_624 Column_625 Column_626 Column_627 Column_628 Column_629 Column_630 Column_631 Column_632 Column_633 Column_634 Column_635 Column_636 Column_637 Column_638 Column_639 Column_640 Column_641 Column_642 Column_643 Column_644 Column_645 Column_646 Column_647 Column_648 Column_649 Column_650 Column_651 Column_652 Column_653 Column_654 Column_655 Column_656 Column_657 Column_658 Column_659 Column_660 Column_661 Column_662 Column_663 Column_664 Column_665 Column_666 Column_667 Column_668 Column_669 Column_670 Column_671 Column_672 Column_673 Column_674 Column_675 Column_676 Column_677 Column_678 Column_679 Column_680 Column_681 Column_682 Column_683 Column_684 Column_685 Column_686 Column_687 Column_688 Column_689 Column_690 Column_691 Column_692 Column_693 Column_694 Column_695 Column_696 Column_697 Column_698 Column_699 Column_700 Column_701 Column_702 Column_703 Column_704 Column_705 Column_706 Column_707 Column_708 Column_709 Column_710 Column_711 Column_712 Column_713 Column_714 Column_715 Column_716 Column_717 Column_718 Column_719 Column_720 Column_721 Column_722 Column_723 Column_724 Column_725 Column_726 Column_727 Column_728 Column_729 Column_730 Column_731 Column_732 Column_733 Column_734 Column_735 Column_736 Column_737 Column_738 Column_739 Column_740 Column_741 Column_742 Column_743 Column_744 Column_745 Column_746 Column_747 Column_748 Column_749 Column_750 Column_751 Column_752 Column_753 Column_754 Column_755 Column_756 Column_757 Column_758 Column_759 Column_760 Column_761 Column_762 Column_763 Column_764 Column_765 Column_766 Column_767 Column_768 Column_769 Column_770 Column_771 Column_772 Column_773 Column_774 Column_775 Column_776 Column_777 Column_778 Column_779 Column_780 Column_781 Column_782 Column_783 Column_784 Column_785 Column_786 Column_787 Column_788 Column_789 Column_790 Column_791 Column_792 Column_793 Column_794 Column_795 Column_796 Column_797 Column_798 Column_799 Column_800 Column_801 Column_802 Column_803 Column_804 Column_805 Column_806 Column_807 Column_808 Column_809 Column_810 Column_811 Column_812 Column_813 Column_814 Column_815 Column_816 Column_817 Column_818 Column_819 Column_820 Column_821 Column_822 Column_823 Column_824 Column_825 Column_826 Column_827 Column_828 Column_829 Column_830 Column_831 Column_832 Column_833 Column_834 Column_835 Column_836 Column_837 Column_838 Column_839 Column_840 Column_841 Column_842 Column_843 Column_844 Column_845 Column_846 Column_847 Column_848 Column_849 Column_850 Column_851 Column_852 Column_853 Column_854 Column_855 Column_856 Column_857 Column_858 Column_859 Column_860 Column_861 Column_862 Column_863 Column_864 Column_865 Column_866 Column_867 Column_868 Column_869 Column_870 Column_871 Column_872 Column_873 Column_874 Column_875 Column_876 Column_877 Column_878 Column_879 Column_880 Column_881 Column_882 Column_883 Column_884 Column_885 Column_886 Column_887 Column_888 Column_889 Column_890 Column_891 Column_892 Column_893 Column_894 Column_895 Column_896 Column_897 Column_898 Column_899 Column_900 Column_901 Column_902 Column_903 Column_904 Column_905 Column_906 Column_907 Column_908 Column_909 Column_910 Column_911 Column_912 Column_913 Column_914 Column_915 Column_916 Column_917 Column_918 Column_919 Column_920 Column_921 Column_922 Column_923 Column_924 Column_925 Column_926 Column_927 Column_928 Column_929 Column_930 Column_931 Column_932 Column_933 Column_934 Column_935 Column_936 Column_937 Column_938 Column_939 Column_940 Column_941 Column_942 Column_943 Column_944 Column_945 Column_946 Column_947 Column_948 Column_949 Column_950 Column_951 Column_952 Column_953 Column_954 Column_955 Column_956 Column_957 Column_958 Column_959 Column_960 Column_961 Column_962 Column_963 Column_964 Column_965 Column_966 Column_967 Column_968 Column_969 Column_970 Column_971 Column_972 Column_973 Column_974 Column_975 Column_976 Column_977 Column_978 Column_979 Column_980 Column_981 Column_982 Column_983 Column_984 Column_985 Column_986 Column_987 Column_988 Column_989 Column_990 Column_991 Column_992 Column_993 Column_994 Column_995 Column_996 Column_997 Column_998 Column_999 Column_1000 Column_1001 Column_1002 Column_1003 Column_1004 Column_1005 Column_1006 Column_1007 Column_1008 Column_1009 Column_1010 Column_1011 Column_1012 Column_1013 Column_1014 Column_1015 Column_1016 Column_1017 Column_1018 Column_1019 Column_1020 Column_1021 Column_1022 Column_1023 Column_1024 Column_1025 Column_1026 Column_1027 Column_1028 Column_1029 Column_1030 Column_1031 Column_1032 Column_1033 Column_1034 Column_1035 Column_1036 Column_1037 Column_1038 Column_1039 Column_1040 Column_1041 Column_1042 Column_1043 Column_1044 Column_1045 Column_1046 Column_1047 Column_1048 Column_1049 Column_1050 Column_1051 Column_1052 Column_1053 Column_1054 Column_1055 Column_1056 Column_1057 Column_1058 Column_1059 Column_1060 Column_1061 Column_1062 Column_1063 Column_1064 Column_1065 Column_1066 Column_1067 Column_1068 Column_1069 Column_1070 Column_1071 Column_1072 Column_1073 Column_1074 Column_1075 Column_1076 Column_1077 Column_1078 Column_1079 Column_1080 Column_1081 Column_1082 Column_1083 Column_1084 Column_1085 Column_1086 Column_1087 Column_1088 Column_1089 Column_1090 Column_1091 Column_1092 Column_1093 Column_1094 Column_1095 Column_1096 Column_1097 Column_1098 Column_1099 Column_1100 Column_1101 Column_1102 Column_1103 Column_1104 Column_1105 Column_1106 Column_1107 Column_1108 Column_1109 Column_1110 Column_1111 Column_1112 Column_1113 Column_1114 Column_1115 Column_1116 Column_1117 Column_1118 Column_1119 Column_1120 Column_1121 Column_1122 Column_1123 Column_1124 Column_1125 Column_1126 Column_1127 Column_1128 Column_1129 Column_1130 Column_1131 Column_1132 Column_1133 Column_1134 Column_1135 Column_1136 Column_1137 Column_1138 Column_1139 Column_1140 Column_1141 Column_1142 Column_1143 Column_1144 Column_1145 Column_1146 Column_1147 Column_1148 Column_1149 Column_1150 Column_1151 Column_1152 Column_1153 Column_1154 Column_1155 Column_1156 Column_1157 Column_1158 Column_1159 Column_1160 Column_1161 Column_1162 Column_1163 Column_1164 Column_1165 Column_1166 Column_1167 Column_1168 Column_1169 Column_1170 Column_1171 Column_1172 Column_1173 Column_1174 Column_1175 Column_1176 Column_1177 Column_1178 Column_1179 Column_1180 Column_1181 Column_1182 Column_1183 Column_1184 Column_1185 Column_1186 Column_1187 Column_1188 Column_1189 Column_1190 Column_1191 Column_1192 Column_1193 Column_1194 Column_1195 Column_1196 Column_1197 Column_1198 Column_1199 Column_1200 Column_1201 Column_1202 Column_1203 Column_1204 Column_1205 Column_1206 Column_1207 Column_1208 Column_1209 Column_1210 Column_1211 Column_1212 Column_1213 Column_1214 Column_1215 Column_1216 Column_1217 Column_1218 Column_1219 Column_1220 Column_1221 Column_1222 Column_1223 Column_1224 Column_1225 Column_1226 Column_1227 Column_1228 Column_1229 Column_1230 Column_1231 Column_1232 Column_1233 Column_1234 Column_1235 Column_1236 Column_1237 Column_1238 Column_1239 Column_1240 Column_1241 Column_1242 Column_1243 Column_1244 Column_1245 Column_1246 Column_1247 Column_1248 Column_1249 Column_1250 Column_1251 Column_1252 Column_1253 Column_1254 Column_1255 Column_1256 Column_1257 Column_1258 Column_1259 Column_1260 Column_1261 Column_1262 Column_1263 Column_1264 Column_1265 Column_1266 Column_1267 Column_1268 Column_1269 Column_1270 Column_1271 Column_1272 Column_1273 Column_1274 Column_1275 Column_1276 Column_1277 Column_1278 Column_1279 Column_1280 Column_1281 Column_1282 Column_1283 Column_1284 Column_1285 Column_1286 Column_1287 Column_1288 Column_1289 Column_1290 Column_1291 Column_1292 Column_1293 Column_1294 Column_1295 Column_1296 Column_1297 Column_1298 Column_1299 Column_1300 Column_1301 Column_1302 Column_1303 Column_1304 Column_1305 Column_1306 Column_1307 Column_1308 Column_1309 Column_1310 Column_1311 Column_1312 Column_1313 Column_1314 Column_1315 Column_1316 Column_1317 Column_1318 Column_1319 Column_1320 Column_1321 Column_1322 Column_1323 Column_1324 Column_1325 Column_1326 Column_1327 Column_1328 Column_1329 Column_1330 Column_1331 Column_1332 Column_1333 Column_1334 Column_1335 Column_1336 Column_1337 Column_1338 Column_1339 Column_1340 Column_1341 Column_1342 Column_1343 Column_1344 Column_1345 Column_1346 Column_1347 Column_1348 Column_1349 Column_1350 Column_1351 Column_1352 Column_1353 Column_1354 Column_1355 Column_1356 Column_1357 Column_1358 Column_1359 Column_1360 Column_1361 Column_1362 Column_1363 Column_1364 Column_1365 Column_1366 Column_1367 Column_1368 Column_1369 Column_1370 Column_1371 Column_1372 Column_1373 Column_1374 Column_1375 Column_1376 Column_1377 Column_1378 Column_1379 Column_1380 Column_1381 Column_1382 Column_1383 Column_1384 Column_1385 Column_1386 Column_1387 Column_1388 Column_1389 Column_1390 Column_1391 Column_1392 Column_1393 Column_1394 Column_1395 Column_1396 Column_1397 Column_1398 Column_1399 Column_1400 Column_1401 Column_1402 Column_1403 Column_1404 Column_1405 Column_1406 Column_1407 Column_1408 Column_1409 Column_1410 Column_1411 Column_1412 Column_1413 Column_1414 Column_1415 Column_1416 Column_1417 Column_1418 Column_1419 Column_1420 Column_1421 Column_1422 Column_1423 Column_1424 Column_1425 Column_1426 Column_1427 Column_1428 Column_1429 Column_1430 Column_1431 Column_1432 Column_1433 Column_1434 Column_1435 Column_1436 Column_1437 Column_1438 Column_1439 Column_1440 Column_1441 Column_1442 Column_1443 Column_1444 Column_1445 Column_1446 Column_1447 Column_1448 Column_1449 Column_1450 Column_1451 Column_1452 Column_1453 Column_1454 Column_1455 Column_1456 Column_1457 Column_1458 Column_1459 Column_1460 Column_1461 Column_1462 Column_1463 Column_1464 Column_1465 Column_1466 Column_1467 Column_1468 Column_1469 Column_1470 Column_1471 Column_1472 Column_1473 Column_1474 Column_1475 Column_1476 Column_1477 Column_1478 Column_1479 Column_1480 Column_1481 Column_1482 Column_1483 Column_1484 Column_1485 Column_1486 Column_1487 Column_1488 Column_1489 Column_1490 Column_1491 Column_1492 Column_1493 Column_1494 Column_1495 Column_1496 Column_1497 Column_1498 Column_1499 Column_1500 Column_1501 Column_1502 Column_1503 Column_1504 Column_1505 Column_1506 Column_1507 Column_1508 Column_1509 Column_1510 Column_1511 Column_1512 Column_1513 Column_1514 Column_1515 Column_1516 Column_1517 Column_1518 Column_1519 Column_1520 Column_1521 Column_1522 Column_1523 Column_1524 Column_1525 Column_1526 Column_1527 Column_1528 Column_1529 Column_1530 Column_1531 Column_1532 Column_1533 Column_1534 Column_1535 Column_1536 Column_1537 Column_1538 Column_1539 Column_1540 Column_1541 Column_1542 Column_1543 Column_1544 Column_1545 Column_1546 Column_1547 Column_1548 Column_1549 Column_1550 Column_1551 Column_1552 Column_1553 Column_1554 Column_1555 Column_1556 Column_1557 Column_1558 Column_1559 Column_1560 Column_1561 Column_1562 Column_1563 Column_1564 Column_1565 Column_1566 Column_1567 Column_1568 Column_1569 Column_1570 Column_1571 Column_1572 Column_1573 Column_1574 Column_1575 Column_1576 Column_1577 Column_1578 Column_1579 Column_1580 Column_1581 Column_1582 Column_1583 Column_1584 Column_1585 Column_1586 Column_1587 Column_1588 Column_1589 Column_1590 Column_1591 Column_1592 Column_1593 Column_1594 Column_1595 Column_1596 Column_1597 Column_1598 Column_1599 Column_1600 Column_1601 Column_1602 Column_1603 Column_1604 Column_1605 Column_1606 Column_1607 Column_1608 Column_1609 Column_1610 Column_1611 Column_1612 Column_1613 Column_1614 Column_1615 Column_1616 Column_1617 Column_1618 Column_1619 Column_1620 Column_1621 Column_1622 Column_1623 Column_1624 Column_1625 Column_1626 Column_1627 Column_1628 Column_1629 Column_1630 Column_1631 Column_1632 Column_1633 Column_1634 Column_1635 Column_1636 Column_1637 Column_1638 Column_1639 Column_1640 Column_1641 Column_1642 Column_1643 Column_1644 Column_1645 Column_1646 Column_1647 Column_1648 Column_1649 Column_1650 Column_1651 Column_1652 Column_1653 Column_1654 Column_1655 Column_1656 Column_1657 Column_1658 Column_1659 Column_1660 Column_1661 Column_1662 Column_1663 Column_1664 Column_1665 Column_1666 Column_1667 Column_1668 Column_1669 Column_1670 Column_1671 Column_1672 Column_1673 Column_1674 Column_1675 Column_1676 Column_1677 Column_1678 Column_1679 Column_1680 Column_1681 Column_1682 Column_1683 Column_1684 Column_1685 Column_1686 Column_1687 Column_1688 Column_1689 Column_1690 Column_1691 Column_1692 Column_1693 Column_1694 Column_1695 Column_1696 Column_1697 Column_1698 Column_1699 Column_1700 Column_1701 Column_1702 Column_1703 Column_1704 Column_1705 Column_1706 Column_1707 Column_1708 Column_1709 Column_1710 Column_1711 Column_1712 Column_1713 Column_1714 Column_1715 Column_1716 Column_1717 Column_1718 Column_1719 Column_1720 Column_1721 Column_1722 Column_1723 Column_1724 Column_1725 Column_1726 Column_1727 Column_1728 Column_1729 Column_1730 Column_1731 Column_1732 Column_1733 Column_1734 Column_1735 Column_1736 Column_1737 Column_1738 Column_1739 Column_1740 Column_1741 Column_1742 Column_1743 Column_1744 Column_1745 Column_1746 Column_1747 Column_1748 Column_1749 Column_1750 Column_1751 Column_1752 Column_1753 Column_1754 Column_1755 Column_1756 Column_1757 Column_1758 Column_1759 Column_1760 Column_1761 Column_1762 Column_1763 Column_1764 Column_1765 Column_1766 Column_1767 Column_1768 Column_1769 Column_1770 Column_1771 Column_1772 Column_1773 Column_1774 Column_1775 Column_1776 Column_1777 Column_1778 Column_1779 Column_1780 Column_1781 Column_1782 Column_1783 Column_1784 Column_1785 Column_1786 Column_1787 Column_1788 Column_1789 Column_1790 Column_1791 Column_1792 Column_1793 Column_1794 Column_1795 Column_1796 Column_1797 Column_1798 Column_1799 Column_1800 Column_1801 Column_1802 Column_1803 Column_1804 Column_1805 Column_1806 Column_1807 Column_1808 Column_1809 Column_1810 Column_1811 Column_1812 Column_1813 Column_1814 Column_1815 Column_1816 Column_1817 Column_1818 Column_1819 Column_1820 Column_1821 Column_1822 Column_1823 Column_1824 Column_1825 Column_1826 Column_1827 Column_1828 Column_1829 Column_1830 Column_1831 Column_1832 Column_1833 Column_1834 Column_1835 Column_1836 Column_1837 Column_1838 Column_1839 Column_1840 Column_1841 Column_1842 Column_1843 Column_1844 Column_1845 Column_1846 Column_1847 Column_1848 Column_1849 Column_1850 Column_1851 Column_1852 Column_1853 Column_1854 Column_1855 Column_1856 Column_1857 Column_1858 Column_1859 Column_1860 Column_1861 Column_1862 Column_1863 Column_1864 Column_1865 Column_1866 Column_1867 Column_1868 Column_1869 Column_1870 Column_1871 Column_1872 Column_1873 Column_1874 Column_1875 Column_1876 Column_1877 Column_1878 Column_1879 Column_1880 Column_1881 Column_1882 Column_1883 Column_1884 Column_1885 Column_1886 Column_1887 Column_1888 Column_1889 Column_1890 Column_1891 Column_1892 Column_1893 Column_1894 Column_1895 Column_1896 Column_1897 Column_1898 Column_1899 Column_1900 Column_1901 Column_1902 Column_1903 Column_1904 Column_1905 Column_1906 Column_1907 Column_1908 Column_1909 Column_1910 Column_1911 Column_1912 Column_1913 Column_1914 Column_1915 Column_1916 Column_1917 Column_1918 Column_1919 Column_1920 Column_1921 Column_1922 Column_1923 Column_1924 Column_1925 Column_1926 Column_1927 Column_1928 Column_1929 Column_1930 Column_1931 Column_1932 Column_1933 Column_1934 Column_1935 Column_1936 Column_1937 Column_1938 Column_1939 Column_1940 Column_1941 Column_1942 Column_1943 Column_1944 Column_1945 Column_1946 Column_1947 Column_1948 Column_1949 Column_1950 Column_1951 Column_1952 Column_1953 Column_1954 Column_1955 Column_1956 Column_1957 Column_1958 Column_1959 Column_1960 Column_1961 Column_1962 Column_1963 Column_1964 Column_1965 Column_1966 Column_1967 Column_1968 Column_1969 Column_1970 Column_1971 Column_1972 Column_1973 Column_1974 Column_1975 Column_1976 Column_1977 Column_1978 Column_1979 Column_1980 Column_1981 Column_1982 Column_1983 Column_1984 Column_1985 Column_1986 Column_1987 Column_1988 Column_1989 Column_1990 Column_1991 Column_1992 Column_1993 Column_1994 Column_1995 Column_1996 Column_1997 Column_1998 Column_1999 Column_2000 Column_2001 Column_2002 Column_2003 Column_2004 Column_2005 Column_2006 Column_2007 Column_2008 Column_2009 Column_2010 Column_2011 Column_2012 Column_2013 Column_2014 Column_2015 Column_2016 Column_2017 Column_2018 Column_2019 Column_2020 Column_2021 Column_2022 Column_2023 Column_2024 Column_2025 Column_2026 Column_2027 Column_2028 Column_2029 Column_2030 Column_2031 Column_2032 Column_2033 Column_2034 Column_2035 Column_2036 Column_2037 Column_2038 Column_2039 Column_2040 Column_2041 Column_2042 Column_2043 Column_2044 Column_2045 Column_2046 Column_2047 Column_2048 Column_2049 Column_2050 Column_2051 Column_2052 Column_2053 Column_2054 Column_2055 Column_2056 Column_2057 Column_2058 Column_2059 Column_2060 Column_2061 Column_2062 Column_2063 Column_2064 Column_2065 Column_2066 Column_2067 Column_2068 Column_2069 Column_2070 Column_2071 Column_2072 Column_2073 Column_2074 Column_2075 Column_2076 Column_2077 Column_2078 Column_2079 Column_2080 Column_2081 Column_2082 Column_2083 Column_2084 Column_2085 Column_2086 Column_2087 Column_2088 Column_2089 Column_2090 Column_2091 Column_2092 Column_2093 Column_2094 Column_2095 Column_2096 Column_2097 Column_2098 Column_2099 Column_2100 Column_2101 Column_2102 Column_2103 Column_2104 Column_2105 Column_2106 Column_2107 Column_2108 Column_2109 Column_2110 Column_2111 Column_2112 Column_2113 Column_2114 Column_2115 Column_2116 Column_2117 Column_2118 Column_2119 Column_2120 Column_2121 Column_2122 Column_2123 Column_2124 Column_2125 Column_2126 Column_2127 Column_2128 Column_2129 Column_2130 Column_2131 Column_2132 Column_2133 Column_2134 Column_2135 Column_2136 Column_2137 Column_2138 Column_2139 Column_2140 Column_2141 Column_2142 Column_2143 Column_2144 Column_2145 Column_2146 Column_2147 Column_2148 Column_2149 Column_2150 Column_2151 Column_2152 Column_2153 Column_2154 Column_2155 Column_2156 Column_2157 Column_2158 Column_2159 Column_2160 Column_2161 Column_2162 Column_2163 Column_2164 Column_2165 Column_2166 Column_2167 Column_2168 Column_2169 Column_2170 Column_2171 Column_2172 Column_2173 Column_2174 Column_2175 Column_2176 Column_2177 Column_2178 Column_2179 Column_2180 Column_2181 Column_2182 Column_2183 Column_2184 Column_2185 Column_2186 Column_2187 Column_2188 Column_2189 Column_2190 Column_2191 Column_2192 Column_2193 Column_2194 Column_2195 Column_2196 Column_2197 Column_2198 Column_2199 Column_2200 Column_2201 Column_2202 Column_2203 Column_2204 Column_2205 Column_2206 Column_2207 Column_2208 Column_2209 Column_2210 Column_2211 Column_2212 Column_2213 Column_2214 Column_2215 Column_2216 Column_2217 Column_2218 Column_2219 Column_2220 Column_2221 Column_2222 Column_2223 Column_2224 Column_2225 Column_2226 Column_2227 Column_2228 Column_2229 Column_2230 Column_2231 Column_2232 Column_2233 Column_2234 Column_2235 Column_2236 Column_2237 Column_2238 Column_2239 Column_2240 Column_2241 Column_2242 Column_2243 Column_2244 Column_2245 Column_2246 Column_2247 Column_2248 Column_2249 Column_2250 Column_2251 Column_2252 Column_2253 Column_2254 Column_2255 Column_2256 Column_2257 Column_2258 Column_2259 Column_2260 Column_2261 Column_2262 Column_2263 Column_2264 Column_2265 Column_2266 Column_2267 Column_2268 Column_2269 Column_2270 Column_2271 Column_2272 Column_2273 Column_2274 Column_2275 Column_2276 Column_2277 Column_2278 Column_2279 Column_2280 Column_2281 Column_2282 Column_2283 Column_2284 Column_2285 Column_2286 Column_2287 Column_2288 Column_2289 Column_2290 Column_2291 Column_2292 Column_2293 Column_2294 Column_2295 Column_2296 Column_2297 Column_2298 Column_2299 Column_2300 Column_2301 Column_2302 Column_2303 Column_2304 Column_2305 Column_2306 Column_2307 Column_2308 Column_2309 Column_2310 Column_2311 Column_2312 Column_2313 Column_2314 Column_2315 Column_2316 Column_2317 Column_2318 Column_2319 Column_2320 Column_2321 Column_2322 Column_2323 Column_2324 Column_2325 Column_2326 Column_2327 Column_2328 Column_2329 Column_2330 Column_2331 Column_2332 Column_2333 Column_2334 Column_2335 Column_2336 Column_2337 Column_2338 Column_2339 Column_2340 Column_2341 Column_2342 Column_2343 Column_2344 Column_2345 Column_2346 Column_2347 Column_2348 Column_2349 Column_2350 Column_2351 Column_2352 Column_2353 Column_2354 Column_2355 Column_2356 Column_2357 Column_2358 Column_2359 Column_2360 Column_2361 Column_2362 Column_2363 Column_2364 Column_2365 Column_2366 Column_2367 Column_2368 Column_2369 Column_2370 Column_2371 Column_2372 Column_2373 Column_2374 Column_2375 Column_2376 Column_2377 Column_2378 Column_2379 Column_2380 Column_2381 Column_2382 Column_2383 Column_2384 Column_2385 Column_2386 Column_2387 Column_2388 Column_2389 Column_2390 Column_2391 Column_2392 Column_2393 Column_2394 Column_2395 Column_2396 Column_2397 Column_2398 Column_2399 Column_2400 Column_2401 Column_2402 Column_2403 Column_2404 Column_2405 Column_2406 Column_2407 Column_2408 Column_2409 Column_2410 Column_2411 Column_2412 Column_2413 Column_2414 Column_2415 Column_2416 Column_2417 Column_2418 Column_2419 Column_2420 Column_2421 Column_2422 Column_2423 Column_2424 Column_2425 Column_2426 Column_2427 Column_2428 Column_2429 Column_2430 Column_2431 Column_2432 Column_2433 Column_2434 Column_2435 Column_2436 Column_2437 Column_2438 Column_2439 Column_2440 Column_2441 Column_2442 Column_2443 Column_2444 Column_2445 Column_2446 Column_2447 Column_2448 Column_2449 Column_2450 Column_2451 Column_2452 Column_2453 Column_2454 Column_2455 Column_2456 Column_2457 Column_2458 Column_2459 Column_2460 Column_2461 Column_2462 Column_2463 Column_2464 Column_2465 Column_2466 Column_2467 Column_2468 Column_2469 Column_2470 Column_2471 Column_2472 Column_2473 Column_2474 Column_2475 Column_2476 Column_2477 Column_2478 Column_2479 Column_2480 Column_2481 Column_2482 Column_2483 Column_2484 Column_2485 Column_2486 Column_2487 Column_2488 Column_2489 Column_2490 Column_2491 Column_2492 Column_2493 Column_2494 Column_2495 Column_2496 Column_2497 Column_2498 Column_2499 Column_2500 Column_2501 Column_2502 Column_2503 Column_2504 Column_2505 Column_2506 Column_2507 Column_2508 Column_2509 Column_2510 Column_2511 Column_2512 Column_2513 Column_2514 Column_2515 Column_2516 Column_2517 Column_2518 Column_2519 Column_2520 Column_2521 Column_2522 Column_2523 Column_2524 Column_2525 Column_2526 Column_2527 Column_2528 Column_2529 Column_2530 Column_2531 Column_2532 Column_2533 Column_2534 Column_2535 Column_2536 Column_2537 Column_2538 Column_2539 Column_2540 Column_2541 Column_2542 Column_2543 Column_2544 Column_2545 Column_2546 Column_2547 Column_2548 Column_2549 Column_2550 Column_2551 Column_2552 Column_2553 Column_2554 Column_2555 Column_2556 Column_2557 Column_2558 Column_2559 Column_2560 Column_2561 Column_2562 Column_2563 Column_2564 Column_2565 Column_2566 Column_2567
+feature_infos=none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none [-10.243149757385254:11.33314037322998] none none none none none none none none [-12.834155082702637:9.9110479354858398] none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none [-12.460144996643066:9.7001018524169922] none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none [-10.969573020935059:11.284010887145996] none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none [-8.983062744140625:11.610712051391602] none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none [-10.428012847900391:9.9155139923095703] none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none [-10.745741844177246:9.8030996322631836] none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none [-10.610295295715332:11.968718528747559] none none none none none none none none none none none none none none none none none none none [-9.6046333312988281:11.935697555541992] none none none none none none none none none none none none [-12.841352462768555:9.0631065368652344] none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none [-12.456040382385254:9.6134300231933594] none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none [-10.639096260070801:10.782576560974121] none none none none none none none none none none none none none none none none none none [-10.369968414306641:11.495179176330566] none none [-11.331989288330078:10.46566104888916] none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none [-11.014089584350586:11.710862159729004] none none none none none none none none none none none [-9.9121198654174805:9.9313116073608398] none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none [-10.549917221069336:10.548478126525879] none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none [-9.7212734222412109:10.270698547363281] none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none [-11.60371208190918:10.562029838562012] none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none [-9.8866701126098633:9.8188447952270508] none none none none none none none none none none none none none [-10.52412223815918:12.06501293182373] none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none [-10.378575325012207:11.737316131591797] none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none [-12.017671585083008:10.601301193237305] none none none none none none none none none none none none none none none [-11.988613128662109:10.538228034973145] none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none none
+tree_sizes=1727 1734 1741 1739 1733 1730 1737 1741 1744 1754 1744 1744 1746 1752 1744 1748 1741 1748 1740 1742 1744 1753 1749 1740 1752 1755 1744 1748 1748 1755
+
+Tree=0
+num_leaves=15
+num_cat=0
+split_feature=110 197 119 718 317 119 197 237 110 197 237 237 237 237
+split_gain=254.687 200.404 155.192 119.088 90.757 85.1832 77.6131 66.9921 56.8605 45.6168 43.1791 42.8163 38.492 32.5452
+threshold=0.61006289720535289 2.1289587020874028 1.2972395420074465 1.0514412522315981 2.5340058803558354 -3.4923058748245235 -0.5918811261653899 3.3094378709793095 -0.78828835487365712 -0.77215757966041554 -1.9111306071281431 -1.0201076269149778 -0.057949492707848542 -1.9894365072250364
+decision_type=10 10 10 10 10 8 8 10 8 8 8 8 8 8
+left_child=1 2 3 4 7 -2 -7 -1 -5 -4 -8 -3 -10 -11
+right_child=5 11 9 8 -6 6 10 -9 12 13 -12 -13 -14 -15
+leaf_value=-0.284730601812196 -0.18481783193150825 -0.023741349256364671 -0.067346913727291388 -0.13739087164231623 0.030295919864179052 0.031753435907803787 0.052178344858875236 0.059648673520510648 -0.05792466047987381 -0.1084473037820346 0.31386970428262662 0.2583160797592684 0.26284161311699389 0.22560881594661558
+leaf_weight=259.72655978798866 23.997834205627441 28.247450679540634 47.245736092329025 48.495623290538788 52.995217204093933 72.493457496166229 29.747315317392349 24.747766524553299 23.247901886701584 13.748759180307387 165.73504248261452 90.49183315038681 41.996209859848022 76.993051409721375
+leaf_count=1039 96 113 189 194 212 290 119 99 93 55 663 362 168 308
+internal_value=0.0190006 -0.0458222 -0.093592 -0.150355 -0.210005 0.176174 0.208501 -0.254771 0.0266298 0.0920187 0.274047 0.191216 0.148546 0.174994
+internal_weight=999.91 707.936 589.197 451.209 337.47 291.974 267.976 284.474 113.74 137.988 195.482 118.739 65.2441 90.7418
+internal_count=4000 2832 2357 1805 1350 1168 1072 1138 455 552 782 475 261 363
+is_linear=0
+shrinkage=1
+
+
+Tree=1
+num_leaves=15
+num_cat=0
+split_feature=718 110 119 237 197 237 197 317 119 197 110 1290 197 1290
+split_gain=194.764 165.266 118.219 108.193 69.1364 63.9013 56.2444 52.5071 45.7166 45.4465 39.3547 36.5458 35.9882 32.2431
+threshold=-1.0949909090995786 -0.17078435420989987 -1.9073107242584226 -1.3959441781044004 -1.3238689899444578 0.29640850424766546 3.3985987901687627 -2.2458060979843135 2.1368392705917363 0.69709923863410961 2.6258735656738286 0.51143813133239757 2.9377595186233525 -3.9872633218765254
+decision_type=8 8 8 8 8 10 10 8 10 10 10 2 10 2
+left_child=6 5 11 12 -5 9 8 -6 10 -2 13 -3 -4 -1
+right_child=1 2 3 4 7 -7 -8 -9 -10 -11 -12 -13 -14 -15
+leaf_value=0.033816864014845426 -0.21323439866741645 0.014915690581651764 -0.082415888904462428 0.03525339483735565 0.043301548811796667 0.069674114324776604 0.15184120623037597 0.29930077550209605 0.020484666988658799 0.013307038639687125 0.034942139621823298 -0.24269677869005643 0.30093831396387188 -0.293992438933394
+leaf_weight=13.100172027945517 126.27643445134163 53.340127870440483 78.175963208079338 68.246763721108437 37.551619619131088 76.172885447740555 20.919539272785187 218.66560254991055 33.927194401621819 49.230995357036591 19.48202320933342 37.52291713654995 11.19848397374153 143.17521677911282
+leaf_count=53 511 216 315 275 153 308 85 891 137 199 79 152 45 581
+internal_value=3.38961e-05 0.0490899 0.115107 0.160463 0.214134 -0.0832965 -0.16087 0.261781 -0.192068 -0.149688 -0.233098 -0.0914683 -0.0343822 -0.266513
+internal_weight=986.986 756.382 504.701 413.838 324.464 251.68 230.604 256.217 209.685 175.507 175.757 90.863 89.3744 156.275
+internal_count=4000 3065 2047 1679 1319 1018 935 1044 850 710 713 368 360 634
+is_linear=0
+shrinkage=0.2
+
+
+Tree=2
+num_leaves=15
+num_cat=0
+split_feature=237 718 110 317 317 197 197 119 119 119 317 1290 197 119
+split_gain=153.288 133.88 99.3341 83.8561 52.6405 49.3289 41.6094 40.8128 34.8768 34.2928 33.1757 33.0617 32.2071 29.8137
+threshold=0.68598175048828136 1.3264168500900271 2.4492884874343877 0.4912101030349732 -1.8371832966804502 1.6435910463333132 -0.1926111429929733 -1.5944454073905943 -0.38913831114768976 2.634448885917664 0.12776172161102298 1.1172544956207278 -1.8562331199645994 -0.23225286602973935
+decision_type=10 10 10 10 8 10 8 8 8 10 10 2 8 8
+left_child=1 2 3 5 -2 9 10 -3 -5 -1 -6 -9 -10 -4
+right_child=4 7 13 8 6 -7 -8 11 12 -11 -12 -13 -14 -15
+leaf_value=-0.26256506041224714 -0.065719179543572176 -0.097680662558922618 -0.077003938977709352 -0.1525721755267716 -0.062313925981425183 -0.031636447695518592 0.22920381764640735 0.22193558113267811 -0.16068026593141785 -0.034912737371007883 0.20724911570729732 0.011238038594360941 0.12075556045791687 0.18676849461088221
+leaf_weight=215.49682968854904 46.632839769124985 31.908283308148384 24.77615225315094 45.685981079936028 44.990758925676346 59.496496930718422 148.84105132520199 91.917394354939461 20.763591930270195 30.173896223306656 30.740520998835564 44.073582470417023 75.070946708321571 55.614935234189034
+leaf_count=900 191 130 102 188 184 245 623 380 85 123 125 182 310 232
+internal_value=0.000120072 -0.0496442 -0.0991879 -0.136021 0.127644 -0.195033 0.167796 0.105886 -0.0087724 -0.234604 0.047106 0.15365 0.0597794 0.105475
+internal_weight=966.183 694.978 527.079 446.688 271.205 305.167 224.572 167.899 141.521 245.671 75.7313 135.991 95.8345 80.3911
+internal_count=4000 2877 2185 1851 1123 1268 932 692 583 1023 309 562 395 334
+is_linear=0
+shrinkage=0.2
+
+
+Tree=3
+num_leaves=15
+num_cat=0
+split_feature=119 197 1290 317 197 317 317 110 110 237 718 110 718 110
+split_gain=132.308 104.337 72.3292 60.8501 50.4112 47.1937 44.1279 41.3457 39.3364 37.7742 36.4624 31.8812 31.9775 29.2827
+threshold=0.59738263487815868 0.34495991468429571 -2.9814426898956294 1.5610870122909548 -3.4506705999374385 -1.7849845886230467 -2.721287608146667 2.4492884874343877 -1.8352004885673521 -0.31449377536773676 1.0735515356063845 -3.1596817970275874 -2.1034036874771114 -0.94937971234321583
+decision_type=10 10 2 10 8 8 8 10 8 8 10 8 8 8
+left_child=1 2 9 7 -2 -3 -6 -4 -7 -1 13 -8 -13 -5
+right_child=4 5 3 10 6 8 11 -9 -10 -11 -12 12 -14 -15
+leaf_value=-0.12460081977880169 -0.14376829165465924 -0.12257018427915507 -0.21066803860642189 -0.29105794033195725 -0.068694228726285333 -0.085547095420069122 -0.049623112618731507 -0.0094561336765830849 0.15734095451214211 0.19662227161706697 0.25724928021108939 0.012473626047833357 0.24048821923749775 0.018079134260869881
+leaf_weight=21.853301554918289 26.613854557275772 42.707043468952179 251.65108627080917 16.16041861474514 33.116581782698631 32.811845168471336 21.79229211807251 48.764842554926872 142.51491005718708 44.384271562099457 19.015897035598755 29.025161728262901 161.46315988898277 50.737545445561409
+leaf_count=93 110 178 1082 67 136 136 91 206 610 188 81 120 690 212
+internal_value=2.63955e-05 -0.0476954 -0.102452 -0.135559 0.117677 0.0659616 0.146031 -0.178006 0.111885 0.0906434 0.0128675 0.17953 0.205745 -0.0565985
+internal_weight=942.612 670.601 452.567 386.33 272.011 218.034 245.397 300.416 175.327 66.2376 85.9139 212.281 190.488 66.898
+internal_count=4000 2853 1929 1648 1147 924 1037 1288 746 281 360 901 810 279
+is_linear=0
+shrinkage=0.2
+
+
+Tree=4
+num_leaves=15
+num_cat=0
+split_feature=237 718 110 1290 317 119 1290 197 110 718 317 119 317 119
+split_gain=126.066 105.299 90.159 76.9627 44.0867 43.511 35.3129 31.8371 30.6511 30.4585 27.9464 27.4367 27.0109 26.0707
+threshold=-1.6422425508499143 -0.64906126260757435 -2.7820743322372432 0.85188794136047374 -0.1606713458895683 -1.7116978168487547 -2.0091102123260494 -1.446619927883148 0.44383360445499426 2.9606469869613652 0.43855607509613043 -2.1526753902435298 0.3493951708078385 3.4824534654617314
+decision_type=8 8 8 2 10 8 2 8 10 10 8 8 8 10
+left_child=9 6 -3 5 -5 12 -2 10 -8 13 -7 -6 -4 -1
+right_child=1 2 3 4 11 7 8 -9 -10 -11 -12 -13 -14 -15
+leaf_value=-0.20238989089517984 0.071496356394900387 -0.13468581500825777 -0.12249915881248122 -0.097257092457926242 -0.14947882370786206 -0.064933924079678157 -0.18918637949201564 0.2461365917709713 0.0074378330343299942 0.06771862989821073 0.21184957496165452 0.17183164715513638 0.14731043627701076 0.10763866947048939
+leaf_weight=147.93111899495125 43.487202748656273 66.741821110248566 28.666693612933159 85.571265116333961 12.93336099386215 28.291487321257591 110.02149584889412 194.92118802666664 44.555203676223755 22.747052147984505 30.133273929357529 59.694322541356087 30.77484904229641 11.708185091614721
+leaf_count=639 187 285 121 371 55 120 490 879 190 94 126 266 129 48
+internal_value=4.91239e-05 0.0369455 0.0828638 0.113692 1.07317e-05 0.171189 -0.0877192 0.207321 -0.132511 -0.1488 0.0778205 0.114613 0.0171902 -0.179652
+internal_weight=918.179 735.792 537.728 470.986 158.199 312.787 198.064 253.346 154.577 182.386 58.4248 72.6277 59.4415 159.639
+internal_count=4000 3219 2352 2067 692 1375 867 1125 680 781 246 321 250 687
+is_linear=0
+shrinkage=0.2
+
+
+Tree=5
+num_leaves=15
+num_cat=0
+split_feature=237 718 197 119 317 119 119 110 317 317 197 718 1290 317
+split_gain=96.0457 81.4608 75.6134 44.917 44.1325 40.0882 39.9865 35.144 34.4979 30.9495 25.0061 24.6203 23.7554 23.2156
+threshold=1.0001471638679507 2.9606469869613652 0.037426205351948745 2.5294500589370732 0.4912101030349732 -1.0995703935623167 -3.1331384181976314 1.2711279392242434 -0.023025520145893093 -2.721287608146667 -4.2454848289489737 -2.8641420602798457 -3.6447380781173702 0.62425106763839733
+decision_type=10 10 10 10 8 8 8 10 8 8 8 8 2 10
+left_child=1 2 3 4 -1 -4 -2 12 -7 -8 -3 13 -6 -11
+right_child=6 10 5 -5 7 8 9 -9 -10 11 -12 -13 -14 -15
+leaf_value=-0.2247676533639501 -0.14424358513531885 -0.24843058706356833 -0.11420297929760309 0.055902378652884159 0.13186925327947638 -0.048543562752493628 -0.067922894692203126 0.093463002452785882 0.15145250458548173 -0.1874685759924872 0.1760580063955218 0.19776481128428181 -0.1538742842624633 0.22548448901022994
+leaf_weight=152.18355388939381 21.865641206502914 5.9758034646511078 55.714457705616951 50.664959743618965 12.922841787338255 52.151405423879623 25.043415561318398 37.881511867046356 101.92438970506191 13.814808517694475 78.09177228808403 156.32989662885666 117.02941846847534 8.9886681288480741
+leaf_count=712 94 25 240 222 57 227 104 167 458 60 347 717 532 38
+internal_value=0.000188793 -0.0381172 -0.0647653 -0.119069 -0.146771 0.0311851 0.112804 -0.0760465 0.0837581 0.140332 0.145884 0.169446 -0.125459 -0.0246909
+internal_weight=890.583 664.54 580.473 370.682 320.017 209.79 226.042 167.834 154.076 204.177 84.0676 179.133 129.952 22.8035
+internal_count=4000 2987 2615 1690 1468 925 1013 756 685 919 372 815 589 98
+is_linear=0
+shrinkage=0.2
+
+
+Tree=6
+num_leaves=15
+num_cat=0
+split_feature=1290 110 197 317 237 237 317 197 110 119 237 119 718 237
+split_gain=90.9866 72.5649 40.8221 39.2563 36.3226 33.33 29.8389 27.0844 26.1759 22.9309 22.2444 21.1031 20.679 18.189
+threshold=1.0811024308204653 1.0000000180025095e-35 -0.77215757966041554 2.3013250827789311 -0.69107782840728749 -3.1197098493576045 -1.643277049064636 -0.77215757966041554 2.9095950126647954 -2.8412656784057613 2.9640663862228398 -3.6408270597457881 -2.6524401903152461 1.9205957651138308
+decision_type=2 8 8 10 8 8 8 8 10 8 10 8 8 10
+left_child=1 4 12 8 -1 -4 -6 -8 10 -9 -2 -7 -3 -14
+right_child=3 2 5 -5 6 11 7 9 -10 -11 -12 -13 13 -15
+leaf_value=-0.14362633118211074 -0.17967766668679319 -0.25745013697779884 -0.07198239375527471 0.074516459333339363 -0.13854360715447719 -0.029690513518528618 -0.079654019895704753 -0.11979081740596043 0.044605683939474873 0.13928739677279556 0.039513177966043894 0.20320268627123622 -0.014095958026374306 0.23342924084129046
+leaf_weight=79.795480847358704 175.16798739135265 11.236502438783644 22.830035597085953 45.071699291467667 40.112138479948044 17.024818122386932 43.967425838112831 15.791544467210768 29.830438405275345 101.49334415793419 20.70928418636322 181.24875991046429 62.463418751955032 14.662345722317694
+leaf_count=375 813 52 103 208 184 73 202 70 133 469 92 890 274 62
+internal_value=0.000103633 0.0441152 0.110935 -0.0958946 -0.0294321 0.156856 0.0158201 0.0542186 -0.129924 0.104404 -0.156504 0.183205 -0.0039689 0.032961
+internal_weight=861.405 590.626 309.466 270.779 281.16 221.104 201.364 161.252 225.708 117.285 195.877 198.274 88.3623 77.1258
+internal_count=4000 2754 1454 1246 1300 1066 925 741 1038 539 905 963 388 336
+is_linear=0
+shrinkage=0.2
+
+
+Tree=7
+num_leaves=15
+num_cat=0
+split_feature=718 119 317 197 1290 110 237 110 197 237 1290 718 110 317
+split_gain=75.6443 61.0774 49.0435 43.8259 37.1888 29.894 30.16 24.7882 21.5938 17.798 17.6973 17.5261 17.1885 17.1201
+threshold=1.0286759138107302 1.5541509389877322 2.415940642356873 2.177249670028687 -1.7608547210693357 -2.6541162729263301 -1.0759655833244322 2.2750426530838017 0.02548319194465876 2.9640663862228398 2.5838906764984135 -2.1034036874771114 -0.81152173876762379 2.5340058803558354
+decision_type=10 10 10 10 2 8 8 10 8 10 2 8 8 10
+left_child=1 2 3 4 11 -2 -7 9 13 -6 -9 -1 -4 -3
+right_child=5 8 12 -5 7 6 -8 10 -10 -11 -12 -13 -14 -15
+leaf_value=-0.19977518827454732 -0.075694543354084723 -0.031925578605316668 -0.069667221952366964 0.048127415556043968 -0.21657556032590472 0.0021705095469600768 0.18189834815818126 0.03119282180833545 0.16246108501080059 -0.032949017412973534 -0.2533391493389015 0.035888410096820485 0.13112424232783793 0.33855034830111186
+leaf_weight=15.621050879359244 32.534211456775665 57.312407240271568 24.116261720657349 68.971737056970596 181.00512665510178 51.670812726020813 134.72875778377056 36.988087147474289 68.942123427987099 23.901474073529243 11.450824275612829 65.769269093871117 58.227600663900375 5.4651620388030997
+leaf_count=74 144 259 106 317 934 225 670 173 335 106 49 315 269 24
+internal_value=0.000185692 -0.0356136 -0.0683507 -0.0970428 -0.126955 0.101202 0.132077 -0.164739 0.0851878 -0.195156 -0.0360697 -0.00934194 0.0723179 0.000326562
+internal_weight=836.705 617.771 486.051 403.708 334.736 218.934 186.4 253.346 131.72 204.907 48.4389 81.3903 82.3439 62.7776
+internal_count=4000 2961 2343 1968 1651 1039 895 1262 618 1040 222 389 375 283
+is_linear=0
+shrinkage=0.2
+
+
+Tree=8
+num_leaves=15
+num_cat=0
+split_feature=1290 110 197 317 237 119 197 197 119 317 718 197 718 317
+split_gain=67.9649 48.5737 33.47 33.4563 32.312 29.8772 30.5897 29.0334 25.2775 25.0982 24.9959 20.4538 19.2318 17.7668
+threshold=-0.057983607053756707 0.55448171496391307 -0.5918811261653899 -2.5818841457366939 1.0000000180025095e-35 0.63147729635238659 0.97331532835960399 1.340258061885834 0.49494077265262609 0.45919196307659155 3.720334649085999 5.0358791351318368 -1.6342128515243528 0.64995875954628002
+decision_type=2 10 8 8 10 10 8 10 10 10 10 10 8 8
+left_child=2 4 8 -4 10 6 -3 9 -1 -6 11 13 -5 -2
+right_child=1 5 3 12 7 -7 -8 -9 -10 -11 -12 -13 -14 -15
+leaf_value=-0.086896918572024487 -0.23343897615375997 -0.10595037933174278 -0.070862871658564669 0.016082954097438394 -0.13013141063338932 0.20016590344859733 0.10940874655723361 0.19586133701729691 0.12576067721416997 0.090642874041514915 0.090328129027396564 0.16435357149981134 0.1754053997199132 -0.1111127364706708
+leaf_weight=74.80736543238163 91.275311984121799 57.01595963537693 33.907441638410091 37.603722475469112 60.886657401919365 38.1006238758564 49.102373667061329 22.981086194515228 31.888599291443825 31.126815989613533 17.828579239547253 7.6212144196033469 156.15450267493725 99.011158399283886
+leaf_count=361 489 266 158 181 290 199 241 118 142 147 81 33 806 488
+internal_value=1.68063e-05 -0.0486126 0.0690933 0.112412 -0.0908484 0.0482448 -0.00630083 -0.00522404 -0.0233392 -0.0554467 -0.136489 -0.156922 0.144485 -0.169789
+internal_weight=809.311 474.95 334.362 227.666 330.731 144.219 106.118 114.995 106.696 92.0135 215.736 197.908 193.758 190.286
+internal_count=4000 2352 1648 1145 1646 706 507 555 503 437 1091 1010 987 977
+is_linear=0
+shrinkage=0.2
+
+
+Tree=9
+num_leaves=15
+num_cat=0
+split_feature=119 317 237 197 1290 718 1290 110 110 110 119 197 110 237
+split_gain=64.0835 48.1365 38.8228 33.9251 35.874 34.8395 31.7045 30.5977 29.3706 22.9525 18.0547 19.4763 17.8603 17.3285
+threshold=-0.23225286602973935 -0.1606713458895683 -3.3023610115051265 -3.4506705999374385 3.8164008855819707 -3.0555773973464961 -2.9814426898956294 -2.7479989528656001 3.5942177772521977 -1.0000000180025095e-35 -3.2875608205795284 3.3339554071426396 -1.5323384404182432 0.03042873460799456
+decision_type=8 8 8 8 2 8 2 8 10 8 10 10 8 8
+left_child=6 9 -3 -4 5 -5 -1 -7 10 -2 -8 12 -12 -14
+right_child=1 2 3 4 -6 7 8 -9 -10 -11 11 -13 13 -15
+leaf_value=0.08232086852048591 -0.14608449739554327 -0.11656217454658568 -0.091971192875642011 -0.062463030933311729 -0.095977205352075282 -0.00057937319739812725 -0.23444139383747309 0.20205719371886946 0.10183738117977117 0.0073986555704527836 -0.26994199473061131 0.12039712580258091 -0.18364341374396273 -0.013688666668517188
+leaf_weight=39.772841200232506 61.148643262684345 35.734546698629856 32.118880562484264 28.379374854266644 26.78245534747839 34.985437676310539 54.816404648125172 201.35962645709515 22.996688157320023 107.46993663161993 26.570119015872478 14.505075618624685 41.413845308125019 57.059393629431725
+leaf_count=188 311 169 155 140 136 163 286 1093 106 536 138 71 223 285
+internal_value=2.29712e-05 0.0398987 0.081265 0.103109 0.124603 0.14692 -0.0818547 0.172062 -0.111896 -0.0482612 -0.137184 -0.0989797 -0.124428 -0.0851647
+internal_weight=785.113 527.979 359.36 323.626 291.507 264.724 257.134 236.345 217.362 168.619 194.365 139.548 125.043 98.4732
+internal_count=4000 2703 1856 1687 1532 1396 1297 1256 1109 847 1003 717 646 508
+is_linear=0
+shrinkage=0.2
+
+
+Tree=10
+num_leaves=15
+num_cat=0
+split_feature=718 237 317 110 1290 119 197 197 1290 197 1290 119 119 237
+split_gain=55.2165 46.2307 43.0965 41.2156 30.5814 23.2887 21.4126 19.4548 18.2246 19.431 16.7659 16.3459 14.7014 13.5235
+threshold=-1.3934772610664365 -2.3784073591232295 -2.435321450233459 -1.6921758651733396 3.3796908855438237 -2.4407186508178706 -2.7938634157180782 3.6440161466598515 0.33383941650390631 -1.2074222564697263 -4.0835552215576163 0.29957412183284765 -1.1840237379074094 2.298148632049561
+decision_type=8 8 8 8 2 8 8 10 2 10 2 10 8 10
+left_child=8 10 13 7 5 -5 -7 11 9 -1 -2 -4 -11 -3
+right_child=1 2 3 4 -6 6 -8 -9 -10 12 -12 -13 -14 -15
+leaf_value=-0.15786230612915264 0.16543423969599805 -0.12173826760308511 -0.13934217437135696 0.0064055662451605435 -0.058141538838282207 -0.0013584337686252008 0.17586828908803856 0.23021626826706978 -0.19428924071924769 -0.14971657957368853 -0.13403790804093349 0.048602833154889113 0.080328514181916291 0.10139793977066509
+leaf_weight=41.545624151825905 8.2486339062452299 66.143830858170986 54.001448944211006 51.579992480576038 39.562734715640545 31.120570279657841 220.33831169456244 9.3043511286377889 58.111863255500793 14.955814056098459 80.019761241972446 28.163745120167732 43.235291972756386 12.999788418412207
+leaf_count=230 37 330 273 245 200 146 1288 44 316 79 405 139 211 57
+internal_value=1.88534e-05 0.0276474 0.0506425 0.0753899 0.107234 0.128824 0.153935 -0.0438816 -0.10526 -0.0533865 -0.106052 -0.0749203 0.0212042 -0.0850869
+internal_weight=759.332 601.483 513.215 434.071 342.602 303.039 251.459 91.4695 157.849 99.7367 88.2684 82.1652 58.1911 79.1436
+internal_count=4000 3164 2722 2335 1879 1679 1434 456 836 520 442 412 290 387
+is_linear=0
+shrinkage=0.2
+
+
+Tree=11
+num_leaves=15
+num_cat=0
+split_feature=317 110 237 197 718 1290 119 718 718 110 197 119 237 119
+split_gain=50.7938 43.7114 39.123 37.3011 31.1028 27.3968 23.9986 17.2532 15.3407 14.8691 14.8299 14.8207 14.7898 13.9453
+threshold=1.5021361708641054 3.0022867918014531 2.5717571973800664 2.0405745506286626 2.9092448949813847 -3.9872633218765254 1.4497836828231814 0.90453073382377636 0.02766660321503878 -3.4010674953460689 0.4887887984514237 0.029170340858399871 1.0578235387802126 -2.4710782766342159
+decision_type=10 10 10 10 10 2 10 10 10 8 10 10 10 8
+left_child=1 2 3 4 5 -1 -7 10 -5 -8 12 -6 -2 -4
+right_child=7 -3 13 8 11 6 9 -9 -10 -11 -12 -13 -14 -15
+leaf_value=0.054108096708085952 -0.029065745233756875 0.11611577063783918 -0.10852035120040315 -0.012898152136463413 -0.021102764204601596 -0.17694316598343454 -0.30094164810356766 0.22264874909227372 0.16808208293413168 -0.0099294660020120048 0.1680436769504228 0.22326217528678641 0.15676405557602535 0.14088605312709537
+leaf_weight=31.774597838521004 65.547300897538662 73.480133019387722 10.824759617447851 52.86125610023737 32.745070934295654 203.9846765100956 7.8976281732320786 35.230707459151745 29.019342236220837 63.415108256042004 38.5698072463274 14.247335627675055 23.193036586046219 52.266150772571564
+leaf_count=157 327 402 53 261 160 1226 40 208 163 313 209 79 121 281
+internal_value=0.000111651 -0.0279015 -0.0491072 -0.0704106 -0.0985441 -0.121733 -0.142029 0.0987822 0.0512431 -0.042158 0.0645044 0.0529847 0.0195024 0.0980944
+internal_weight=735.057 572.516 499.036 435.945 354.064 307.072 275.297 162.541 81.8806 71.3127 127.31 46.9924 88.7403 63.0909
+internal_count=4000 3135 2733 2399 1975 1736 1579 865 424 353 657 239 448 334
+is_linear=0
+shrinkage=0.2
+
+
+Tree=12
+num_leaves=15
+num_cat=0
+split_feature=1290 237 718 119 317 110 197 718 119 197 237 317 237 1290
+split_gain=41.9557 29.665 27.446 21.1213 21.986 18.0029 17.1113 16.9713 16.8114 16.6382 13.3936 14.0836 11.9561 11.7208
+threshold=0.11824738234281541 -2.2013400793075557 0.64858004450798046 -0.1001850552856922 0.12776172161102298 -1.0763250589370725 0.037426205351948745 -1.4448395967483518 1.7120994329452517 -0.91020995378494252 -0.31449377536773676 -1.5266237854957578 2.1264975070953374 -4.3533382415771475
+decision_type=2 8 8 8 10 8 10 8 10 8 8 8 10 2
+left_child=1 -1 6 -2 7 -4 8 -5 12 -9 -11 -12 13 -3
+right_child=3 2 5 4 -6 -7 -8 9 -10 10 11 -13 -14 -15
+leaf_value=-0.080236947878157522 -0.13420349332115381 0.0911482877653087 0.022113938914144572 -0.22843857758085881 0.070944822942264105 0.16831803438632476 0.097594819295788629 -0.17493824661992313 0.097161068059478495 -0.11214675210438346 -0.08200174929667331 0.13204843418514023 0.061835524349151884 -0.14413694455514331
+leaf_weight=67.451471410691738 96.702303282916546 9.806264676153658 47.884352535009384 22.090404964983463 69.033968172967434 113.63683287426829 62.230723731219769 26.116969808936119 30.659428276121616 25.373773299157619 18.162388928234577 38.062656551599503 20.277501903474331 62.099674217402935
+leaf_count=358 563 48 251 136 387 702 348 138 158 131 92 219 104 365
+internal_value=2.66551e-05 0.0411139 0.0647303 -0.0575354 -0.0202493 0.124975 0.0121527 -0.0687485 -0.0311313 -0.0359991 0.00847047 0.0629038 -0.0738003 -0.11205
+internal_weight=709.589 414.046 346.595 295.542 198.84 161.521 185.074 129.806 122.843 107.716 81.5988 56.225 92.1834 71.9059
+internal_count=4000 2334 1976 1666 1103 953 1023 716 675 580 442 311 517 413
+is_linear=0
+shrinkage=0.2
+
+
+Tree=13
+num_leaves=15
+num_cat=0
+split_feature=110 197 237 119 317 119 317 237 718 110 1290 718 317 197
+split_gain=39.7718 36.7869 23.1997 23.1126 21.3584 19.9542 19.1911 22.4748 18.1734 15.1409 14.9112 14.336 12.2477 11.7608
+threshold=-1.0763250589370725 0.037426205351948745 2.3764204978942876 -2.7866283655166622 0.45919196307659155 2.3738797903060918 -4.6467716693878165 -0.24961674958467481 3.8275557756423955 3.0022867918014531 -1.0000000180025095e-35 -0.49137173593044275 1.5610870122909548 -5.1988036632537833
+decision_type=8 8 10 8 10 10 8 8 10 10 2 10 10 10
+left_child=5 2 4 -3 8 11 -5 9 -2 10 -8 -1 -13 -6
+right_child=1 3 -4 6 13 -7 7 -9 -10 -11 -12 12 -14 -15
+leaf_value=-0.18057204083118764 -0.11926150280641089 -0.062299576880893305 0.12174702788728697 -0.15821168768581986 -0.22437768159974475 0.076120639437711676 0.11147406116817843 0.16376661379363755 0.14024059155389962 0.22873080206813184 -0.083401727804556541 -0.094445670071701016 0.096548858002488164 0.066230397306204392
+leaf_weight=65.822470869868994 129.75417238473892 39.587405849248171 35.258172005414963 10.718648493289946 6.1336363255977622 26.955630585551262 25.60523984208703 140.83526911959052 11.77435217797756 12.906651731580494 40.622604455798864 65.858080472797155 16.870015829801559 60.656146720051765
+leaf_count=411 762 207 190 56 30 138 134 938 61 71 222 370 82 328
+internal_value=8.15023e-06 0.0280833 -0.0282861 0.0788842 -0.0536794 -0.0821911 0.103112 0.115846 -0.0976724 0.0305616 -0.00805817 -0.110918 -0.0554978 0.0395424
+internal_weight=689.358 513.852 243.576 270.276 208.318 175.506 230.688 219.97 141.529 79.1345 66.2278 148.551 82.7281 66.7898
+internal_count=4000 2999 1371 1628 1181 1001 1421 1365 823 427 356 863 452 358
+is_linear=0
+shrinkage=0.2
+
+
+Tree=14
+num_leaves=15
+num_cat=0
+split_feature=718 317 1290 197 119 237 110 1290 237 197 119 197 1290 237
+split_gain=36.4983 33.4863 29.4778 23.3645 22.8158 22.0551 19.1459 17.1583 16.8984 15.3417 15.0189 14.0683 11.6757 11.1225
+threshold=-2.9900934696197505 -1.643277049064636 -0.43290747702121729 -3.4506705999374385 1.5541509389877322 -1.6422425508499143 -0.25386087596416468 3.3796908855438237 -0.90030053257942189 4.3365890979766855 -5.0453834533691397 -1.6754955053329466 -3.9872633218765254 4.643285036087037
+decision_type=8 8 2 8 10 8 8 2 10 10 8 8 2 10
+left_child=-1 9 8 -4 5 -5 -7 10 11 13 -8 -3 -13 -2
+right_child=1 2 3 4 -6 6 7 -9 -10 -11 -12 12 -14 -15
+leaf_value=-0.14115574083257898 -0.11256855187882378 -0.10204484460883395 -0.17890610759058079 -0.13047274809446729 0.13097761217225587 -0.072276448524593806 -0.23822397369993562 -0.089913156556487045 0.16726650880178687 0.17269744472871196 0.12203068557525279 0.22774581953629533 0.035651823383634859 0.18653196165395369
+leaf_weight=65.966682411730289 106.85925151407719 20.570562910288572 26.056260272860527 47.728161260485649 57.909864276647568 57.516981307417154 4.8711493425071239 22.399778667837381 87.422535840421915 9.0042151510715467 93.080673590302467 17.422038309276104 46.271436631679535 5.2158672139048567
+leaf_count=407 621 112 152 284 362 323 26 129 571 43 583 94 268 25
+internal_value=7.74013e-05 0.0155452 0.0391987 0.00233608 0.0189935 -0.00975239 0.022641 0.0680027 0.105665 -0.0784697 0.104115 0.0417537 0.0881952 -0.0986487
+internal_weight=668.295 602.329 481.249 309.563 283.507 225.597 177.869 120.352 171.687 121.079 97.9518 84.264 63.6935 112.075
+internal_count=4000 3593 2904 1859 1707 1345 1061 738 1045 689 609 474 362 646
+is_linear=0
+shrinkage=0.2
+
+
+Tree=15
+num_leaves=15
+num_cat=0
+split_feature=110 317 718 197 237 119 1290 237 119 197 119 1290 718 110
+split_gain=34.9103 33.6409 32.836 24.3151 22.4898 18.3517 16.2441 13.189 13.1357 10.2821 9.98772 9.746 10.8777 11.5972
+threshold=3.0022867918014531 3.1415866613388066 1.5453372001647951 3.0107474327087407 3.1218367815017705 3.4824534654617314 -2.4120578765869136 -5.5653474330902091 0.18665870279073718 0.69709923863410961 -3.6927379369735713 3.0069344043731694 -1.0329829454421995 -1.0763250589370725
+decision_type=10 10 10 10 10 10 2 8 10 10 8 2 8 8
+left_child=1 2 3 4 5 6 -1 -4 9 -9 -2 12 -8 -14
+right_child=10 -3 7 -5 -6 -7 11 8 -10 -11 -12 -13 13 -15
+leaf_value=-0.018862387421132928 -0.061635795841396723 0.12521796003857319 -0.32049238311367634 0.071258481969271384 0.069072348310663709 0.049616284300395753 -0.19806161616774737 -0.019475948308993685 0.17820872201745699 0.14220470130555812 0.15191409658738764 -0.23827613113264223 -0.18879734216466887 -0.056351514950736509
+leaf_weight=58.239542428404093 10.036588132381437 59.447693411260843 3.5058659464120865 48.873343989253044 36.530838895589113 30.851285129785538 51.991733931005001 53.90112454816699 33.371453154832125 22.219112049788237 68.900671668350697 32.743438884615898 35.700565926730633 101.99825567007065
+leaf_count=318 48 352 16 273 210 172 395 303 219 138 449 249 248 610
+internal_value=0.000117662 -0.0171629 -0.0337617 -0.0608405 -0.0793896 -0.096799 -0.112893 0.0613586 0.0735852 0.0277178 0.124762 -0.137513 -0.120119 -0.0906902
+internal_weight=648.312 569.374 509.927 396.929 348.056 311.525 280.674 112.998 109.492 76.1202 78.9373 222.434 189.691 137.699
+internal_count=4000 3503 3151 2475 2202 1992 1820 676 660 441 497 1502 1253 858
+is_linear=0
+shrinkage=0.2
+
+
+Tree=16
+num_leaves=15
+num_cat=0
+split_feature=119 110 197 237 1290 317 718 110 317 718 317 317 197 1290
+split_gain=30.5865 24.7268 25.5754 24.4132 21.9536 16.9662 13.1128 12.7635 11.0445 11.9817 10.4808 10.4483 10.1181 9.64447
+threshold=-1.0995703935623167 -3.4010674953460689 -1.2074222564697263 -4.0326600074768058 0.11824738234281541 -0.1606713458895683 -4.3428339958190909 1.1058958768844607 2.6735353469848637 -0.28883694112300867 -3.6556355953216548 0.81264132261276256 0.1011636219918728 -2.158772230148315
+decision_type=8 8 8 8 2 8 8 10 10 8 8 10 10 2
+left_child=7 -2 8 -4 6 -6 -5 11 9 -3 -8 -1 -9 -11
+right_child=1 2 3 4 5 -7 10 12 -10 13 -12 -13 -14 -15
+leaf_value=-0.15530510393644648 -0.12081299114670729 -0.18340976129579334 -0.12733822677927742 -0.12050324293025222 -0.07771308212497538 0.075045787892593974 -0.010363242593023167 -0.058022344192347086 0.1221107053870802 0.10353739517739979 0.16593226860044144 -0.03005945594398933 0.13775210981727248 -0.066688931717092365
+leaf_weight=74.294347692281008 41.847377978265285 25.722455363720655 23.333865839987993 7.6186415515840054 43.210263468325138 88.95051696151495 14.975757721811531 28.326884586364031 14.253858175128697 17.759442031383514 135.84537272900343 41.539512787014246 16.835314758121967 53.17762752622366
+leaf_count=518 257 183 132 43 264 578 79 152 74 92 993 237 94 304
+internal_value=-6.05566e-05 0.0258701 0.0403183 0.0694856 0.0852897 0.0251009 0.135495 -0.0752282 -0.0422383 -0.066474 0.148427 -0.11039 0.0149574 -0.0240719
+internal_weight=627.691 466.695 424.848 313.934 290.601 132.161 158.44 160.996 110.913 96.6595 150.821 115.834 45.1622 70.9371
+internal_count=4000 2999 2742 2089 1957 842 1115 1001 653 579 1072 755 246 396
+is_linear=0
+shrinkage=0.2
+
+
+Tree=17
+num_leaves=15
+num_cat=0
+split_feature=237 718 119 1290 317 317 110 718 119 197 110 197 197 237
+split_gain=28.1656 25.954 21.1664 19.2969 18.3608 17.5766 14.6311 14.0129 12.3051 11.7374 11.2734 11.2296 10.825 10.4631
+threshold=1.0001471638679507 2.9606469869613652 1.0000000180025095e-35 -4.1207687854766837 2.7484183311462407 0.730230212211609 0.87553924322128307 -0.50822111964225758 0.18665870279073718 4.5955598354339608 3.6623679399490361 0.50782644748687755 -2.253249883651733 -2.8025283813476558
+decision_type=10 10 10 2 10 10 10 8 8 10 10 10 8 8
+left_child=1 2 3 -1 6 9 12 -7 11 10 -5 -2 -4 -9
+right_child=8 -3 4 5 -6 7 -8 13 -10 -11 -12 -13 -14 -15
+leaf_value=0.098774126381205377 -0.024982429211165974 0.10018462520165741 -0.21051681697948663 -0.16688727703014025 0.21755704068108714 -0.13860759677441303 0.11392190035658578 -0.15938846067566995 0.13477382687071998 0.14218044761552279 -0.00053446902727050181 0.1452316580843844 -0.018176630979933498 0.078594197470300955
+leaf_weight=22.633433122187853 58.038906577974558 58.116369944065809 13.584118291735647 127.83160817995667 16.386993229389191 26.273321099579334 30.436361901462078 8.8403935059905034 71.890458088368177 5.8937416784465304 18.675614677369595 21.154421299695969 84.579967157915235 45.03530603274703
+leaf_count=116 350 372 99 986 108 158 204 51 513 34 102 150 491 266
+internal_value=-1.97508e-05 -0.0247079 -0.0428459 -0.0775172 0.0181768 -0.0946751 -0.00722934 -0.0188552 0.0748677 -0.13455 -0.145682 0.0204858 -0.044793 0.0395439
+internal_weight=609.371 458.287 400.171 255.183 144.987 232.55 128.6 80.149 151.084 152.401 146.507 79.1933 98.1641 53.8757
+internal_count=4000 2987 2615 1713 902 1597 794 475 1013 1122 1088 500 590 317
+is_linear=0
+shrinkage=0.2
+
+
+Tree=18
+num_leaves=15
+num_cat=0
+split_feature=1290 197 237 119 110 317 718 119 237 718 237 317 119 197
+split_gain=25.7202 23.9118 23.3044 21.9361 19.6185 17.444 16.8691 14.3333 11.8394 11.7885 11.5395 10.9368 9.77476 10.3977
+threshold=3.3796908855438237 -2.7734284400939937 -1.4657072424888609 -3.4923058748245235 1.8504870533943178 -2.435321450233459 -0.38606044650077814 2.3738797903060918 -5.4021832942962638 2.9606469869613652 1.3239277601242068 2.415940642356873 4.8282968997955331 1.5237724781036379
+decision_type=2 8 8 8 10 8 8 10 10 10 10 10 10 10
+left_child=1 -1 8 -4 5 -5 7 10 -3 11 -7 12 13 -10
+right_child=-2 2 3 4 -6 6 -8 -9 9 -11 -12 -13 -14 -15
+leaf_value=-0.098477776492357574 -0.12040556281323192 -0.24609017651827678 -0.096243974001129926 -0.065200706121772437 0.18212434272457156 -0.10356353199858491 0.10989112913662549 0.18870860011425764 -0.16672465115198656 0.15390754915786287 0.090202272348277851 0.09515484264945262 0.19537527509286814 0.01053383537058262
+leaf_weight=65.766283240169287 63.475666021928191 11.248170020058749 34.678666120395064 44.489667326211929 53.205439582467079 42.773260345682502 151.3801845330745 12.351299647241829 42.934088904410601 12.260753616690634 17.25275469198823 15.461623795330523 4.431659832596778 19.136715225875378
+leaf_count=424 429 71 216 270 461 282 1080 76 323 64 100 80 23 101
+internal_value=-0.000127996 0.0143489 0.0304237 0.0548794 0.0711827 0.049178 0.0719199 -0.00749842 -0.0521512 -0.0289996 -0.0478711 -0.0563601 -0.0915869 -0.112075
+internal_weight=590.846 527.371 461.604 356.131 321.453 268.247 223.757 72.3773 105.473 94.2248 60.026 81.9641 66.5025 62.0708
+internal_count=4000 3571 3147 2485 2269 1808 1538 458 662 591 382 527 447 424
+is_linear=0
+shrinkage=0.2
+
+
+Tree=19
+num_leaves=15
+num_cat=0
+split_feature=197 119 110 1290 317 237 1290 718 110 317 197 237 317 110
+split_gain=23.545 17.4703 18.8427 17.0095 13.7313 12.6233 11.822 11.7018 9.93259 9.71631 8.80575 10.5461 8.30983 7.82563
+threshold=0.34495991468429571 -3.5972270965576167 1.8504870533943178 1.3346449136734011 -1.6060531735420225 0.26266993582248693 -1.6373544931411741 -1.6955197453498838 0.47640141844749456 3.9139800071716313 4.9067189693450937 -1.4401589035987852 -1.8868938684463499 -2.4488341808319087
+decision_type=10 8 10 2 8 10 2 8 8 10 8 8 8 8
+left_child=1 -1 3 4 -3 13 -2 -8 9 10 11 -9 -13 -6
+right_child=6 2 -4 -5 5 -7 7 8 -10 -11 -12 12 -14 -15
+leaf_value=-0.1830938518419 0.15378330869045537 -0.1113695395842374 0.076606227325881404 -0.12008691999594237 -0.14647133435218637 0.092028933119166281 -0.08409147739290608 -0.20754724377873932 0.12626107295571962 0.2834806433951555 0.20860340003326347 -0.18792750103511083 0.049720076928861656 -0.00097991387528362076
+leaf_weight=26.981216594576836 41.014969527721405 42.845614068210125 70.386088764294982 75.943583847954869 17.408982910215855 57.129477143287659 27.949694808572531 11.897672042250631 50.66400452516973 4.7105817906558505 6.2737668491899958 7.1757512800395489 32.733113411813974 98.21718929708004
+leaf_count=214 290 291 493 556 130 380 175 73 407 28 40 44 215 664
+internal_value=-3.58761e-05 -0.0278423 -0.0162686 -0.0386909 -0.0100199 0.0151162 0.0592464 0.0318256 0.0603819 0.00722606 -0.0151795 -0.0422796 0.00699022 -0.0228855
+internal_weight=571.332 388.912 361.931 291.545 215.601 172.756 182.42 141.405 113.455 62.7909 58.0803 51.8065 39.9089 115.626
+internal_count=4000 2728 2514 2021 1465 1174 1272 982 807 400 372 332 259 794
+is_linear=0
+shrinkage=0.2
+
+
+Tree=20
+num_leaves=15
+num_cat=0
+split_feature=718 317 110 119 197 718 237 317 1290 197 237 237 119 1290
+split_gain=24.5663 18.6041 18.1321 16.1578 15.7214 18.2562 13.8452 14.5783 14.5641 11.1383 11.1355 8.97001 9.49769 8.64764
+threshold=1.3264168500900271 2.415940642356873 -1.8980628848075864 -0.91998341679573048 3.0107474327087407 -2.6524401903152461 2.4965001344680791 -3.5948967933654781 2.2133464813232426 -4.330650568008422 -4.6127514839172354 -0.02873574290424585 1.1605367660522463 -1.0887674093246458
+decision_type=10 10 8 8 10 8 10 8 2 8 8 8 10 2
+left_child=1 2 -1 -4 5 -5 7 -7 9 -9 -11 12 -2 -12
+right_child=11 -3 3 4 -6 6 -8 8 -10 10 13 -13 -14 -15
+leaf_value=-0.14446927685991282 -0.036459543776210475 0.070270438358900802 -0.10139898973130415 -0.15605938032676125 0.16970345705595921 -0.20517122641384217 0.17622035544057046 -0.20270807675270539 -0.12274338942156025 -0.24446703702832645 0.1534755048076665 0.12003506029227845 0.15666685145406536 0.030769920928422085
+leaf_weight=57.774863271042705 39.635353686287999 70.895038336515427 76.279137382283807 29.907444376498461 21.063389686867595 13.47531105391681 18.601107923313975 6.8774224035441875 25.798290668055415 4.5959357731044292 35.408931184560061 76.443596832454205 13.708780135959385 65.415956389158964
+leaf_count=463 240 468 565 218 154 95 152 47 182 39 258 604 85 430
+internal_value=-6.76477e-05 -0.0232723 -0.0419427 -0.0220268 0.00535106 -0.0119511 0.0133756 -0.00660896 0.0127665 0.0438972 0.0599852 0.076113 0.0131715 0.0738632
+internal_weight=555.881 426.093 355.198 297.423 221.144 200.08 170.173 151.572 138.097 112.298 105.421 129.788 53.3441 100.825
+internal_count=4000 3071 2603 2140 1575 1421 1203 1051 956 774 727 929 325 688
+is_linear=0
+shrinkage=0.2
+
+
+Tree=21
+num_leaves=15
+num_cat=0
+split_feature=119 110 718 317 237 197 197 1290 718 1290 237 1290 197 119
+split_gain=21.0591 17.7889 17.9656 15.1501 13.0091 10.5735 9.32529 9.23633 8.85855 8.81311 8.79571 10.1998 8.50644 7.98236
+threshold=1.5541509389877322 -1.0094531774520872 0.64858004450798046 0.12776172161102298 -0.67147356271743763 2.177249670028687 -0.030212781392037865 -2.5877164602279659 -1.0949909090995786 -1.6681268215179441 0.87623143196105968 -1.1813471913337705 -1.9717212319374082 -4.1232075691223136
+decision_type=10 8 10 10 8 10 8 2 10 2 10 2 8 8
+left_child=1 7 3 5 -5 9 10 -1 -2 -3 11 -4 -6 -7
+right_child=8 2 6 4 12 13 -8 -9 -10 -11 -12 -13 -14 -15
+leaf_value=0.036103662476996937 0.01651462521691938 -0.0078191053546589565 0.115367615138063 -0.079550091522961053 -0.057365974868340643 -0.25325349939777586 0.13448100351468226 -0.11854232744567435 0.12875521330078529 -0.12560558551623391 0.18179381208678419 -0.14094906997590906 0.13145357973397476 0.084823409424391066
+leaf_weight=18.754430197179317 52.500672752037644 36.398783970624208 9.4698295723646897 24.794018927961588 11.975505236536263 3.1493711918592453 51.847035286948085 87.63390274439007 60.585101732984185 84.163012061268091 8.3357204012572748 18.040828676894307 46.996605802327394 24.727548932656649
+leaf_count=113 346 241 57 154 71 16 441 683 493 703 58 105 352 167
+internal_value=-8.08249e-05 -0.0204352 0.00312584 -0.0260009 0.0420041 -0.0643772 0.0802512 -0.0912809 0.0766469 -0.0900447 0.00181486 -0.0527187 0.0931099 0.0466295
+internal_weight=539.372 426.287 319.898 232.205 83.7661 148.439 87.6934 106.388 113.086 120.562 35.8464 27.5107 58.9721 27.8769
+internal_count=4000 3161 2365 1704 577 1127 661 796 839 944 220 162 423 183
+is_linear=0
+shrinkage=0.2
+
+
+Tree=22
+num_leaves=15
+num_cat=0
+split_feature=317 110 1290 237 119 197 197 718 119 197 718 237 110 718
+split_gain=19.0595 17.2817 15.3483 10.4022 11.0456 10.1618 9.98674 10.0105 8.94803 10.1832 9.00253 8.92947 9.24847 8.69455
+threshold=-0.5341314673423766 2.6514422893524174 -0.10143251344561575 2.3764204978942876 -1.6570912599563596 4.5955598354339608 -2.1364668607711788 -0.16836650669574735 1.6447496414184573 0.13221143186092379 -0.38606044650077814 -2.7413389682769771 -2.706184864044189 2.8505911827087407
+decision_type=8 10 2 10 8 10 8 8 10 10 8 8 8 10
+left_child=5 2 8 4 -4 13 -6 -8 9 10 -2 -12 -13 -1
+right_child=1 -3 3 -5 6 -7 7 -9 -10 -11 11 12 -14 -15
+leaf_value=-0.093238761268832293 -0.1151159850151261 0.13316662277584332 -0.15230096934521553 0.092650792096596546 -0.15636761329486126 0.15434740799775482 -0.091507270381581199 0.037418710304944862 0.17267404490977711 0.12833610027081713 -0.18021003440042516 -0.10450169377574266 0.11304532334951403 0.046976899774600796
+leaf_weight=121.3409742154181 21.253263052552938 50.295865271240473 32.007864237762988 24.602489912882447 18.963299674913287 8.340735297650097 33.90963564068079 83.186461737379432 23.139146180823445 33.051200497895479 6.5742406733334064 9.8372528962790948 38.056320156902075 20.708353526890278
+leaf_count=931 160 425 267 192 158 50 239 610 203 247 49 64 272 133
+internal_value=-5.0854e-05 0.0240793 0.00717557 -0.0288103 -0.0465904 -0.0602001 -0.0217221 8.32813e-05 0.0597366 0.0357114 -0.00471804 0.0383591 0.0683616 -0.0727977
+internal_weight=525.267 374.877 324.581 192.67 168.067 150.39 136.059 117.096 131.911 108.772 75.7211 54.4678 47.8936 142.049
+internal_count=4000 2886 2461 1466 1274 1114 1007 849 995 792 545 385 336 1064
+is_linear=0
+shrinkage=0.2
+
+
+Tree=23
+num_leaves=15
+num_cat=0
+split_feature=197 1290 237 110 718 317 119 718 119 317 119 197 110 119
+split_gain=16.935 14.8413 13.6818 13.0349 11.185 9.69814 9.29535 9.07384 8.93385 8.5861 8.77869 7.50043 7.11472 7.05141
+threshold=-0.77215757966041554 4.0817680358886728 0.03042873460799456 0.90135228633880626 3.0637553930282597 3.9139800071716313 -0.38913831114768976 -4.1249682903289786 -4.0815155506134024 0.730230212211609 0.15774861723184588 -5.7184603214263907 -2.1710689067840572 1.5541509389877322
+decision_type=8 2 10 8 10 10 8 8 8 10 10 10 8 10
+left_child=6 2 3 4 5 13 -1 -4 -9 10 -5 -8 -10 -2
+right_child=1 -3 7 9 -6 -7 11 8 12 -11 -12 -13 -14 -15
+leaf_value=-0.13769042751741911 -0.10258426240032437 -0.1221991289147057 -0.11899817204696855 -0.020388465819562905 0.13487836864609964 0.16410731171425938 -0.21468571076179341 -0.072825307496213146 0.021377703359544767 0.15401170439013395 0.1256618377307808 -0.010857309589947895 0.15739885348661214 0.020345029267597375
+leaf_weight=41.362426177598536 79.393781278282404 26.110217240639031 7.5262600146234035 53.766828347928822 13.490600284188984 7.3460266012698403 7.7956484761089078 9.7981671988964063 19.594635672867298 27.728824686259031 23.726591981947422 98.019806533120573 71.541790666989982 24.40148258022964
+leaf_count=321 649 200 51 399 101 52 57 62 132 233 193 703 694 153
+internal_value=-4.00554e-05 0.0230845 0.0342971 0.00666897 -0.037093 -0.0579674 -0.0572984 0.0928475 0.108644 0.0585035 0.0243286 -0.0258738 0.128154 -0.0736845
+internal_weight=511.603 364.425 338.315 229.854 124.632 111.141 147.178 108.461 100.935 105.222 77.4934 105.815 91.1364 103.795
+internal_count=4000 2919 2719 1780 955 854 1081 939 888 825 592 760 826 802
+is_linear=0
+shrinkage=0.2
+
+
+Tree=24
+num_leaves=15
+num_cat=0
+split_feature=1290 237 197 110 119 1290 718 110 1290 119 317 718 119 317
+split_gain=15.3429 14.3204 15.0175 13.7181 9.89644 9.44263 8.50849 7.21392 9.55861 8.08923 7.86668 6.94114 6.5995 6.21523
+threshold=-2.9814426898956294 -2.1619474887847896 1.36892306804657 -0.17078435420989987 -0.23225286602973935 2.2133464813232426 4.5958061218261728 -3.4010674953460689 0.029634542763233188 3.8692760467529301 0.62425106763839733 1.0000000180025095e-35 0.26821959018707281 -3.9608790874481197
+decision_type=2 8 10 10 8 2 10 8 2 10 10 8 8 8
+left_child=-1 12 3 6 -5 13 7 -3 10 -10 -9 -4 -2 -6
+right_child=1 2 11 4 5 -7 -8 8 9 -11 -12 -13 -14 -15
+leaf_value=0.084279628773651555 -0.17112003907848594 -0.1833021859345019 0.018073174716103865 -0.046554179235024175 -0.09724750482031011 -0.039636313254135774 0.15492269023028077 -0.050887235747572826 -0.12878721435436555 0.16411532936672696 0.096037965423398208 0.13697730878167697 -0.044104001592402499 0.13176724029963691
+leaf_weight=73.72573628462851 29.156002605333924 19.841719847172499 38.631901651620865 45.81327083427459 5.1963480543345213 22.878379827365279 6.9734782241284838 41.594623220153153 57.760067774914205 4.0350321792066088 22.441068635322154 39.94188058655709 37.290453048422933 53.990698453970253
+leaf_count=546 272 183 295 344 33 167 52 325 473 26 145 379 263 497
+internal_value=4.74015e-05 -0.0145458 0.00123622 -0.0204096 0.0279113 0.0694819 -0.0608904 -0.0712215 -0.053548 -0.109662 0.000602151 0.0785164 -0.0998373 0.111661
+internal_weight=499.271 425.545 359.098 280.525 127.879 82.0654 152.646 145.673 125.831 61.7951 64.0357 78.5738 66.4465 59.187
+internal_count=4000 3454 2919 2245 1041 697 1204 1152 969 499 470 674 535 530
+is_linear=0
+shrinkage=0.2
+
+
+Tree=25
+num_leaves=15
+num_cat=0
+split_feature=317 718 110 197 237 237 119 718 237 317 110 1290 996 197
+split_gain=14.8123 13.291 11.3757 9.22545 8.54679 8.53319 8.21487 7.87263 7.63397 8.05593 7.34621 8.42636 6.75123 8.26298
+threshold=-0.023025520145893093 -1.0949909090995786 1.2711279392242434 0.13221143186092379 2.1552063226699834 1.2211102843284609 5.3735308647155771 4.4031414985656747 -1.4981368780136106 -4.6467716693878165 0.11585910618305208 -0.057983607053756707 -1.1463124752044676 -1.7808574438095091
+decision_type=8 8 10 8 10 10 10 10 8 10 10 2 2 10
+left_child=6 5 3 4 7 12 8 -3 -1 -10 11 -11 -2 -14
+right_child=1 2 -4 -5 -6 -7 -8 -9 9 10 -12 -13 13 -15
+leaf_value=-0.15209105844710699 -0.1948233746807293 -0.059522299439574579 0.13431764056061549 0.069008620093540515 0.11620283391907951 0.069227609566927278 0.17438833527874831 0.19098315848204295 -0.18292238599690663 0.011955779425723172 0.050064703710124905 -0.12236938240227889 -0.16189218456300075 0.02081220536676677
+leaf_weight=28.452699236571789 16.120075725018978 77.110988852567971 48.425210079178214 99.978524158708751 16.072417010553181 19.137427443638444 6.3078866135328999 5.3674676464870563 13.614217122085391 36.44913446251303 39.135680888779461 38.319103226996958 15.252369076013563 28.223301498219371
+leaf_count=256 120 583 487 845 116 141 41 37 104 258 300 335 150 227
+internal_value=-5.37287e-06 0.0245913 0.0474041 0.0262042 -0.0172202 -0.0469634 -0.0493701 -0.0432201 -0.0584195 -0.0375189 -0.0201397 -0.0568866 -0.0842748 -0.0432851
+internal_weight=487.967 325.688 246.955 198.529 98.5509 78.7332 162.279 82.4785 155.971 127.518 113.904 74.7682 59.5957 43.4757
+internal_count=4000 2706 2068 1581 736 638 1294 620 1253 997 893 593 497 377
+is_linear=0
+shrinkage=0.2
+
+
+Tree=26
+num_leaves=15
+num_cat=0
+split_feature=718 317 197 110 237 119 1290 197 237 110 317 119 237 119
+split_gain=12.7312 13.88 11.3588 10.7896 11.7523 9.57919 9.21482 9.51263 8.90501 8.87512 8.10658 8.16469 7.79579 6.72337
+threshold=-2.9900934696197505 0.4912101030349732 -0.91020995378494252 -2.2969954013824458 2.6761031150817876 -3.6927379369735713 -1.5291889309883115 3.0430608987808232 -4.6127514839172354 0.4186288863420487 -1.1106979846954343 2.634448885917664 -0.11708846315741538 -0.50140318274497975
+decision_type=8 10 8 8 10 8 2 10 8 10 8 10 8 8
+left_child=-1 2 13 -4 5 -5 8 10 -7 -3 -8 12 -12 -2
+right_child=1 9 3 4 -6 6 7 -9 -10 -11 11 -13 -14 -15
+leaf_value=-0.099938078446865544 -0.18037501267130995 0.03581312970374375 -0.091154861948825841 -0.14967403934759899 0.18483049072781649 -0.21255863860565127 -0.10695176598299577 0.14420843122413557 0.1358303874250025 0.15807620969110492 -0.10863187237457601 0.21069004717070716 0.042298520338746509 -0.0447977872012481
+leaf_weight=46.136373598128557 19.419931540731341 98.599697815254331 35.397661682218313 13.323774773627518 17.595270657911897 3.1828149929642677 32.232865399681032 15.463585634715853 37.648015319369733 31.284032579511404 20.879142596386373 7.5641704900190225 39.749598882161081 59.330814857035875
+leaf_count=407 177 754 288 113 195 22 266 133 325 325 172 72 302 449
+internal_value=-7.77158e-05 0.0105952 -0.0129322 0.0101238 0.0292298 0.013129 0.0269699 -0.0018162 0.108673 0.0652616 -0.0243011 0.0147655 -0.00967843 -0.0782311
+internal_weight=477.808 431.671 301.788 223.037 187.639 170.044 156.72 115.889 40.8308 129.884 100.426 68.1929 60.6287 78.7507
+internal_count=4000 3593 2514 1888 1600 1405 1292 945 347 1079 812 546 474 626
+is_linear=0
+shrinkage=0.2
+
+
+Tree=27
+num_leaves=15
+num_cat=0
+split_feature=718 237 317 110 197 119 197 1290 237 718 110 317 976 119
+split_gain=13.0464 12.2966 11.5328 11.0317 9.80353 8.88985 8.93887 8.16468 7.64044 8.10896 8.22101 8.16634 8.24554 8.20718
+threshold=1.6934888362884524 4.3557031154632577 2.6735353469848637 2.2377547025680546 -2.7734284400939937 1.5541509389877322 4.9067189693450937 -4.18597388267517 -0.90030053257942189 -0.14128282666206357 -2.9255061149597164 -0.023025520145893093 -3.2556390762329097 -1.6173505783081052
+decision_type=10 10 10 10 8 10 10 2 8 8 8 8 10 8
+left_child=1 2 3 4 -1 6 7 -6 -9 -10 -11 12 -12 -13
+right_child=-2 -3 -4 -5 5 -7 -8 8 9 10 11 13 -14 -15
+leaf_value=-0.17870436138148826 0.066657378034137973 0.15666724771830151 0.061813776537917177 0.0407608491206101 0.069617346220198814 0.024311742437169229 0.15258227685490378 -0.18236504357234629 -0.14204799925819597 -0.20649245401026584 -0.2667681774479595 -0.08704189726516226 -0.014692177128583032 0.098464860750819741
+leaf_weight=24.129789184778929 93.782917022705078 15.654093174263833 52.804114556871355 55.919618655927479 13.81033972930163 56.180896437726915 7.0599578600376836 29.413313459139317 39.485250022262335 9.3475327566266042 8.0670073833316582 13.65495543181896 14.557127007283269 31.653905840590596
+leaf_count=274 808 140 404 467 94 403 57 357 395 80 63 99 127 232
+internal_value=-2.20826e-06 -0.0168192 -0.024446 -0.0394647 -0.057601 -0.0445105 -0.0676563 -0.0773749 -0.0912621 -0.0683132 -0.0306396 -0.00644241 -0.104574 0.0425578
+internal_weight=465.521 371.738 356.084 303.28 247.36 223.23 167.049 159.989 146.179 116.766 77.2805 67.933 22.6241 45.3089
+internal_count=4000 3192 3052 2648 2181 1907 1504 1447 1353 996 601 521 190 331
+is_linear=0
+shrinkage=0.2
+
+
+Tree=28
+num_leaves=15
+num_cat=0
+split_feature=1290 119 110 119 237 197 718 317 110 237 237 110 718 1928
+split_gain=13.0886 9.77802 9.49652 10.8819 9.22659 8.20892 9.52449 8.68269 6.99292 7.32639 6.74699 7.22337 6.55321 5.8646
+threshold=0.11824738234281541 5.0015177726745614 3.8935867547988896 -2.7003284692764278 1.1288298964500429 -2.1364668607711788 2.9092448949813847 -2.5818841457366939 -2.1379060745239253 0.93449136614799511 -4.2858071327209464 -3.4010674953460689 -1.6646575927734373 1.3341005444526675
+decision_type=2 10 10 8 10 8 10 8 8 10 8 8 8 2
+left_child=2 8 3 -1 5 -5 7 -7 -2 12 -9 -12 -10 -14
+right_child=1 -3 -4 4 -6 6 -8 10 9 -11 11 -13 13 -15
+leaf_value=-0.083554264283942137 -0.14873051891561656 0.19369236050449617 0.17099430651650996 -0.07958269964760728 0.11621825797672897 -0.10508543296319184 0.20128553764305246 -0.15230603583521174 -0.17559739751388559 0.037364411310188049 -0.099458513946865224 0.07354008024281955 -0.006440659622349805 -0.1110592987125946
+leaf_weight=35.858278549741954 24.543776712846011 6.8657033815979949 17.447276850696653 30.634873725008219 44.764157565310597 19.293690461665392 12.51227312395349 6.7589119495823979 16.785101783461869 42.16028461791575 10.861346582882105 86.861366939730942 66.151433635037392 31.705297723412514
+leaf_count=279 249 54 178 258 442 143 148 60 183 360 87 739 568 252
+internal_value=-0.000262749 -0.0405922 0.0283814 0.0183299 0.0355883 0.0139655 0.0349934 0.0181832 -0.0494622 -0.033924 0.0409461 0.0543122 -0.0601408 -0.0403368
+internal_weight=453.204 188.212 264.992 247.545 211.687 166.922 136.288 123.775 181.346 156.802 104.482 97.7227 114.642 97.8567
+internal_count=4000 1666 2334 2156 1877 1435 1177 1029 1612 1363 886 826 1003 820
+is_linear=0
+shrinkage=0.2
+
+
+Tree=29
+num_leaves=15
+num_cat=0
+split_feature=197 119 317 1290 110 237 718 317 237 1290 718 110 718 237
+split_gain=13.2515 10.6121 8.71996 9.01889 8.93108 8.30918 8.21383 7.6229 7.35352 6.02588 6.02345 5.95378 6.39467 5.62707
+threshold=2.177249670028687 0.18665870279073718 -1.0813823342323301 4.0048422813415536 -0.94937971234321583 2.5263042449951176 -3.2109619379043575 2.7484183311462407 -1.6648253202438352 -0.36947165429592127 4.4031414985656747 0.61006289720535289 -1.0000000180025095e-35 -2.6945030689239498
+decision_type=10 10 8 2 8 10 8 10 8 2 10 10 10 8
+left_child=1 2 -1 4 10 6 -6 8 -3 -10 -4 12 -11 -8
+right_child=-2 7 3 -5 5 -7 13 -9 9 11 -12 -13 -14 -15
+leaf_value=-0.11466450411599301 0.078010406748476147 -0.083832035178298306 -0.10721292290716528 -0.18076940030370903 -0.1884258163445649 0.16118618971194609 -0.089204500047129598 0.18212611476346455 0.11455721888011189 -0.10241778098537291 0.17876416768420919 0.12249814474064213 0.049489843041130077 0.032153679830283929
+leaf_weight=49.354113001842052 72.479807157535106 23.381679054815322 41.59175792708993 13.13610858703032 8.6741963364183885 14.117949416395275 18.092237669974566 12.242401608265935 30.30716318404302 23.440706440247592 3.1706570796668521 13.17299314541742 21.028435009997342 98.420568785630167
+leaf_count=510 667 174 389 121 97 151 156 125 291 188 17 140 169 805
+internal_value=-0.000192196 -0.015506 -0.0394808 -0.0206646 -0.00923859 0.0157342 -0.000669144 0.0323294 0.0158571 0.0423599 -0.0869563 0.00439984 -0.0305842 0.013309
+internal_weight=442.611 370.131 246.558 197.203 184.067 139.305 125.187 123.573 111.331 87.9493 44.7624 57.6421 44.4691 116.513
+internal_count=4000 3333 2246 1736 1615 1209 1058 1087 962 788 406 497 357 961
+is_linear=0
+shrinkage=0.2
+
+
+end of trees
+
+feature_importances:
+Column_197=67
+Column_119=66
+Column_237=65
+Column_317=60
+Column_110=58
+Column_718=54
+Column_1290=47
+Column_976=1
+Column_996=1
+Column_1928=1
+
+parameters:
+[boosting: gbdt]
+[objective: binary]
+[metric: binary_logloss]
+[tree_learner: serial]
+[device_type: cpu]
+[data_sample_strategy: bagging]
+[data: ]
+[valid: ]
+[num_iterations: 30]
+[learning_rate: 0.2]
+[num_leaves: 15]
+[num_threads: 0]
+[seed: 1]
+[deterministic: 1]
+[force_col_wise: 0]
+[force_row_wise: 0]
+[histogram_pool_size: -1]
+[max_depth: -1]
+[min_data_in_leaf: 20]
+[min_sum_hessian_in_leaf: 0.001]
+[bagging_fraction: 1]
+[pos_bagging_fraction: 1]
+[neg_bagging_fraction: 1]
+[bagging_freq: 0]
+[bagging_seed: 18467]
+[bagging_by_query: 0]
+[feature_fraction: 1]
+[feature_fraction_bynode: 1]
+[feature_fraction_seed: 26500]
+[extra_trees: 0]
+[extra_seed: 15724]
+[early_stopping_round: 0]
+[early_stopping_min_delta: 0]
+[first_metric_only: 0]
+[max_delta_step: 0]
+[lambda_l1: 0]
+[lambda_l2: 0]
+[linear_lambda: 0]
+[min_gain_to_split: 0]
+[drop_rate: 0.1]
+[max_drop: 50]
+[skip_drop: 0.5]
+[xgboost_dart_mode: 0]
+[uniform_drop: 0]
+[drop_seed: 6334]
+[top_rate: 0.2]
+[other_rate: 0.1]
+[min_data_per_group: 100]
+[max_cat_threshold: 32]
+[cat_l2: 10]
+[cat_smooth: 10]
+[max_cat_to_onehot: 4]
+[top_k: 20]
+[monotone_constraints: ]
+[monotone_constraints_method: basic]
+[monotone_penalty: 0]
+[feature_contri: ]
+[forcedsplits_filename: ]
+[refit_decay_rate: 0.9]
+[cegb_tradeoff: 1]
+[cegb_penalty_split: 0]
+[cegb_penalty_feature_lazy: ]
+[cegb_penalty_feature_coupled: ]
+[path_smooth: 0]
+[interaction_constraints: ]
+[verbosity: -1]
+[saved_feature_importance_type: 0]
+[use_quantized_grad: 0]
+[num_grad_quant_bins: 4]
+[quant_train_renew_leaf: 0]
+[stochastic_rounding: 1]
+[linear_tree: 0]
+[max_bin: 255]
+[max_bin_by_feature: ]
+[min_data_in_bin: 3]
+[bin_construct_sample_cnt: 200000]
+[data_random_seed: 41]
+[is_enable_sparse: 1]
+[enable_bundle: 1]
+[use_missing: 1]
+[zero_as_missing: 0]
+[feature_pre_filter: 1]
+[pre_partition: 0]
+[two_round: 0]
+[header: 0]
+[label_column: ]
+[weight_column: ]
+[group_column: ]
+[ignore_column: ]
+[categorical_feature: ]
+[forcedbins_filename: ]
+[precise_float_parser: 0]
+[parser_config_file: ]
+[objective_seed: 19169]
+[num_class: 1]
+[is_unbalance: 0]
+[scale_pos_weight: 1]
+[sigmoid: 1]
+[boost_from_average: 1]
+[reg_sqrt: 0]
+[alpha: 0.9]
+[fair_c: 1]
+[poisson_max_delta_step: 0.7]
+[tweedie_variance_power: 1.5]
+[lambdarank_truncation_level: 30]
+[lambdarank_norm: 1]
+[label_gain: ]
+[lambdarank_position_bias_regularization: 0]
+[eval_at: ]
+[multi_error_top_k: 1]
+[auc_mu_weights: ]
+[num_machines: 1]
+[local_listen_port: 12400]
+[time_out: 120]
+[machine_list_filename: ]
+[machines: ]
+[gpu_platform_id: -1]
+[gpu_device_id: -1]
+[gpu_device_id_list: ]
+[gpu_use_dp: 0]
+[num_gpu: 1]
+
+end of parameters
+
+pandas_categorical:null
