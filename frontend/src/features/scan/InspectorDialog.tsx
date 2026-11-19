@@ -1,6 +1,9 @@
 import { GitBranch, MessageSquare, X } from 'lucide-react'
 import { useEffect, useRef } from 'react'
-import { fileName, formatLabels, type Evidence, type Finding, type Review, type Subject } from '../../domain/contracts'
+import {
+  anomalyLabels, fileName, formatLabels, stageNames, stageStatusLabels,
+  type Evidence, type Finding, type PeInfo, type Review, type StageRecord, type Subject,
+} from '../../domain/contracts'
 import type { AskScope } from '../../domain/knowledge'
 import { number } from '../../ui/format'
 import { Badge, Empty } from '../../ui/primitives'
@@ -69,6 +72,8 @@ export function Inspector({
             <small>{item.category === 'observation' ? 'Observação' : 'Inferência'} · v{item.origin_version} · {item.evidence_id}</small>
           </details>)}
       </section>
+      {subject.pe && <PeStructure pe={subject.pe} />}
+      {subject.stages && subject.stages.length > 0 && <Stages stages={subject.stages} />}
       <section><h3>Identidade e cobertura</h3><dl>
         <div><dt>ID do objeto</dt><dd>{subject.subject_id}</dd></div>
         <div><dt>Formato</dt><dd>{formatLabels[subject.format]}</dd></div>
@@ -93,4 +98,43 @@ export function Inspector({
       </div>
     </div> : <Empty title="Referência indisponível">Volte à lista ou ao grafo para escolher outro item.</Empty>}
   </dialog>
+}
+
+const entropy = (milli?: number) => milli === undefined ? 'sem dados no arquivo' : (milli / 1000).toFixed(2) + ' bits/byte'
+
+/** Estrutura lida do PE (desde 0.9.0). Anomalias são contexto: jogos legítimos também as têm. */
+function PeStructure({ pe }: { pe: PeInfo }) {
+  const kind = [pe.is_64 ? 'PE de 64 bits' : 'PE de 32 bits', pe.is_dll ? 'DLL' : 'executável', pe.is_dotnet ? '.NET' : '']
+    .filter(Boolean).join(' · ')
+  const exports = pe.exports ?? []
+  const total = pe.exports_total ?? exports.length
+  return <section><h3>Estrutura do executável</h3>
+    <p>{kind}</p>
+    {pe.anomalies && pe.anomalies.length > 0 ? <>
+      <p>Características incomuns, que também aparecem em software legítimo protegido ou compactado:</p>
+      <ul>{pe.anomalies.map(item => <li key={item}>{anomalyLabels[item]}</li>)}</ul>
+    </> : <p>Nenhuma anomalia estrutural registrada.</p>}
+    <table className="pe-sections"><caption>Seções</caption>
+      <thead><tr><th scope="col">Nome</th><th scope="col">Tamanho no arquivo</th><th scope="col">Entropia</th></tr></thead>
+      <tbody>{pe.sections.map((section, index) => <tr key={index}>
+        <td className="mono">{section.name}</td><td>{number(section.raw_size)} bytes</td><td>{entropy(section.entropy_milli)}</td>
+      </tr>)}</tbody>
+    </table>
+    <dl>
+      <div><dt>Bibliotecas importadas</dt><dd>{pe.imports.length ? pe.imports.map(item => item.dll).join(', ') : 'Nenhuma listada'}</dd></div>
+      {exports.length > 0 && <div><dt>Exports</dt><dd>{exports.join(', ')}{total > exports.length ? ` · ${number(exports.length)} de ${number(total)}` : ''}</dd></div>}
+      {pe.overlay && <div><dt>Dados após as seções</dt><dd>{number(pe.overlay.size)} bytes{pe.overlay.only_certificate ? ' · só a assinatura' : ''}</dd></div>}
+      <div><dt>Tabela de certificados</dt><dd>{pe.has_certificate_table ? 'Presente; a validação aparece na evidência de assinatura, quando feita' : 'Ausente'}</dd></div>
+      {pe.resource_types !== undefined && <div><dt>Tipos de recurso</dt><dd>{number(pe.resource_types)}</dd></div>}
+      <div><dt>Leitor</dt><dd>{pe.parser}</dd></div>
+    </dl>
+  </section>
+}
+
+/** Etapas opcionais e seus estados (desde 0.9.0, ADR-017). Etapa omitida não é resultado negativo. */
+function Stages({ stages }: { stages: StageRecord[] }) {
+  return <section><h3>Etapas da análise</h3><dl>
+    {stages.map(item => <div key={item.stage}><dt>{stageNames[item.stage] ?? item.stage}</dt>
+      <dd>{stageStatusLabels[item.status]}{item.detail ? ` · ${item.detail}` : ''}</dd></div>)}
+  </dl></section>
 }

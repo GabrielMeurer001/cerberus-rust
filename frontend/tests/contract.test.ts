@@ -21,6 +21,23 @@ describe('relatório', () => {
     expect(() => adaptReport(withFormat('tar'))).toThrow('inválidos')
   })
 
+  it('aceita estrutura PE e etapas do esquema 0.9.0 e recusa valores fora do contrato', () => {
+    const pe = {
+      parser: 'goblin 0.10', machine: 0x8664, is_64: true, is_dll: false, entry_point_rva: 4096,
+      has_certificate_table: false, imports: [{ dll: 'KERNEL32.dll', functions: ['ExitProcess'] }],
+      sections: [{ name: '.text', virtual_size: 10, raw_size: 512, raw_offset: 1024, characteristics: 0x60000020, entropy_milli: 6238 }],
+      exports: ['Inicia'], exports_total: 3, overlay: { offset: 1536, size: 16, only_certificate: false },
+      is_dotnet: true, has_rich_header: true, resource_types: 7, anomalies: ['overlay_present'],
+    }
+    const stages = [{ stage: 'ml', status: 'not_applicable', detail: 'PE de 32 bits' }, { stage: 'signature', status: 'completed' }]
+    const withSubject = (extra: object) =>
+      ({ ...cliReport, schema_version: '0.9.0', subjects: [{ ...cliReport.subjects[0], ...extra }] })
+    expect(adaptReport(withSubject({ pe, stages })).subjects[0]).toMatchObject({ pe, stages })
+    expect(() => adaptReport(withSubject({ pe: { ...pe, anomalies: ['virus'] } }))).toThrow('inválidos')
+    expect(() => adaptReport(withSubject({ pe: { ...pe, sections: [{ name: '.text' }] } }))).toThrow('inválidos')
+    expect(() => adaptReport(withSubject({ stages: [{ stage: 'ml', status: 'clean' }] }))).toThrow('inválidos')
+  })
+
   it('preserva as quatro avaliações e a cobertura parcial de um achado forte', () => {
     const report = adaptReport(fixtureReport('teste', rowsFor(['mod', 'installer', 'archive']), 0, 0))
     expect(new Set(report.findings.map(item => item.assessment))).toEqual(new Set([

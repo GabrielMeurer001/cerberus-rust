@@ -28,6 +28,29 @@ interface RowInput {
   review?: Review
   graph?: boolean
 }
+/** Estrutura PE e etapas fictícias (esquema 0.9.0) para o protótipo mostrar o Inspetor completo. */
+function demoPe(packed: boolean, topLevel: boolean): Pick<Subject, 'pe' | 'stages'> {
+  const section = (name: string, raw_size: number, entropy_milli: number, characteristics = 0x40000040) =>
+    ({ name, virtual_size: raw_size, raw_size, raw_offset: 1024, characteristics, entropy_milli: raw_size ? entropy_milli : undefined })
+  return {
+    pe: {
+      parser: 'simulado', machine: 0x8664, is_64: true, is_dll: false, entry_point_rva: 4096, has_certificate_table: false,
+      sections: packed
+        ? [section('UPX0', 0, 0, 0xE0000080), section('UPX1', 96_000, 7_910, 0xE0000040), section('.rsrc', 4096, 3_200)]
+        : [section('.text', 64_000, 6_120, 0x60000020), section('.rdata', 24_000, 4_870), section('.rsrc', 8192, 3_540)],
+      imports: [{ dll: 'KERNEL32.dll', functions: ['LoadLibraryA', 'GetProcAddress'] }],
+      has_rich_header: !packed, resource_types: 3,
+      anomalies: packed ? ['writable_executable_section', 'high_entropy_section'] : [],
+    },
+    stages: [
+      { stage: 'ml', status: 'disabled', detail: 'nenhum modelo carregado' },
+      ...(topLevel ? [packed
+        ? { stage: 'signature', status: 'completed' as const }
+        : { stage: 'signature', status: 'not_applicable' as const, detail: 'verificada só quando há padrão de empacotamento no arquivo' }] : []),
+    ],
+  }
+}
+
 function row(input: RowInput): Row {
   const { id, path, parent, read = 'complete', assessment = 'no_evidence_detected' } = input
   const size = 128_000 + id.length * 8192
@@ -37,6 +60,7 @@ function row(input: RowInput): Row {
     read_status: read, bytes_read: read === 'complete' ? size : read === 'partial' ? 8192 : 0,
     gaps: input.gap ? [input.gap] : [],
   }
+  if (subject.format === 'pe') Object.assign(subject, demoPe(assessment === 'suspicious', !parent))
   const evidence: Evidence[] = input.signal ? [{
     evidence_id: 'ev-' + id, subject_id: id, origin: assessment === 'suspicious' ? 'Heurística de empacotamento' : 'Catálogo sintético',
     origin_version: '1.2.0', category: assessment === 'suspicious' ? 'inference' : 'observation',

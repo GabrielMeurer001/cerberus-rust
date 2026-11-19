@@ -1,4 +1,4 @@
-export const REPORT_VERSION = '0.7.0'
+export const REPORT_VERSION = '0.9.0'
 export const STREAM_VERSION = 1
 
 export const assessmentLabels = {
@@ -42,6 +42,65 @@ export const stateLabels = {
 }
 export type ScanState = keyof typeof stateLabels
 
+/** Anomalias estruturais de PE (desde 0.9.0): contexto, nunca veredito. */
+export const anomalyLabels = {
+  section_beyond_eof: 'Seção declara dados além do fim do arquivo',
+  entry_outside_sections: 'Ponto de entrada fora das seções',
+  writable_executable_section: 'Seção gravável e executável',
+  high_entropy_section: 'Seção com entropia alta (compactada ou cifrada)',
+  overlay_present: 'Dados depois da última seção',
+}
+export type PeAnomaly = keyof typeof anomalyLabels
+
+/** Estado das etapas opcionais (desde 0.9.0, ADR-017). Etapa omitida não é resultado negativo. */
+export const stageStatusLabels = {
+  completed: 'Concluída',
+  not_applicable: 'Não se aplica',
+  disabled: 'Desligada',
+  unavailable: 'Indisponível',
+  budget_exceeded: 'Limite de análise',
+  failed: 'Falhou',
+}
+export type StageStatus = keyof typeof stageStatusLabels
+export const stageNames: Record<string, string> = {
+  ml: 'Classificador estático',
+  signature: 'Assinatura Authenticode',
+}
+
+export interface StageRecord {
+  stage: string
+  status: StageStatus
+  detail?: string
+}
+
+export interface PeSection {
+  name: string
+  virtual_size: number
+  raw_size: number
+  raw_offset: number
+  characteristics: number
+  /** Entropia de Shannon em milésimos de bit por byte (0 a 8000). */
+  entropy_milli?: number
+}
+
+export interface PeInfo {
+  parser: string
+  machine: number
+  is_64: boolean
+  is_dll: boolean
+  entry_point_rva: number
+  has_certificate_table: boolean
+  sections: PeSection[]
+  imports: { dll: string; functions: string[] }[]
+  exports?: string[]
+  exports_total?: number
+  overlay?: { offset: number; size: number; only_certificate: boolean }
+  is_dotnet?: boolean
+  has_rich_header?: boolean
+  resource_types?: number
+  anomalies?: PeAnomaly[]
+}
+
 export interface Subject {
   subject_id: string
   parent_id: string | null
@@ -52,6 +111,8 @@ export interface Subject {
   read_status: ReadStatus
   bytes_read: number
   gaps: string[]
+  pe?: PeInfo
+  stages?: StageRecord[]
 }
 
 export interface Evidence {
@@ -93,12 +154,33 @@ const isList = <T>(value: unknown, check: (item: unknown) => item is T): value i
   Array.isArray(value) && value.every(check)
 const isKey = <T extends object>(value: unknown, labels: T): value is keyof T =>
   isText(value) && Object.hasOwn(labels, value)
+const isFlag = (value: unknown): value is boolean => typeof value === 'boolean'
+const optional = <T>(value: unknown, check: (item: unknown) => item is T) => value === undefined || check(value)
+const isSection = (value: unknown): value is PeSection =>
+  isRecord(value) && isText(value.name) && isCount(value.virtual_size) && isCount(value.raw_size) &&
+  isCount(value.raw_offset) && isCount(value.characteristics) && optional(value.entropy_milli, isCount)
+const isImport = (value: unknown): value is PeInfo['imports'][number] =>
+  isRecord(value) && isText(value.dll) && isList(value.functions, isText)
+const isOverlay = (value: unknown): value is NonNullable<PeInfo['overlay']> =>
+  isRecord(value) && isCount(value.offset) && isCount(value.size) && isFlag(value.only_certificate)
+const isAnomaly = (value: unknown): value is PeAnomaly => isKey(value, anomalyLabels)
+const isPe = (value: unknown): value is PeInfo =>
+  isRecord(value) && isText(value.parser) && isCount(value.machine) && isFlag(value.is_64) &&
+  isFlag(value.is_dll) && isCount(value.entry_point_rva) && isFlag(value.has_certificate_table) &&
+  isList(value.sections, isSection) && isList(value.imports, isImport) &&
+  optional(value.exports, (v): v is string[] => isList(v, isText)) && optional(value.exports_total, isCount) &&
+  optional(value.overlay, isOverlay) && optional(value.is_dotnet, isFlag) &&
+  optional(value.has_rich_header, isFlag) && optional(value.resource_types, isCount) &&
+  optional(value.anomalies, (v): v is PeAnomaly[] => isList(v, isAnomaly))
+const isStage = (value: unknown): value is StageRecord =>
+  isRecord(value) && isText(value.stage) && isKey(value.status, stageStatusLabels) && optional(value.detail, isText)
 const isSubject = (value: unknown): value is Subject =>
   isRecord(value) && isText(value.subject_id) && (isText(value.parent_id) || value.parent_id === null) &&
   isText(value.locator) && (isCount(value.size) || value.size === null) &&
   (isText(value.sha256) || value.sha256 === null) && isKey(value.read_status, coverageLabels) &&
   isKey(value.format, formatLabels) &&
-  isCount(value.bytes_read) && isList(value.gaps, isText)
+  isCount(value.bytes_read) && isList(value.gaps, isText) &&
+  optional(value.pe, isPe) && optional(value.stages, (v): v is StageRecord[] => isList(v, isStage))
 const isEvidence = (value: unknown): value is Evidence =>
   isRecord(value) && isText(value.evidence_id) && isText(value.subject_id) && isText(value.origin) &&
   isText(value.origin_version) && (value.category === 'observation' || value.category === 'inference') &&
