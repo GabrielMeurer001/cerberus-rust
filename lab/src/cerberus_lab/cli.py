@@ -91,6 +91,9 @@ def main(argv: list[str] | None = None) -> int:
     calib_p.add_argument("--training-scope", required=True)
     calib_p.add_argument("--low-fnr", type=float, default=0.01, help="Fração de maliciosos abaixo da faixa")
 
+    sealed_p = sub.add_parser("eval-sealed", help="ML-02: avaliação única do teste selado (protocolo pré-registrado)")
+    sealed_p.add_argument("--unseal-test", action="store_true", help="Abre o teste selado uma única vez")
+
     sim_p = sub.add_parser("audit-similarity", help="ML-01: grupos proibidos, famílias e TLSH entre splits")
     sim_p.add_argument("--splits-dir", type=Path, required=True)
 
@@ -172,6 +175,18 @@ def main(argv: list[str] | None = None) -> int:
             args.manifest, args.splits_dir, training_scope=args.training_scope, low_fnr_target=args.low_fnr
         )
         print(json.dumps(report, indent=2))
+        return 0
+
+    if args.cmd == "eval-sealed":
+        from cerberus_lab.evaluation.sealed_eval import run_sealed_eval
+
+        reports = run_sealed_eval(unseal_test=args.unseal_test)
+        summary = {
+            k: {"passed": r["passed"], "checks": r["checks"], "recall": r["recall_gain"]["rate"],
+                "recall_ci95": r["recall_gain"]["ci95_week_bootstrap"], "fpr": r["fpr"]["rate"]}
+            for k, r in reports.items()
+        }
+        print(json.dumps(summary, indent=2, ensure_ascii=False))
         return 0
 
     if args.cmd == "audit-similarity":

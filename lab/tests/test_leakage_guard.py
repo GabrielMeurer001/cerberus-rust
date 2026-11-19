@@ -89,3 +89,41 @@ def test_paired_bootstrap_identical_scores_has_zero_delta() -> None:
     s = np.r_[rng.random(2000) * 0.6, 0.4 + rng.random(2000) * 0.6]
     d = paired_bootstrap(y, s, s, 0.001, n_boot=50)
     assert d["delta"] == 0.0 and d["ci95_low"] == 0.0 and d["ci95_high"] == 0.0
+
+
+def test_sealed_eval_requires_explicit_unseal_and_bootstraps_by_week() -> None:
+    import numpy as np
+    import polars as pl
+
+    from cerberus_lab.evaluation.sealed_eval import (
+        clopper_pearson,
+        cohort_masks,
+        run_sealed_eval,
+        week_block_bootstrap,
+    )
+
+    with pytest.raises(RuntimeError):
+        run_sealed_eval(unseal_test=False)
+
+    weeks = np.repeat(np.arange(52, 64), 50)
+    hits = np.zeros(weeks.size, dtype=bool)
+    hits[::2] = True
+    lo, hi = week_block_bootstrap(weeks, hits, b=500)
+    assert lo == pytest.approx(0.5) and hi == pytest.approx(0.5)
+    hits[weeks == 52] = True
+    lo, hi = week_block_bootstrap(weeks, hits, b=500)
+    assert lo < hi and lo >= 0.5
+
+    assert clopper_pearson(0, 100)[0] == 0.0 and 0.0 < clopper_pearson(0, 100)[1] < 0.04
+    assert clopper_pearson(100, 100)[1] == 1.0
+
+    meta = pl.DataFrame(
+        {"family": ["a", "b", "", None], "tlsh": ["T1X", None, "T1Y", "T1Z"], "week": [52, 57, 60, 63]}
+    )
+    masks = cohort_masks(meta, {"a"}, {"T1X"})
+    assert masks["familia_vista"].tolist() == [True, False, False, False]
+    assert masks["familia_nova"].tolist() == [False, True, False, False]
+    assert masks["sem_familia"].tolist() == [False, False, True, True]
+    assert masks["tlsh_igual_treino"].tolist() == [True, False, False, False]
+    assert masks["mes1"].tolist() == [True, False, False, False]
+    assert masks["mes3"].tolist() == [False, False, True, True]
