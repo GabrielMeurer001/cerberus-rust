@@ -1,0 +1,35 @@
+# Cerberus Lab
+
+Laboratório Python isolado (`uv` + Python 3.12) para pesquisa, treinamento, calibração e exportação de classificadores estáticos do Cerberus ([ADR-015](../docs/08-ADRs/ADR-015-Classificador-Estatico.md)).
+
+O laboratório **não** entra no binário nem na interface do produto. Os modelos aprovados são exportados como artefatos verificáveis (inicialmente `cerberus-lgbm/1`, consumidos pelo avaliador nativo em `src/engines/ml.rs`).
+
+## Comandos
+
+```powershell
+cd lab
+uv sync --extra dev
+uv run pytest
+uv run cerberus-lab check-contract
+uv run cerberus-lab smoke --mlflow-uri sqlite:///mlflow.db
+# Download conferido por SHA-256 do EMBER2024 Win64 (~7 GB) para corpus/local/ember2024/:
+uv run cerberus-lab ingest --download
+# Materializar splits temporais congelados (36 + 8 + 4 + 4 + 12 semanas) + auditoria ML-01:
+uv run cerberus-lab materialize
+# Treinar os 3 baselines G1 (LogReg, RF, LightGBM) + calibração + exportação nativa:
+uv run cerberus-lab train-g1
+# Modelo externo (registry em configs/external_models.json, revisão e SHA-256 fixos):
+uv run cerberus-lab fetch-external ember2024-win64
+# E01: oficial e G1 só em conjuntos sem interseção com o treino do oficial (benignos locais, challenge):
+uv run cerberus-lab compare-external
+# A3/A4: ablação das 174 colunas e hiperparâmetros oficiais, contra a base no mesmo val:
+uv run cerberus-lab materialize --unmasked --splits train,val --out-dir ../corpus/local/ember2024/splits_v1_full
+uv run cerberus-lab train-variants
+```
+
+Extras opcionais por gate:
+- G2 (`XGBoost` + `CatBoost`): `uv sync --extra dev --extra boosting`
+- G3 (`MLP` PyTorch): `uv sync --extra dev --extra neural`
+- G4 (`SHAP` + gráficos): `uv sync --extra dev --extra explain`
+- G5b (`ONNX` condicional): `uv sync --extra dev --extra export`
+- G6 (`GNN` piloto): `uv sync --extra dev --extra gnn`

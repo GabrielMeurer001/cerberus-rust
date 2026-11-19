@@ -1,0 +1,8 @@
+{
+  "format": "cerberus-lgbm/1",
+  "name": "ember2024-lgbm-full",
+  "feature_schema_version": "ember-v3/cerberus-1",
+  "threshold": 0.993626147001654,
+  "booster_file": "modelo.txt",
+  "booster_sha256": "fbc6b867547681288b28c1c0d0ba53940579320a543f835363a96dade7b2aeb9"
+}

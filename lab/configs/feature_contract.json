@@ -1,0 +1,27 @@
+{
+  "feature_schema_version": "ember-v3/cerberus-1",
+  "dim": 2568,
+  "dtype": "float32",
+  "reproduced_count": 2394,
+  "missing_count": 174,
+  "groups": [
+    { "name": "general", "start": 0, "end": 7 },
+    { "name": "histogram", "start": 7, "end": 263 },
+    { "name": "byteentropy", "start": 263, "end": 519 },
+    { "name": "strings", "start": 519, "end": 696 },
+    { "name": "header", "start": 696, "end": 770 },
+    { "name": "section", "start": 770, "end": 994 },
+    { "name": "imports", "start": 994, "end": 2276 },
+    { "name": "exports", "start": 2276, "end": 2405 },
+    { "name": "datadirectories", "start": 2405, "end": 2439 },
+    { "name": "richheader", "start": 2439, "end": 2472 },
+    { "name": "authenticode", "start": 2472, "end": 2480 },
+    { "name": "pefilewarnings", "start": 2480, "end": 2568 }
+  ],
+  "missing_ranges": [
+    [619, 696],
+    [2438, 2439],
+    [2472, 2568]
+  ],
+  "missing_policy": "NaN na mesma posição (2568 colunas); modelo não pode dividir em colunas de missing_ranges (ADR-015)"
+}

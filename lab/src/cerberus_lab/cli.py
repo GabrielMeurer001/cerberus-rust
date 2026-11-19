@@ -1,0 +1,151 @@
+"""Interface de linha de comando do Cerberus Lab."""
+
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+
+from cerberus_lab.contract import LAB_ROOT, REPO_ROOT, load_contract
+from cerberus_lab.data.ingest import DEFAULT_STORAGE_DIR, download_ember2024_win64, verify_local_zips
+from cerberus_lab.data.materialize import materialize_ember2024_win64
+from cerberus_lab.evaluation.external import fetch_external, run_external_comparison
+from cerberus_lab.training.baselines import run_synthetic_smoke
+from cerberus_lab.training.g1_real import run_g1_baselines
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="cerberus-lab", description="Laboratório ML do Cerberus")
+    sub = parser.add_subparsers(dest="cmd", required=True)
+
+    sub.add_parser("check-contract", help="Valida o contrato de features ember-v3/cerberus-1")
+
+    ingest_p = sub.add_parser("ingest", help="Verifica ou baixa os zips EMBER2024 Win64")
+    ingest_p.add_argument(
+        "--download",
+        action="store_true",
+        help="Baixa os arquivos ausentes (~7 GB) da revisão fixada no manifesto",
+    )
+
+    smoke_p = sub.add_parser("smoke", help="Roda smoke test sintético (LogReg, RF, LightGBM + MLflow)")
+    smoke_p.add_argument(
+        "--mlflow-uri",
+        default=f"sqlite:///{(LAB_ROOT / 'mlflow.db').as_posix()}",
+        help="URI de rastreio MLflow local",
+    )
+    smoke_p.add_argument(
+        "--out",
+        type=Path,
+        default=LAB_ROOT / "artifacts" / "smoke",
+        help="Pasta para o pacote nativo cerberus-lgbm/1 exportado",
+    )
+
+    mat_p = sub.add_parser("materialize", help="Materializa splits temporais congelados do EMBER2024 Win64")
+    mat_p.add_argument("--storage-dir", type=Path, default=DEFAULT_STORAGE_DIR)
+    mat_p.add_argument("--out-dir", type=Path, default=None)
+    mat_p.add_argument("--workers", type=int, default=None)
+    mat_p.add_argument("--max-per-week", type=int, default=None)
+    mat_p.add_argument("--unmasked", action="store_true", help="Mantém as 174 colunas MISSING (só ablação A3)")
+    mat_p.add_argument("--splits", default=None, help="Splits a vetorizar, separados por vírgula")
+
+    g1_p = sub.add_parser("train-g1", help="Treina baselines G1 (LogReg, RF, LightGBM) nos splits congelados")
+    g1_p.add_argument("--splits-dir", type=Path, default=DEFAULT_STORAGE_DIR / "splits_v1")
+    g1_p.add_argument(
+        "--mlflow-uri",
+        default=f"sqlite:///{(LAB_ROOT / 'mlflow.db').as_posix()}",
+    )
+    g1_p.add_argument("--export-dir", type=Path, default=REPO_ROOT / "models" / "lgbm-ember2024-g1")
+    g1_p.add_argument("--models", default="logreg,rf,lgbm", help="Lista separada por vírgula: logreg,rf,lgbm")
+    g1_p.add_argument("--max-train", type=int, default=None)
+    g1_p.add_argument("--max-val", type=int, default=None)
+    g1_p.add_argument("--seed", type=int, default=42)
+
+    fetch_p = sub.add_parser("fetch-external", help="Baixa um modelo externo do registry na revisão e SHA-256 fixados")
+    fetch_p.add_argument("model_id", nargs="?", default="ember2024-win64")
+
+    cmp_p = sub.add_parser("compare-external", help="E01: modelo externo só em conjuntos sem interseção com seu treino")
+    cmp_p.add_argument("model_id", nargs="?", default="ember2024-win64")
+    cmp_p.add_argument("--mlflow-uri", default=f"sqlite:///{(LAB_ROOT / 'mlflow.db').as_posix()}")
+
+    var_p = sub.add_parser("train-variants", help="A3/A4: variantes do G1 contra a base no mesmo val, com bootstrap pareado")
+    var_p.add_argument("--variants", default="full-columns,official-params")
+    var_p.add_argument("--seed", type=int, default=42)
+    var_p.add_argument("--mlflow-uri", default=f"sqlite:///{(LAB_ROOT / 'mlflow.db').as_posix()}")
+
+    args = parser.parse_args(argv)
+    if args.cmd == "check-contract":
+        ctr = load_contract()
+        print(
+            json.dumps(
+                {
+                    "feature_schema_version": ctr.feature_schema_version,
+                    "dim": ctr.dim,
+                    "reproduced": int(len(ctr.reproduced_indices)),
+                    "missing": int(len(ctr.missing_indices)),
+                },
+                indent=2,
+            )
+        )
+        return 0
+
+    if args.cmd == "ingest":
+        status = download_ember2024_win64() if args.download else verify_local_zips()
+        print(json.dumps(status, indent=2))
+        return 0 if all(item["status"] == "ok" for item in status) else 1
+
+    if args.cmd == "smoke":
+        results = run_synthetic_smoke(mlflow_uri=args.mlflow_uri, export_dir=args.out)
+        for r in results:
+            print(
+                f"{r.model_name:20s} pr_auc={r.val_metrics.pr_auc:.4f} "
+                f"tpr@0.1%={r.val_metrics.tpr_at_fpr_0_1pct:.4f} "
+                f"train={r.train_seconds:.2f}s manifest={r.exported_manifest}"
+            )
+        return 0
+
+    if args.cmd == "materialize":
+        materialize_ember2024_win64(
+            storage_dir=args.storage_dir,
+            out_dir=args.out_dir,
+            workers=args.workers,
+            max_per_week=args.max_per_week,
+            unmasked=args.unmasked,
+            **({"splits": tuple(x.strip() for x in args.splits.split(","))} if args.splits else {}),
+        )
+        return 0
+
+    if args.cmd == "fetch-external":
+        print(fetch_external(args.model_id))
+        return 0
+
+    if args.cmd == "compare-external":
+        report = run_external_comparison(args.model_id, mlflow_uri=args.mlflow_uri)
+        print(json.dumps(report, indent=2))
+        return 0
+
+    if args.cmd == "train-variants":
+        from cerberus_lab.training.variants import run_variants
+
+        variants = tuple(v.strip() for v in args.variants.split(",") if v.strip())
+        report = run_variants(variants, seed=args.seed, mlflow_uri=args.mlflow_uri)
+        print(json.dumps({k: v["delta_vs_base"] for k, v in report["variants"].items()}, indent=2))
+        return 0
+
+    if args.cmd == "train-g1":
+        models = tuple(m.strip() for m in args.models.split(",") if m.strip())
+        run_g1_baselines(
+            splits_dir=args.splits_dir,
+            mlflow_uri=args.mlflow_uri,
+            export_dir=args.export_dir,
+            models=models,
+            max_train=args.max_train,
+            max_val=args.max_val,
+            seed=args.seed,
+        )
+        return 0
+
+    return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -18,9 +18,15 @@
         "bytes": 1176459716,
         "sha256": "52a5a05c1bfa5bb021bb8b44c2e0afcf8983dfa1c6c0a9d76db393e5c682ce10",
         "uso": "teste reservado (12 semanas seguintes), avaliado uma única vez"
+      },
+      {
+        "nome": "challenge.zip",
+        "bytes": 32144161,
+        "sha256": "dd215997b10596e4397d2b305d54afe9678e91e3051918262f0172b36e40baf1",
+        "uso": "challenge set (malware evasivo, só vetores); apenas avaliação de robustez dos registros Win64, nunca treino"
       }
     ],
-    "fora_do_escopo": ["Win32", "Dot_Net", "APK", "ELF", "PDF", "challenge.zip"]
+    "fora_do_escopo": ["Win32", "Dot_Net", "APK", "ELF", "PDF"]
   },
   "extrator_de_referencia": {
     "repositorio": "https://github.com/FutureComputing4AI/EMBER2024",
@@ -42,7 +48,7 @@
   },
   "armazenamento": "corpus/local/ember2024/ (fora do git)",
   "pendencias": [
-    "Conferir o SHA-256 de cada zip depois do download.",
-    "Reler a licença no cartão do dataset antes de distribuir um modelo treinado."
+    "SHA-256 de Win64_train.zip e Win64_test.zip conferidos em 2026-11-18.",
+    "Licença apache-2.0 confirmada no README.md do cartão na revisão 3d23efef7c0f0b702c5024400cfff4c3744a3832 em 2026-11-18."
   ]
 }

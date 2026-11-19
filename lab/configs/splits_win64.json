@@ -1,0 +1,15 @@
+{
+  "dataset_id": "ember2024-win64",
+  "source_manifest": "../../tools/ml/manifesto_ember2024.json",
+  "storage_dir": "../../corpus/local/ember2024",
+  "temporal_weeks": {
+    "train": 36,
+    "val": 8,
+    "calibration": 4,
+    "threshold": 4,
+    "official_test": 12
+  },
+  "fpr_targets": [0.001, 0.0001],
+  "seeds": [17, 42, 73],
+  "memory_budget_gib": 48
+}

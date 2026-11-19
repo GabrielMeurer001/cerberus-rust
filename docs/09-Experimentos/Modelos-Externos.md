@@ -77,7 +77,25 @@ No limiar próprio do G1 (0,9936, escolhido no split de limiar a FPR de 0,1%): 0
 
 ## Ablação e hiperparâmetros oficiais (A3/A4)
 
-Em execução (`cerberus-lab train-variants`, mesmos splits, seed 42, bootstrap pareado com 1.000 reamostragens na validação).
+`cerberus-lab train-variants`: mesmos splits, seed 42, bootstrap pareado com 1.000 reamostragens nas 80 mil linhas da validação. A materialização sem máscara (`splits_v1_full`, só treino e validação) tem as mesmas linhas na mesma ordem, conferido por SHA-256. Saída em `lab/artifacts/external/variants_report.json`, run `cerberus-lab-variants` no MLflow. O teste não foi aberto.
+
+| Variante | Árvores | Treino | PR-AUC | TPR @ FPR 0,1% | TPR @ FPR 0,01% |
+| --- | --- | --- | --- | --- | --- |
+| Base: G1 mascarado | 1.053 | 372 s | 0,99896 | 92,42% | 79,36% |
+| A3: com as 174 colunas | 993 | 366 s | 0,99910 | 93,64% | 80,23% |
+| A4: hiperparâmetros oficiais | 485 | 250 s | 0,99888 | 92,20% | 79,98% |
+
+| Delta contra a base (IC 95%) | FPR 0,1% | FPR 0,01% |
+| --- | --- | --- |
+| A3: com as 174 colunas | +1,21 pp (+0,08 a +2,03) | +0,87 pp (−3,70 a +6,34) |
+| A4: hiperparâmetros oficiais | −0,23 pp (−1,15 a +0,55) | +0,62 pp (−6,24 a +3,29) |
+
+**Leitura.**
+
+1. A base reproduziu exatamente o G1 exportado: as mesmas 1.053 árvores e as mesmas métricas.
+2. **As 174 colunas valem cerca de 1,2 pp a FPR de 0,1%.** O limite inferior do IC fica logo acima de zero. A FPR de 0,01%, o resultado é inconclusivo. O ganho é pequeno diante do custo de reproduzir Authenticode e os avisos do pefile, que conflita com o ADR-012. Se a paridade avançar, ela começa pelas 77 contagens de regex das strings, que não têm esse conflito.
+3. **Os hiperparâmetros oficiais empatam com os do G1** (IC cruza zero nas duas metas) e treinam em 33% menos tempo, com metade das árvores. Isso faz deles um candidato a inferência mais barata no Rust; latência e memória ficam para o `ML-03`.
+4. Nenhuma das variantes muda o achado do challenge: o problema de recall em malware evasivo não se resolve com colunas ou hiperparâmetros.
 
 ## Limitações
 
