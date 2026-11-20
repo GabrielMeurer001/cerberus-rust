@@ -86,7 +86,7 @@ As fatias F3.1 a F3.5 não dependem dessa escolha.
 | Critério | Execução esperada | Responsável | Artefato |
 | --- | --- | --- | --- |
 | DB-01 | T-HIST-01 nos dois adaptadores, T-HIST-02 e revisão manual do DDL | engenharia + mantenedor | `tests/history.rs`, `src/store/sqlite.rs` |
-| DB-02 | T-HIST-03; disco cheio e restore ficam `NOT TESTED` até o `EXP-02` completo | engenharia | log do teste |
+| DB-02 | T-HIST-03, T-HIST-04 (disco cheio emulado) e T-BKP-01 (backup e restore); queda de energia fica `NOT TESTED` | engenharia | log do teste |
 | AR-04 | Reconstrução da projeção no T-HIST-03; replay de stream fica fora (sem stream) | engenharia | log do teste |
 | PERF-01 | `eval compare` com e sem `--history` | engenharia | `docs/09-Experimentos/baselines/EXP-02/` |
 | SEC-02 | Revisão do que vai para o banco antes de tornar o histórico padrão | mantenedor | este plano e ADR-011 |

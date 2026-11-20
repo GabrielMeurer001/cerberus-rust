@@ -7,6 +7,7 @@ use cerberus::eval::{self, Label};
 use cerberus::history::{self, Recorded};
 use cerberus::scan::{Engines, Isolation, ToolSet, load_engines, scan_paths_with_tools};
 use cerberus::sentinel;
+use cerberus::store::backup;
 use cerberus::store::ledger::LedgerDb;
 use cerberus::store::sentinel::{SqliteSentinelStore, record_snapshot};
 use cerberus::store::sqlite::SqliteHistory;
@@ -31,6 +32,8 @@ const USAGE: &str = "uso:
   cerberus sentinel scan <pid> [--hashes <lista.json>]... [--rules <regras.yar>]... [--model <modelo.json>]
   cerberus sentinel integrity
   cerberus sentinel replay <eventos-sysmon.xml> [--db <sentinel.sqlite>]
+  cerberus backup historico|sentinel|ledger <banco.sqlite> <destino>   (cópia consistente; nunca sobrescreve)
+  cerberus restore historico|sentinel|ledger <backup> <banco.sqlite>   (confere antes; o atual vira .anterior)
   cerberus sandbox-reset   (remove os perfis AppContainer do worker e das ferramentas)";
 
 fn fail(message: &str) -> ExitCode {
@@ -98,6 +101,21 @@ fn main() -> ExitCode {
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     match args.as_slice() {
         ["worker"] => cerberus::worker::serve(),
+        [verb @ ("backup" | "restore"), kind, from, to] => {
+            let Some(kind) = backup::Kind::parse(kind) else {
+                return fail(&format!("banco desconhecido: {kind}\n{USAGE}"));
+            };
+            let (from, to) = (Path::new(from), Path::new(to));
+            let done = if *verb == "backup" {
+                backup::backup(kind, from, to).map(|sha| println!("{sha}  {}", to.display()))
+            } else {
+                backup::restore(kind, from, to)
+            };
+            match done {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(e) => fail(&e.to_string()),
+            }
+        }
         ["sandbox-reset"] => match cerberus::worker::remove_profile()
             .and_then(|()| cerberus::tools::remove_profiles(&cerberus::tools::manifest()))
         {
