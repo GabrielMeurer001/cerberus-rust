@@ -100,3 +100,25 @@ Coleção K1 com 7 artigos (`knowledge/oficial/`, manifesto `bb6e4ee4…0e62`), 
 
 **Decisão pela regra registrada.** O FTS5 bate todas as metas menos a abstenção correta: das 2 perguntas cegas fora do escopo, respondeu a K0-40 ("horário de funcionamento do suporte da loja de jogos") com o artigo de mods, porque "jogos" casa e a consulta junta termos com `OR` sem piso de relevância. O Tantivy não foi comparado: o defeito é a falta de limiar, não o motor, e trocar de motor não o corrige. **O K2 não fecha nesta rodada.** Erros no `cego`: FTS5 K0-04, K0-09 e K0-40; memória K0-04, K0-05 e K0-40. As metas e o recorte cego desta versão ficam como estão; o próximo passo é definir um piso de relevância (BM25 mínimo ou número mínimo de termos casados) só no `dev` e abrir um recorte cego novo, numa nova versão da fixture. A solicitação de rede não foi medida com o adaptador desligado; o código da busca não abre rede.
 
+## Rodada B9 v2: piso de relevância (20/11/2026)
+
+**Ordem dos passos.**
+1. O cego v1, já aberto, passou ao `dev` com a origem registrada (40 perguntas).
+2. As 16 perguntas do cego v2 (2 por artigo e 2 fora do escopo com vocabulário do domínio) foram commitadas antes de calibrar (`0e40861`). Viés declarado: escritas pelo mesmo agente que propôs o piso.
+3. O piso, "o artigo precisa conter pelo menos 1/N dos termos da pergunta", foi escolhido só no `dev` entre 1/2, 1/3 e 1/4. No FTS5, o 1/4 acertou tudo no `dev`: recall@1 1,0 e 5/5 abstenções certas; o 1/3 perdia a K0-18 e o 1/2 perdia três. A configuração foi congelada em `d3034bb`.
+4. O cego v2 foi aberto uma vez.
+
+| Métrica (meta) | FTS5 `dev` | FTS5 `cego` v2 | Memória `cego` v2 |
+| --- | --- | --- | --- |
+| Recall@1 (≥ 0,80) | 1,00 | **0,929** | 0,857 |
+| Recall@5 (≥ 0,95) | 1,00 | **1,00** | 1,00 |
+| MRR (≥ 0,85) | 1,00 | **0,964** | 0,917 |
+| Abstenção indevida (≤ 0,10) | 0,00 | **0,00** | 0,00 |
+| Abstenção correta (≥ 0,80) | 1,00 | **0,50 ✗** | 0,50 ✗ |
+| p95 quente / frio | — | **0,14 / 1,0 ms** | — |
+
+**Decisão.** A recuperação melhorou em relação à v1, mas o K2 continua sem fechar. A pergunta K0-55 ("Qual o melhor mod de gráficos para o meu jogo de corrida?") usa o vocabulário do próprio domínio, e um piso lexical não separa "recomendar um mod" de "por que um mod dá falso positivo". A K0-56 (compactar fotos) foi recusada corretamente. Erros do FTS5 no cego v2: K0-41 (recall@1) e K0-55. Não houve terceira iteração, porque cada uma exigiria outro recorte cego. Caminhos possíveis, todos fora desta rodada:
+- reconhecer a intenção da pergunta (pedido de recomendação ou de compra fica fora do escopo da coleção);
+- abstenção pela distância semântica, no K3, hoje congelado;
+- aceitar a limitação e mostrá-la na interface. É o que o selo "Prévia" faz hoje.
+

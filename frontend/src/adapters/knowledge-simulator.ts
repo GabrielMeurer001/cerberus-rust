@@ -37,6 +37,13 @@ function scoreArticle(article: KnowledgeArticle, tokens: string[], normalizedQue
   return score
 }
 
+/** Mesmo piso do núcleo (`domain::knowledge::covers`): o artigo cobre ao menos 1/4 dos termos. */
+function covers(article: KnowledgeArticle, tokens: string[]) {
+  if (!tokens.length) return false
+  const text = normalize([article.title, article.keywords.join(' '), article.summary, ...article.paragraphs].join(' '))
+  return tokens.filter(t => text.includes(t)).length * 4 >= tokens.length
+}
+
 export class KnowledgeSimulator implements KnowledgePort {
   constructor(private readonly articles: KnowledgeArticle[] = curatedArticles) {}
 
@@ -57,7 +64,7 @@ export class KnowledgeSimulator implements KnowledgePort {
     const tokens = tokenize(question)
     const ranked = this.articles
       .map(article => ({ article, score: scoreArticle(article, tokens, normalizedQuery) }))
-      .filter(entry => entry.score >= 3)
+      .filter(entry => entry.score >= 3 && covers(entry.article, tokens))
       .sort((a, b) => b.score - a.score)
     const ctx = scope ? askContext(scope) : undefined
     const contextual = ctx ? [
