@@ -572,19 +572,31 @@ fn t_tool_05_manifesto_recusa_ambiente_adaptador_e_cotas_fora_do_limite() {
         ("valor-com-espaco", |t| {
             t.env.insert("FLOSS_CACHE_ENABLE".into(), "0 1".into());
         }),
-        ("adaptador-desconhecido", |t| t.adapter = Some("ghidra".into())),
+        ("adaptador-desconhecido", |t| {
+            t.adapter = Some("ghidra".into())
+        }),
         ("prazo-acima-de-180s", |t| t.timeout_ms = 180_001),
-        ("saida-acima-de-16mib", |t| t.max_output_bytes = 16 * 1024 * 1024 + 1),
-        ("memoria-acima-de-1gib", |t| t.max_memory_bytes = 1024 * 1024 * 1024 + 1),
+        ("saida-acima-de-16mib", |t| {
+            t.max_output_bytes = 16 * 1024 * 1024 + 1
+        }),
+        ("memoria-acima-de-1gib", |t| {
+            t.max_memory_bytes = 1024 * 1024 * 1024 + 1
+        }),
         ("tres-processos", |t| t.max_processes = 3),
     ];
     for (name, change) in cases {
         let mut t = base();
         change(&mut t);
-        assert!(tools::parse_manifest(&manifest(&t)).is_err(), "T-TOOL-05/{name}");
+        assert!(
+            tools::parse_manifest(&manifest(&t)).is_err(),
+            "T-TOOL-05/{name}"
+        );
     }
     // manifesto-embutido: o DiE real cabe nas cotas.
-    assert!(!tools::manifest().is_empty(), "T-TOOL-05/manifesto-embutido");
+    assert!(
+        !tools::manifest().is_empty(),
+        "T-TOOL-05/manifesto-embutido"
+    );
 }
 
 #[cfg(windows)]
@@ -595,21 +607,35 @@ fn t_tool_05_capa_floss_e_ambiente_pela_sandbox() {
     let (root, hash) = root_with_fake("t-tool-05-capa", "capa");
     let capa = spec("capa", &["capa", "{input}"], &hash);
     let (stage, evidence) = tools::tool_findings(&capa, &root, "s0", &pe);
-    assert_eq!(stage.status, StageStatus::Completed, "T-TOOL-05/capa: {stage:?}");
+    assert_eq!(
+        stage.status,
+        StageStatus::Completed,
+        "T-TOOL-05/capa: {stage:?}"
+    );
     assert_eq!(evidence.len(), 2, "T-TOOL-05/capa-duas-regras");
     assert!(
         evidence.iter().any(|e| e.description.contains("T1071.001")),
         "T-TOOL-05/capa-attack"
     );
-    assert!(evidence.iter().all(|e| e.indicator.is_none()), "T-TOOL-05/capa-shadow");
+    assert!(
+        evidence.iter().all(|e| e.indicator.is_none()),
+        "T-TOOL-05/capa-shadow"
+    );
 
     // floss-so-contagens: as strings do binário nunca entram no relatório.
     let (root, hash) = root_with_fake("t-tool-05-floss", "floss");
     let floss = spec("floss", &["floss", "{input}"], &hash);
     let (stage, evidence) = tools::tool_findings(&floss, &root, "s0", &pe);
-    assert_eq!(stage.status, StageStatus::Completed, "T-TOOL-05/floss: {stage:?}");
+    assert_eq!(
+        stage.status,
+        StageStatus::Completed,
+        "T-TOOL-05/floss: {stage:?}"
+    );
     let text = &evidence[0].description;
-    assert!(text.contains("1 strings decodificadas"), "T-TOOL-05/floss-contagem: {text}");
+    assert!(
+        text.contains("1 strings decodificadas"),
+        "T-TOOL-05/floss-contagem: {text}"
+    );
     assert!(
         !text.contains("ignore") && !text.contains("segredo"),
         "T-TOOL-05/floss-sem-conteudo"
@@ -617,7 +643,11 @@ fn t_tool_05_capa_floss_e_ambiente_pela_sandbox() {
 
     // ambiente-permitido: a variável do manifesto chega à ferramenta; sem ela, não existe.
     let (root, hash) = root_with_fake("t-tool-05-env", "capa");
-    let mut with_env = spec("capa", &["ambiente", "{input}", "FLOSS_CACHE_ENABLE"], &hash);
+    let mut with_env = spec(
+        "capa",
+        &["ambiente", "{input}", "FLOSS_CACHE_ENABLE"],
+        &hash,
+    );
     with_env.env.insert("FLOSS_CACHE_ENABLE".into(), "0".into());
     let (_, evidence) = tools::tool_findings(&with_env, &root, "s0", &pe);
     assert!(

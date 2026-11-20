@@ -47,7 +47,7 @@ Caixas marcadas indicam entregas ou verificações com evidência registrada, de
 
 - [x] **F1a** Entregar a primeira análise via CLI com PE/ZIP, evidências, lacunas de leitura e relatório JSON. [EXP-01](../09-Experimentos/Primeira-Fatia.md)
 - [x] **F1b** Isolar o parser em worker Windows em AppContainer LPAC + Job Object, validar a contenção e estabelecer a referência de desempenho (`AR-01`, `DET-01` e `SEC-01` PASS na matriz registrada; `PERF-01` baseline fixada). [EXP-01](../09-Experimentos/Primeira-Fatia.md) · [ADR-009](../08-ADRs/ADR-009-Contencao-do-Worker.md) · [EXP-03](../09-Experimentos/Fuzzing.md)
-- [ ] Implementar e validar fila concorrente e comando de cancelamento quando esse fluxo entrar no escopo (`AR-02`, `NOT TESTED` porque ainda não existe). [Critérios de aceite](../06-Qualidade/Criterios-de-Aceite.md)
+- [ ] Implementar e validar fila concorrente e comando de cancelamento quando esse fluxo entrar no escopo (`AR-02`, `NOT TESTED` porque ainda não existe). [Critérios de aceite](../06-Qualidade/Criterios-de-Aceite.md) Medição de 20/11/2026: por arquivo nada passa de 1,1 s, mas uma pasta de 3.157 arquivos leva 188 s sem cancelamento; pela regra fixada antes, o cancelamento entra no escopo da v1.0.
 
 ### F2 · Detecção estática — plano mínimo entregue
 
@@ -63,7 +63,7 @@ Caixas marcadas indicam entregas ou verificações com evidência registrada, de
 - [x] **F3.1 a F3.3** Entregar a porta de histórico em Rust, o adaptador SQLite (`historico.sqlite` v2 com `graph_cursors`), a projeção reproduzível de grafo (`src/domain/graph.rs`, direção padronizada `evidence → subject` em `observado em`) e os comandos `scan --history` e `history list/show/hash/graph`. `DB-01` PASS no escopo da F3. [Plano da F3](../07-Planejamento/Plano-F3.md) · [ADR-011](../08-ADRs/ADR-011-Historico-em-SQLite.md)
 - [x] **F3.4** Verificar reabertura após interrupção, migração v1→v2, integridade da projeção e do cursor contra o JSON, replay com duplicatas/ressincronização após lacuna e falta de espaço emulada (`DB-02` e `AR-04` parciais). [Critérios de aceite](../06-Qualidade/Criterios-de-Aceite.md)
 - [x] **F3.5 e F3.6** Cumprir o orçamento do `EXP-02` (com consulta estrutural na busca por hash e benchmark de projeção/vizinhança do grafo em relatórios de 500 objetos / 1.500 nós) e importar rodadas de avaliação no banco de engenharia separado (`ledger.sqlite`) via `cerberus eval import`. [EXP-02](../09-Experimentos/Benchmark-de-Persistencia.md) · [ADR-008](../08-ADRs/ADR-008-Ledger-de-Avaliacao.md)
-- [ ] Validar `scan --history` de ponta a ponta para desempenho (`PERF-01`), além de queda física de energia (VM ou hardware). Backup e restore entregues (`cerberus backup`/`restore`, `T-BKP-01`). [Critérios de aceite](../06-Qualidade/Criterios-de-Aceite.md) · [ADR-003](../08-ADRs/ADR-003-Persistencia-e-Grafo.md)
+- [ ] Validar `scan --history` de ponta a ponta para desempenho (`PERF-01`), além de queda física de energia (VM ou hardware). Backup e restore entregues (`cerberus backup`/`restore`, `T-BKP-01`). [Critérios de aceite](../06-Qualidade/Criterios-de-Aceite.md) · [ADR-003](../08-ADRs/ADR-003-Persistencia-e-Grafo.md) O desempenho de ponta a ponta já passa: +7 a 8% no p95 com histórico no EXP-09 (`T-EVAL-04`).
 
 ### F4 · Desktop — shell funcional e novas telas entregues; validação de pacote pendente
 
@@ -78,7 +78,7 @@ Caixas marcadas indicam entregas ou verificações com evidência registrada, de
   - **Sentinel** (`#/sentinel`, conectado via `TauriSentinelPort` no desktop) e **Studio** (`#/studio`, 10 áreas locais; [Interface](../12-Studio/Interface.md));
   - **Quarentena** simulada e **Configurações**.
 - [x] **F4.5** Empacotamento com binários, `THIRD_PARTY_NOTICES.md`, três SBOMs CycloneDX (`LicenseRef-UnRAR`) e `SHA256SUMS` via `tools/package_release.ps1` e workflow de release (aprovado em execução manual no GitHub Actions). [Plano da F4](../07-Planejamento/Plano-F4.md)
-- [ ] Testar o pacote candidato em Windows limpo (`NOT TESTED`) e criar a primeira tag `v*` para gerar o rascunho da release.
+- [ ] Testar o pacote candidato em Windows limpo (`NOT TESTED`) e criar a primeira tag `v*` para gerar o rascunho da release. A conferência automática do pacote existe (`tools/verificar_pacote.ps1`, `T-REL-01`, no `release.yml`); o teste em Windows limpo segue pendente por falta de VM.
 - [ ] Pendências funcionais e de qualidade na janela: `SEC-02` completo (redação da exportação e dados sentinela já passam em `T-PRIV-01`/`T-HIST-05`, e o `desktop_smoke.cjs` cobre perfil, hash, exportação redigida e apagar no app real; a rede por processo mostrou o Cerberus só no loopback e o runtime WebView2 conectando à Microsoft logo ao abrir, declarado nas [notas da release](../../NOTAS-DE-RELEASE.md) por decisão do mantenedor (ADR-014); o histórico ligado por padrão foi confirmado; telas simuladas mostram selo, `tests/simulated.test.ts`), avaliação manual com Narrador + zoom 200% e teste de compreensão com público-alvo (seleção de perfis, modelos instalados via `cerberus models install`, busca por hash e limpeza de histórico já integrados na UI; [Validação do protótipo](../06-Qualidade/Validacao-do-Prototipo-Desktop.md)).
 
 ### F5 · Distribuição pública — aguardando pré-requisitos da F4

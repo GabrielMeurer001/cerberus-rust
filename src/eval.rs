@@ -186,12 +186,15 @@ pub fn summarize(cases: &[CaseResult]) -> Summary {
     }
 }
 
-/// Roda o corpus do manifesto e devolve a rodada. Não grava nada.
+/// Roda o corpus do manifesto e devolve a rodada. Não grava nada, salvo com `history`: aí cada
+/// caso também é gravado no histórico dentro do tempo medido (PERF-01 de ponta a ponta, como
+/// `scan --history`).
 pub fn run(
     manifest_path: &Path,
     budget: Budget,
     isolation: &Isolation,
     engines: &Engines,
+    mut history: Option<&mut crate::store::sqlite::SqliteHistory>,
 ) -> Result<RunRecord, String> {
     let source = std::fs::read(manifest_path)
         .map_err(|e| format!("manifesto {}: {e}", manifest_path.display()))?;
@@ -204,10 +207,16 @@ pub fn run(
         .unwrap_or(0);
 
     let mut cases = Vec::with_capacity(manifest.cases.len());
-    for case in &manifest.cases {
+    for (index, case) in manifest.cases.iter().enumerate() {
         let path: PathBuf = base.join(&case.path);
         let clock = Instant::now();
-        let report = scan_paths_with(&[path.as_path()], budget, isolation, engines);
+        let mut report = scan_paths_with(&[path.as_path()], budget, isolation, engines);
+        if let Some(store) = history.as_deref_mut() {
+            // Um id por caso: casos no mesmo milissegundo não colidem no histórico.
+            report.scan_id = format!("eval-{started}-{index}");
+            crate::history::record_scan(store, &report)
+                .map_err(|e| format!("histórico, caso {}: {e}", case.id))?;
+        }
         let duration_us = clock.elapsed().as_micros() as u64;
         let root = &report.subjects[0];
         let actual = Observed {
