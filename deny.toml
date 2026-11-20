@@ -10,7 +10,17 @@ version = 2
 # Vulnerabilidades sempre falham. Crate sem manutenção falha também; exceções exigem motivo aqui.
 unmaintained = "all"
 yanked = "deny"
-ignore = []
+ignore = [
+    # bincode (sem manutenção, não é vulnerabilidade) vem pelo yara-x, que serializa regras compiladas.
+    # O Cerberus só desserializa regras que ele mesmo compilou no núcleo e mandou ao worker, nunca
+    # entrada do usuário. Rever quando o yara-x trocar de serializador.
+    { id = "RUSTSEC-2025-0141", reason = "bincode só serializa regras compiladas pelo próprio Cerberus (via yara-x)" },
+    # Marvin Attack (rsa < 0.10.0): canal lateral de tempo em operações com chave privada RSA. O yara-x
+    # 1.23 (a mais nova) usa só RsaPublicKey para verificar assinaturas (modules/utils/crypto.rs) e
+    # exige o rsa 0.10.0-rc; o rsa 0.10.0 estável quebra a compilação dele. O Cerberus não tem chave
+    # privada RSA. Rever quando sair yara-x compatível com o rsa 0.10.0.
+    { id = "RUSTSEC-2023-0071", reason = "yara-x só verifica assinaturas com chave pública; sem chave privada RSA no Cerberus" },
+]
 
 [licenses]
 version = 2
