@@ -12,6 +12,7 @@
     "allow-history-graph",
     "allow-history-find-hash",
     "allow-history-clear",
+    "allow-history-export",
     "allow-scan-options",
     "allow-sentinel-snapshot",
     "allow-sentinel-case",

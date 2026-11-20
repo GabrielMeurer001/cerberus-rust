@@ -5,4 +5,5 @@ pub mod contract;
 pub mod graph;
 pub mod history;
 pub mod policy;
+pub mod privacy;
 pub mod sentinel;

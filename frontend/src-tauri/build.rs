@@ -8,6 +8,7 @@ fn main() {
         "history_graph",
         "history_find_hash",
         "history_clear",
+        "history_export",
         "scan_options",
         "sentinel_snapshot",
         "sentinel_case",

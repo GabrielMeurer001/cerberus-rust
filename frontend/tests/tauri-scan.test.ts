@@ -10,6 +10,9 @@ vi.mock('@tauri-apps/api/core', () => ({
     if (cmd === 'history_list') {
       return [{ scan_id: 'scan-9-9', started_unix_ms: 1, duration_ms: 5, files: ['mod.rar', 'notas.txt'], attention: 0, complete: 0, count: 4, errors: true }]
     }
+    if (cmd === 'history_export') return args.scanId === 'scan-9-9' ? saved : null
+    if (cmd === 'history_find_hash') return []
+    if (cmd === 'history_clear') return 1
     if (cmd === 'history_show') return args.scanId === 'scan-9-9' ? { report: saved, graph: { ...graph, version: 1, scan_id: saved.scan_id, snapshot: true, seq: 1, watermark: 1 } } : null
     return { report: { ...JSON.parse(JSON.stringify(cliReport)), scan_id: args.scanId }, graph: { ...graph, version: 1, scan_id: args.scanId, snapshot: true, seq: 1, watermark: 1 } }
   }),
@@ -54,5 +57,20 @@ describe('porta do aplicativo desktop', () => {
     expect(result.graph).toEqual(graph)
     expect(port.subscribe('scan-desconhecida', 0, () => {})).toBeTypeOf('function')
     await expect(port.result('scan-1-0')).rejects.toThrow('não encontrada')
+  })
+  it('perfil, exportação redigida, busca por hash e limpeza vão ao núcleo', async () => {
+    const { invoke } = await import('@tauri-apps/api/core')
+    const mockInvoke = vi.mocked(invoke)
+    mockInvoke.mockClear()
+    const port = new TauriScanPort()
+    port.profile = 'inteligente'
+    await port.start(['C:/mods/mod.rar'])
+    await vi.waitFor(() => expect(mockInvoke.mock.calls.some(([cmd]) => cmd === 'scan_files')).toBe(true))
+    expect(mockInvoke.mock.calls.find(([cmd]) => cmd === 'scan_files')?.[1]).toMatchObject({ profile: 'inteligente' })
+    await expect(port.redactedReport('scan-9-9')).resolves.toMatchObject({ scan_id: 'scan-9-9' })
+    await expect(port.redactedReport('scan-1-0')).rejects.toThrow('não encontrada')
+    await expect(port.findHash(' ' + 'a'.repeat(64) + ' ')).resolves.toEqual([])
+    expect(mockInvoke.mock.calls.find(([cmd]) => cmd === 'history_find_hash')?.[1]).toEqual({ sha256: 'a'.repeat(64) })
+    await vi.waitFor(async () => expect(await port.clearHistory()).toBe(1))
   })
 })

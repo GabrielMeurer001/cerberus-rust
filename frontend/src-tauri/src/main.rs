@@ -24,6 +24,7 @@ fn main() -> ExitCode {
             history_cmd::history_graph,
             history_cmd::history_find_hash,
             history_cmd::history_clear,
+            history_cmd::history_export,
             sentinel_cmd::sentinel_snapshot,
             sentinel_cmd::sentinel_case,
             sentinel_cmd::sentinel_list,

@@ -251,7 +251,7 @@ export function App() {
     if (section === 'resultado' && id) return <ResultPage key={id} id={id} port={controller.port} inspect={inspect} desktop={Boolean(desktop)} />
     if (section === 'quarentena') return <QuarantinePage />
     if (section === 'sentinel') return <Suspense fallback={<Loading label="Abrindo Sentinel…" />}><SentinelPage port={sentinelPort} desktop={Boolean(desktop)} /></Suspense>
-    if (section === 'studio') return <Suspense fallback={<Loading label="Abrindo Studio…" />}><StudioPage section={id} source={{ history: view.history, port: controller.port, desktop: Boolean(desktop) }} /></Suspense>
+    if (section === 'studio') return <Suspense fallback={<Loading label="Abrindo Studio…" />}><StudioPage section={id} source={{ history: view.history, port: controller.port, desktop: Boolean(desktop), redacted: desktop && (id => desktop.redactedReport(id)) }} /></Suspense>
     if (section === 'knowledge') return <KnowledgePage
       history={view.history}
       currentPacket={view.data}

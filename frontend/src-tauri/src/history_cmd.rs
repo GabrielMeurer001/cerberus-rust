@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 
 use cerberus::domain::contract::{Assessment, ReadStatus, ScanReport};
 use cerberus::domain::history::Sighting;
+use cerberus::domain::privacy::{LocalIdentity, redact_report};
 use cerberus::history;
 use cerberus::store::sqlite::SqliteHistory;
 
@@ -123,6 +124,29 @@ pub async fn history_clear() -> Result<usize, String> {
     tauri::async_runtime::spawn_blocking(|| {
         let mut store = SqliteHistory::open(&history_path()?).map_err(|e| e.to_string())?;
         history::clear(&mut store).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Identidade deste Windows para redigir exportações (SEC-02): perfil, usuário e máquina.
+pub fn local_identity() -> LocalIdentity {
+    let var = |k: &str| std::env::var(k).ok().filter(|v| !v.is_empty());
+    LocalIdentity {
+        profile_dir: var("USERPROFILE"),
+        user: var("USERNAME"),
+        host: var("COMPUTERNAME"),
+    }
+}
+
+/// Relatório gravado, com caminhos e nomes pessoais redigidos, para a janela exportar.
+#[tauri::command]
+pub async fn history_export(scan_id: String) -> Result<Option<ScanReport>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let store = SqliteHistory::open(&history_path()?).map_err(|e| e.to_string())?;
+        Ok(history::show(&store, &scan_id)
+            .map_err(|e| e.to_string())?
+            .map(|r| redact_report(r, &local_identity())))
     })
     .await
     .map_err(|e| e.to_string())?

@@ -8,6 +8,8 @@ export interface ReportSource {
   history: HistoryEntry[]
   port: Pick<ScanPort, 'result'>
   desktop: boolean
+  /** Desktop: relatório já redigido pelo núcleo; o que aparece aqui é o que sai no arquivo. */
+  redacted?: (id: string) => Promise<ScanReport>
 }
 const escapeHtml = (v: string) =>
   v.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!)
@@ -19,10 +21,9 @@ export function ReportPreview({ doc, source }: { doc: StudioDocument; source: Re
   useEffect(() => {
     if (!id) return
     let live = true
-    source.port
-      .result(id)
-      .then((result) => {
-        const parsed = adaptReport(result.report)
+    ;(source.redacted ? source.redacted(id) : source.port.result(id).then((result) => result.report))
+      .then((loaded) => {
+        const parsed = adaptReport(loaded)
         if (parsed.scan_id !== id) throw Error('Relatório de outra sessão.')
         if (live) setReport(parsed)
       })
@@ -32,7 +33,7 @@ export function ReportPreview({ doc, source }: { doc: StudioDocument; source: Re
     return () => {
       live = false
     }
-  }, [source.port, id])
+  }, [source, id])
   const fields: Record<string, string> = report
     ? {
         Origem: source.desktop ? 'Histórico do scanner local' : 'Histórico simulado do navegador',

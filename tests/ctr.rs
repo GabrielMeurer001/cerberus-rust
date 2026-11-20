@@ -153,7 +153,7 @@ fn t_ctr_02_versao_major_incompativel_recusada() {
     let cases: [(&str, &str, bool); 5] = [
         ("minor-mais-novo-aceito", &minor_newer, true),
         ("minor-anterior-sem-campo-pe", &older_minor, true),
-        ("minor-0-10-sem-perfil-nem-versao-de-etapa", &v010, true),
+        ("minor-0-10-sem-perfil-nem-versao-de-etapa", v010, true),
         ("major-diferente", &major_newer, false),
         ("sem-schema-version", "{\"scan_id\":\"x\"}", false),
     ];

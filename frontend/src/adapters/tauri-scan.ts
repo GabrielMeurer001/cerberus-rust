@@ -88,6 +88,13 @@ export class TauriScanPort implements ScanPort<Scenario> {
     return invoke<Sighting[]>('history_find_hash', { sha256: sha256.trim() })
   }
 
+  /** Relatório gravado com perfil, usuário e máquina redigidos no núcleo, para exportar (SEC-02). */
+  async redactedReport(id: string) {
+    const report = await invoke<unknown>('history_export', { scanId: id })
+    if (!report) throw new Error('Análise não encontrada no histórico.')
+    return adaptReport(report)
+  }
+
   /** Apaga o histórico local inteiro. Quem chama confirma com o usuário antes. */
   async clearHistory() {
     if (Array.from(this.runs.values()).some(run => isActive(run.data.session))) {
