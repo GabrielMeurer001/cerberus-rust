@@ -73,9 +73,10 @@ Caixas marcadas indicam entregas ou verificações com evidência registrada, de
   - Dashboard pixelado (`atkinson-hyperlegible` + `silkscreen`), gráficos de cobertura e atividade semanal (`DashboardPage.tsx`);
   - **Projetos** (`#/projetos`, agrupamento automático por alvo e projetos manuais);
   - **Companheiros** (`#/companheiros`, seis gatinhos — Momo, Sumi, Yuki, Tora, Kuro e Nori — com seis poses em pixel art);
+  - **Andamento real da análise** (canal `scan_files` → janela: arquivo atual, etapa, perfil e modelos; barra pelo total de arquivos) e **dado sem código** reconhecido pelo conteúdo ([ADR-023](../08-ADRs/ADR-023-Dados-sem-Codigo.md), contrato 0.12.0, `T-DATA-01`);
   - **Resultado e Inspetor 0.9.0** (`ResultPage.tsx`, `GraphPanel.tsx` com mapa SVG ortogonal, `InspectorDialog.tsx` exibindo estrutura PE e estágios tipados);
   - **Biblioteca & Chat** (`#/knowledge`, novas conversas, histórico local em IndexedDB e opção de fonte ao digitar; [Plano do chat](../07-Planejamento/Plano-Chat-do-Prototipo.md));
-  - **Sentinel** (`#/sentinel`, conectado via `TauriSentinelPort` no desktop) e **Studio** (`#/studio`, 10 áreas locais; [Interface](../12-Studio/Interface.md));
+  - **Sentinel** (`#/sentinel`, conectado via `TauriSentinelPort` no desktop; reabre a última captura com a postura, histórico com exclusão por captura ou total e filtro "Para revisar", `T-SENT-11`) e **Studio** (`#/studio`, 10 áreas locais; [Interface](../12-Studio/Interface.md));
   - **Quarentena** real no desktop ([ADR-022](../08-ADRs/ADR-022-Quarentena-Real.md): automática opcional e desligada, só ameaça identificada, restaurar e excluir com confirmação; `T-QUAR-01`, `T-GUI-04`) e **Configurações**.
 - [x] **F4.5** Empacotamento com binários, `THIRD_PARTY_NOTICES.md`, três SBOMs CycloneDX (`LicenseRef-UnRAR`) e `SHA256SUMS` via `tools/package_release.ps1` e workflow de release (aprovado em execução manual no GitHub Actions). [Plano da F4](../07-Planejamento/Plano-F4.md)
 - [ ] Testar o pacote candidato em Windows limpo (`NOT TESTED`) e criar a primeira tag `v*` para gerar o rascunho da release. A conferência automática do pacote existe (`tools/verificar_pacote.ps1`, `T-REL-01`, no `release.yml`); o teste em Windows limpo segue pendente por falta de VM.

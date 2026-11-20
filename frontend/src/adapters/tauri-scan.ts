@@ -1,7 +1,7 @@
-import { invoke } from '@tauri-apps/api/core'
+import { Channel, invoke } from '@tauri-apps/api/core'
 import { open } from '@tauri-apps/plugin-dialog'
 import {
-  adaptReport, fileName, isActive, STREAM_VERSION, summarize,
+  adaptReport, fileName, isActive, profileLabels, STREAM_VERSION, summarize,
   type Assessment, type Packet, type Profile, type ScanReport, type Session,
 } from '../domain/contracts'
 import type { ScanPort } from '../domain/port'
@@ -25,6 +25,21 @@ function snapshotGraph(analysis: DesktopAnalysis, scanId: string) {
     throw new Error('Snapshot de grafo incompatível com a análise.')
   }
   return { nodes: g.nodes, relations: g.relations }
+}
+
+/** Andamento enviado pelo núcleo durante `scan_files`. */
+interface ScanProgress {
+  stage: 'arquivos' | 'modelos' | 'ferramentas' | 'politica'
+  done: number
+  total: number
+  file: string | null
+}
+
+const stageLabels: Record<ScanProgress['stage'], string> = {
+  arquivos: 'Lendo arquivos no worker contido',
+  modelos: 'Aplicando listas de hash e modelos instalados',
+  ferramentas: 'Rodando ferramentas externas do perfil',
+  politica: 'Política decidindo cada objeto',
 }
 
 /** `scan_options`: perfis, ferramentas e modelos instalados, lidos pelo núcleo. */
@@ -193,10 +208,23 @@ export class TauriScanPort implements ScanPort<Scenario> {
   }
 
   private async execute(run: Run, paths: string[]) {
-    this.publish(run, { state: 'running', phase: 'Análise estática' }, 'Análise iniciada',
-      `${paths.length} arquivo(s) enviados ao núcleo, um por vez, no worker contido.`)
+    // Modelos: os mesmos que o núcleo carrega para esta análise; falha de leitura não impede a análise.
+    const options = await this.options().catch(() => undefined)
+    const models = options?.models.map(m => `${m.domain} · ${m.id} (${m.effect === 'decides' ? 'decide' : 'shadow'})`) ?? []
+    this.publish(run, { state: 'running', phase: 'Análise estática', profile: this.profile, models }, 'Análise iniciada',
+      `Perfil ${profileLabels[this.profile]}. ${models.length ? `Modelos: ${models.join(', ')}.` : 'Sem modelos instalados.'} ` +
+      'Pastas viram a lista de arquivos dentro delas; cada arquivo é lido no worker contido.')
+    const onProgress = new Channel<ScanProgress>()
+    onProgress.onmessage = progress => {
+      if (!isActive(run.data.session)) return
+      this.publish(run, {
+        total: progress.total, examined: progress.done, step: stageLabels[progress.stage],
+        current: progress.file ? fileName(progress.file) : undefined,
+        phase: progress.stage === 'politica' ? 'Consolidação' : 'Análise estática',
+      })
+    }
     try {
-      const analysis = await invoke<DesktopAnalysis>('scan_files', { paths, scanId: run.data.session.id, profile: this.profile, autoQuarantine: this.autoQuarantine })
+      const analysis = await invoke<DesktopAnalysis>('scan_files', { paths, scanId: run.data.session.id, profile: this.profile, autoQuarantine: this.autoQuarantine, onProgress })
       const report = adaptReport(analysis.report)
       run.report = report
       const failed = report.subjects.some(s => s.read_status === 'io_error' || s.read_status === 'parser_error')
@@ -204,6 +232,7 @@ export class TauriScanPort implements ScanPort<Scenario> {
       const graph = snapshotGraph(analysis, report.scan_id)
       this.publish(run, {
         state: failed ? 'completed_with_errors' : 'completed', phase: 'Consolidação', total: count, examined: count,
+        current: undefined, step: undefined,
       }, failed ? 'Análise concluída com erros' : 'Análise concluída', `${count} objeto(s) examinados. O relatório está disponível.`,
       { subjects: report.subjects, evidence: report.evidence, findings: report.findings, ...graph },
       failed ? 'warning' : 'success')
@@ -235,12 +264,13 @@ export class TauriScanPort implements ScanPort<Scenario> {
     }
   }
 
-  private publish(run: Run, changes: Partial<Session>, title: string, detail: string, data?: Partial<Packet>,
+  /** Sem `title`, o pacote só atualiza a sessão (andamento) e não entra no log de eventos. */
+  private publish(run: Run, changes: Partial<Session>, title?: string, detail = '', data?: Partial<Packet>,
     tone: Packet['events'][number]['tone'] = 'info') {
     const elapsedMs = Math.max(run.data.session.elapsedMs, Date.now() - run.data.session.started)
     const session = { ...run.data.session, ...changes, elapsedMs }
     const seq = run.data.seq + 1
-    const delta = this.packet(session, seq, data, [{ seq, elapsedMs, title, detail, tone }])
+    const delta = this.packet(session, seq, data, title ? [{ seq, elapsedMs, title, detail, tone }] : [])
     run.data = { ...delta,
       subjects: [...run.data.subjects, ...delta.subjects], evidence: [...run.data.evidence, ...delta.evidence],
       findings: [...run.data.findings, ...delta.findings], nodes: [...run.data.nodes, ...delta.nodes],

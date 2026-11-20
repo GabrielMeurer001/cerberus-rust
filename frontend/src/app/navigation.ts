@@ -35,5 +35,5 @@ export const tips = [
   'Analise antes de executar. Nada aqui roda o arquivo, só lê os bytes.',
   'Reanalisar o mesmo alvo agrupa as versões no mesmo projeto.',
   'Na dúvida, pergunte na Biblioteca: as respostas citam as fontes.',
-  'Quarentena simulada nunca apaga nada sem sua confirmação.',
+  'A quarentena automática vem desligada; ligada, só move ameaça identificada e nada é excluído sem confirmação.',
 ]

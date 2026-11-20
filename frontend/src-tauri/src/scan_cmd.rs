@@ -8,7 +8,9 @@ use cerberus::engines::hash::HashIndex;
 use cerberus::engines::yara::RuleSet;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use cerberus::scan::{Engines, Isolation, expand_selection, scan_paths_cancellable, tool_set_for};
+use cerberus::scan::{
+    Engines, Isolation, Progress, expand_selection, scan_paths_observed, tool_set_for,
+};
 
 use crate::history_cmd::{history_path, record};
 
@@ -47,6 +49,7 @@ pub fn engines_with_models(models_root: Option<&Path>) -> Result<Engines, String
 
 /// Analisa os arquivos escolhidos no diálogo do sistema com as mesmas funções da CLI: mesmo
 /// `tool_set_for` para o perfil e os mesmos modelos que `--model` carregaria.
+#[cfg(test)]
 pub fn scan(
     paths: &[String],
     isolation: &Isolation,
@@ -54,6 +57,56 @@ pub fn scan(
     profile: &str,
     models_root: Option<&Path>,
     cancel: &AtomicBool,
+) -> Result<ScanReport, String> {
+    scan_observed(
+        paths,
+        isolation,
+        scan_id,
+        profile,
+        models_root,
+        cancel,
+        &|_| {},
+    )
+}
+
+/// Andamento enviado à janela: etapa, arquivos lidos, total e o arquivo atual.
+#[derive(serde::Serialize, Clone, Debug)]
+pub struct ScanProgress {
+    /// `arquivos`, `modelos`, `ferramentas` ou `politica`.
+    pub stage: &'static str,
+    pub done: usize,
+    pub total: usize,
+    pub file: Option<String>,
+}
+
+impl ScanProgress {
+    fn from(p: Progress, total: usize) -> Self {
+        let (stage, done, file) = match p {
+            Progress::File { index, path, .. } => {
+                ("arquivos", index, Some(path.to_string_lossy().into_owned()))
+            }
+            Progress::Models => ("modelos", total, None),
+            Progress::Tools => ("ferramentas", total, None),
+            Progress::Policy => ("politica", total, None),
+        };
+        Self {
+            stage,
+            done,
+            total,
+            file,
+        }
+    }
+}
+
+/// Como `scan`, avisando `progress` antes de cada arquivo e de cada etapa.
+pub fn scan_observed(
+    paths: &[String],
+    isolation: &Isolation,
+    scan_id: &str,
+    profile: &str,
+    models_root: Option<&Path>,
+    cancel: &AtomicBool,
+    progress: &dyn Fn(ScanProgress),
 ) -> Result<ScanReport, String> {
     if paths.is_empty() {
         return Err("nenhum arquivo selecionado".into());
@@ -67,13 +120,15 @@ pub fn scan(
     let selected: Vec<&Path> = paths.iter().map(Path::new).collect();
     let expanded = expand_selection(&selected)?;
     let paths: Vec<&Path> = expanded.iter().map(PathBuf::as_path).collect();
-    let mut report = scan_paths_cancellable(
+    let total = paths.len();
+    let mut report = scan_paths_observed(
         &paths,
         Budget::default(),
         isolation,
         &engines,
         tools.as_ref(),
         cancel,
+        &|p| progress(ScanProgress::from(p, total)),
     )
     .map_err(|c| c.to_string())?;
     report.scan_id = scan_id.to_string();
@@ -142,6 +197,7 @@ pub async fn scan_files(
     scan_id: String,
     profile: Option<String>,
     auto_quarantine: Option<bool>,
+    on_progress: tauri::ipc::Channel<ScanProgress>,
 ) -> Result<DesktopAnalysis, String> {
     let worker = std::env::current_exe().map_err(|e| format!("executável do worker: {e}"))?;
     let profile = profile.unwrap_or_else(|| "rapido".into());
@@ -150,13 +206,17 @@ pub async fn scan_files(
         let _slot = take_slot().ok_or("já existe uma análise em andamento")?;
         let models = cerberus::models::default_root().ok();
         // Cancelada, a análise volta como erro e não chega ao histórico.
-        let report = scan(
+        // Andamento é só exibição: janela fechada ou canal com erro não interrompe a análise.
+        let report = scan_observed(
             &paths,
             &Isolation::Worker(worker),
             &scan_id,
             &profile,
             models.as_deref(),
             &CANCEL,
+            &|p| {
+                let _ = on_progress.send(p);
+            },
         )?;
         if let Ok(db) = history_path() {
             record(&db, &report);

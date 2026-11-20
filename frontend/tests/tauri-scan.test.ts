@@ -9,7 +9,11 @@ const held: { release?: () => void } = {}
 let holdNextScan = false
 const saved = { ...JSON.parse(JSON.stringify(cliReport)), scan_id: 'scan-9-9', started_unix_ms: 1 }
 vi.mock('@tauri-apps/api/core', () => ({
-  invoke: vi.fn(async (cmd: string, args: { scanId: string }) => {
+  // Canal real do Tauri: o núcleo manda o andamento por ele durante `scan_files`.
+  Channel: class { onmessage: (message: unknown) => void = () => {} },
+  invoke: vi.fn(async (cmd: string, args: { scanId: string; onProgress?: { onmessage: (m: unknown) => void } }) => {
+    if (cmd === 'scan_options') return { profiles: ['rapido'], tools: [], models: [{ domain: 'pe-dotnet', id: 'booster-1', effect: 'decides' }], models_error: null }
+    if (cmd === 'scan_files') args.onProgress?.onmessage({ stage: 'arquivos', done: 0, total: 1, file: 'C:/mods/mod.rar' })
     if (cmd === 'history_list') {
       return [{ scan_id: 'scan-9-9', started_unix_ms: 1, duration_ms: 5, files: ['mod.rar', 'notas.txt'], attention: 0, complete: 0, count: 4, errors: true }]
     }
@@ -36,14 +40,19 @@ describe('porta do aplicativo desktop', () => {
     await expect(port.start([])).rejects.toThrow('pelo menos um arquivo')
     const session = await port.start(['C:/mods/mod.rar'])
     const packets: number[] = []
-    const stop = port.subscribe(session.id, 0, packet => packets.push(packet.seq))
+    const sessions: { current?: string; models?: string[]; total: number | null }[] = []
+    const stop = port.subscribe(session.id, 0, packet => { packets.push(packet.seq); sessions.push(packet.session) })
     await vi.waitFor(async () => expect((await port.snapshot(session.id)).session.state).not.toBe('running'))
     stop()
     const result = await port.result(session.id)
     // A tela de resultado exige que o relatório seja da mesma sessão (o defeito visto no app).
     expect((result.report as { scan_id: string }).scan_id).toBe(session.id)
     expect(result.report).toEqual({ ...cliReport, scan_id: session.id })
-    expect(packets).toEqual([1, 2])
+    // início (com modelos), andamento do arquivo e fim; o andamento mostra o arquivo atual e o total.
+    expect(packets).toEqual([1, 2, 3])
+    expect(sessions[0].models).toEqual(['pe-dotnet · booster-1 (decide)'])
+    expect(sessions[1]).toMatchObject({ current: 'mod.rar', total: 1 })
+    expect(sessions[2].current).toBeUndefined()
     const history = await port.list()
     expect(history.map(h => h.session.id)).toEqual([session.id, 'scan-9-9'])
     expect(history[0].count).toBe(cliReport.subjects.length)

@@ -65,6 +65,7 @@
 .coverage-count strong { font: 700 26px var(--mono); color: var(--text); }
 .coverage-link { font-size: 12px; justify-self: start; }
 
+.pick-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: stretch; margin-bottom: 12px; }
 .setup-panels, .quarantine-grid { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 16px; align-items: start; }
 .sample { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; align-items: start; gap: 11px; padding: 14px; cursor: pointer; border-bottom: 1px solid var(--line); transition: background-color var(--fast); }
 .sample:hover, .sample:has(input:checked) { background: var(--raised); }
@@ -245,6 +246,9 @@
 .scan-controls strong { display: block; }
 .progress-meta { margin: 16px 0 7px; font-size: 12px; color: var(--muted); }
 .progress-meta strong { color: var(--cyan); }
+.scan-now { margin-top: 12px; display: grid; gap: 4px; font-size: 13px; }
+.scan-now p { margin: 0; overflow-wrap: anywhere; }
+.scan-now strong { color: var(--text); }
 /* Barra líquida: a camada inteira desliza (transform) até examinados/total; ondas em degraus deslizam dentro dela. */
 .liquid-track {
   --lvl: 3px; --liquid: var(--cyan); --liquid-back: #b4648c;
@@ -600,6 +604,10 @@
 .sn-search input { flex: 1 1 auto; min-width: 0; background: transparent; border: 0; color: var(--text); outline: none; }
 .sn-search input::placeholder { color: var(--dim); }
 .sn-segmented { display: flex; flex-wrap: wrap; }
+.sn-history { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.sn-history li { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 12px; border: 2px solid var(--line); background: var(--panel); }
+.sn-history li > span:first-child { display: grid; gap: 2px; flex: 1 1 220px; min-width: 0; }
+.sn-history small { overflow-wrap: anywhere; color: var(--muted); }
 .sn-segmented button { min-height: 44px; padding: 0 14px; background: var(--panel); color: var(--text); border: 2px solid var(--control); font-size: 13px; font-weight: 700; }
 .sn-segmented button + button { border-left: 0; }
 .sn-segmented button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); }

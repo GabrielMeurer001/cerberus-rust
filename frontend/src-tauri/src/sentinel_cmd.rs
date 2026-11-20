@@ -31,12 +31,74 @@ pub struct ProcessScanPair {
     report: ScanReport,
 }
 
+/// Captura salva: processos e rede (snapshot) mais a postura do mesmo momento.
+#[derive(serde::Serialize)]
+pub struct Capture {
+    snapshot: EndpointSnapshot,
+    integrity: Option<IntegrityReport>,
+}
+
+/// Captura snapshot e postura em paralelo e grava as duas em `sentinel.sqlite`.
 #[tauri::command]
-pub async fn sentinel_snapshot() -> Result<EndpointSnapshot, String> {
+pub async fn sentinel_capture() -> Result<Capture, String> {
     tauri::async_runtime::spawn_blocking(|| {
-        let snapshot = sentinel::capture_snapshot();
-        record_snapshot(&mut sentinel_store()?, &snapshot).map_err(|e| e.to_string())?;
-        Ok(snapshot)
+        let (snapshot, integrity) = std::thread::scope(|s| {
+            let posture = s.spawn(sentinel::integrity::collect_integrity_posture);
+            let snapshot = sentinel::capture_snapshot();
+            (snapshot, posture.join().ok())
+        });
+        let mut store = sentinel_store()?;
+        record_snapshot(&mut store, &snapshot).map_err(|e| e.to_string())?;
+        if let Some(report) = &integrity {
+            store
+                .save_integrity(&snapshot.snapshot_id, report)
+                .map_err(|e| e.to_string())?;
+        }
+        Ok(Capture {
+            snapshot,
+            integrity,
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Reabre uma captura salva (a janela abre a mais recente ao entrar no Sentinel).
+#[tauri::command]
+pub async fn sentinel_load(snapshot_id: String) -> Result<Capture, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let store = sentinel_store()?;
+        let record = store
+            .get_snapshot(&snapshot_id)
+            .map_err(|e| e.to_string())?
+            .ok_or("captura não encontrada")?;
+        Ok(Capture {
+            integrity: store.integrity(&snapshot_id).map_err(|e| e.to_string())?,
+            snapshot: record.snapshot,
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn sentinel_delete(snapshot_id: String) -> Result<bool, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        sentinel_store()?
+            .delete_snapshot(&snapshot_id)
+            .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Apaga o histórico do Sentinel inteiro; a janela confirma com o usuário antes.
+#[tauri::command]
+pub async fn sentinel_clear() -> Result<usize, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        sentinel_store()?
+            .clear_captures()
+            .map_err(|e| e.to_string())
     })
     .await
     .map_err(|e| e.to_string())?
@@ -54,12 +116,25 @@ pub struct CaseBundle {
     oracle_view: OracleCaseView,
 }
 
+#[derive(serde::Serialize)]
+pub struct SavedCapture {
+    snapshot_id: String,
+    observed_at_unix_ms: u64,
+}
+
 #[tauri::command]
-pub async fn sentinel_list() -> Result<Vec<String>, String> {
+pub async fn sentinel_list() -> Result<Vec<SavedCapture>, String> {
     tauri::async_runtime::spawn_blocking(|| {
-        sentinel_store()?
-            .recent_snapshot_ids()
-            .map_err(|e| e.to_string())
+        let rows = sentinel_store()?
+            .recent_snapshots()
+            .map_err(|e| e.to_string())?;
+        Ok(rows
+            .into_iter()
+            .map(|(snapshot_id, observed_at_unix_ms)| SavedCapture {
+                snapshot_id,
+                observed_at_unix_ms,
+            })
+            .collect())
     })
     .await
     .map_err(|e| e.to_string())?

@@ -1,4 +1,4 @@
-export const REPORT_VERSION = '0.11.0'
+export const REPORT_VERSION = '0.12.0'
 export const STREAM_VERSION = 1
 
 export const assessmentLabels = {
@@ -27,6 +27,8 @@ export const formatLabels = {
   zip: 'ZIP',
   seven_zip: '7z',
   rar: 'RAR',
+  /** Dado sem código (Unity, imagem, áudio, vídeo, fonte, JSON) reconhecido pelo conteúdo (0.12.0). */
+  data: 'Dado',
   unknown: 'Desconhecido',
 }
 export type Format = keyof typeof formatLabels
@@ -261,6 +263,13 @@ export interface Session {
   total: number | null
   examined: number
   reason?: string
+  /** Arquivo sendo lido agora (só durante a análise no desktop). */
+  current?: string
+  /** Etapa do núcleo depois da leitura: modelos, ferramentas, política. */
+  step?: string
+  /** Perfil e modelos instalados usados nesta análise, como o núcleo informou. */
+  profile?: Profile
+  models?: string[]
 }
 export interface Packet {
   version: number

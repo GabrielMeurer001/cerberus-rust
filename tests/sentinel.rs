@@ -495,6 +495,7 @@ fn t_sent_03_persistencia_paridade_esquema_estrito_e_retencao() {
             "sentinel_bookmarks",
             "sentinel_events",
             "sentinel_flows",
+            "sentinel_integrity",
             "sentinel_processes",
             "sentinel_snapshots"
         ],
@@ -1267,8 +1268,10 @@ fn t_sent_03_baseline_persistida_e_migracao_v1() {
 
     // migracao-v1-v2: banco da versão anterior ganha a tabela e mantém os dados.
     let conn = rusqlite::Connection::open(&db).unwrap();
-    conn.execute_batch("DROP TABLE sentinel_baseline; PRAGMA user_version = 1;")
-        .unwrap();
+    conn.execute_batch(
+        "DROP TABLE sentinel_baseline; DROP TABLE sentinel_integrity; PRAGMA user_version = 1;",
+    )
+    .unwrap();
     drop(conn);
     let store = SqliteSentinelStore::open(&db).unwrap();
     assert_eq!(
@@ -1363,5 +1366,108 @@ fn t_sent_02_perfil_leve_pula_drivers_e_dns_explicitamente() {
             .iter()
             .all(|s| s.status != StageStatus::Disabled),
         "T-SENT-02/completo-sem-disabled"
+    );
+}
+
+#[test]
+fn t_sent_11_capturas_salvas_reabrem_com_postura_e_saem_do_historico() {
+    let dir = temp_dir("t-sent-11");
+    let db = dir.join("sentinel.sqlite");
+    let snap = |id: &str, at: u64| EndpointSnapshot {
+        schema_version: SENTINEL_SCHEMA_VERSION.into(),
+        snapshot_id: id.into(),
+        observed_at_unix_ms: at,
+        duration_ms: 5,
+        processes: vec![sample_process(10, None, at, "jogo.exe")],
+        services: Vec::new(),
+        flows: Vec::new(),
+        drivers: Vec::new(),
+        dns_cache: Vec::new(),
+        stages: Vec::new(),
+        gaps: Vec::new(),
+    };
+    let posture = cerberus::sentinel::integrity::collect_integrity_posture();
+    let mut store = SqliteSentinelStore::open(&db).unwrap();
+    for (id, at) in [("snap-a", 1_000), ("snap-b", 2_000)] {
+        record_snapshot(&mut store, &snap(id, at)).unwrap();
+    }
+    store.save_integrity("snap-b", &posture).unwrap();
+    drop(store);
+
+    // ultima-primeiro e postura-reaberta: a mais recente vem primeiro e a postura volta igual.
+    let mut store = SqliteSentinelStore::open(&db).unwrap();
+    assert_eq!(
+        store.recent_snapshots().unwrap(),
+        vec![("snap-b".to_string(), 2_000), ("snap-a".to_string(), 1_000)],
+        "T-SENT-11/ultima-primeiro"
+    );
+    assert_eq!(
+        store.integrity("snap-b").unwrap().as_ref(),
+        Some(&posture),
+        "T-SENT-11/postura-reaberta"
+    );
+    assert_eq!(
+        store.integrity("snap-a").unwrap(),
+        None,
+        "T-SENT-11/sem-postura"
+    );
+
+    // postura-adulterada: hash que não confere é recusado.
+    let conn = rusqlite::Connection::open(&db).unwrap();
+    conn.execute(
+        "UPDATE sentinel_integrity SET report_json = report_json || ' '",
+        [],
+    )
+    .unwrap();
+    drop(conn);
+    assert!(store.integrity("snap-b").is_err(), "T-SENT-11/adulterada");
+
+    // exclui-uma: some a captura e a postura dela; a outra fica.
+    assert!(store.delete_snapshot("snap-b").unwrap(), "T-SENT-11/exclui");
+    assert_eq!(
+        store.integrity("snap-b").unwrap(),
+        None,
+        "T-SENT-11/exclui-postura"
+    );
+    assert_eq!(
+        store.recent_snapshots().unwrap().len(),
+        1,
+        "T-SENT-11/sobra-uma"
+    );
+
+    // limpa-tudo: capturas, timeline e cursores saem, a baseline fica e o banco segue gravável.
+    use cerberus::domain::sentinel::BaselineFileState;
+    let file = BaselineFileState {
+        locator: "C:/fim/a.dll".into(),
+        size: 1,
+        sha256: format!("{:064x}", 1),
+        modified_unix_ms: 1,
+    };
+    store.save_baseline(std::slice::from_ref(&file)).unwrap();
+    assert_eq!(store.clear_captures().unwrap(), 1, "T-SENT-11/limpa");
+    assert!(
+        store.recent_snapshots().unwrap().is_empty(),
+        "T-SENT-11/vazio"
+    );
+    assert!(
+        store.list_events(0, 10).unwrap().is_empty(),
+        "T-SENT-11/sem-eventos"
+    );
+    assert_eq!(
+        store.baseline().unwrap(),
+        vec![file],
+        "T-SENT-11/baseline-fica"
+    );
+    record_snapshot(&mut store, &snap("snap-c", 3_000)).unwrap();
+    assert_eq!(
+        store.recent_snapshots().unwrap().len(),
+        1,
+        "T-SENT-11/gravavel"
+    );
+    drop(store);
+    let bytes = std::fs::read(&db).unwrap();
+    assert!(
+        !bytes.windows(6).any(|w| w == b"snap-a"),
+        "T-SENT-11/sai-do-arquivo"
     );
 }

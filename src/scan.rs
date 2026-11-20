@@ -264,6 +264,24 @@ impl std::fmt::Display for Cancelled {
     }
 }
 
+/// Andamento da análise, para a janela mostrar o arquivo atual e encher a barra. Só observa: não
+/// muda o relatório.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Progress<'a> {
+    /// O arquivo `index` (a partir de 0) de `total` vai ser lido agora.
+    File {
+        index: usize,
+        total: usize,
+        path: &'a Path,
+    },
+    /// Todos os arquivos lidos; começam os modelos instalados.
+    Models,
+    /// Começam as ferramentas externas do perfil.
+    Tools,
+    /// A política decide cada objeto.
+    Policy,
+}
+
 /// Como `scan_paths_with_tools`, parando quando `cancel` vira `true`. O pedido é conferido antes de
 /// cada arquivo e de cada ferramenta: a espera máxima é o arquivo ou a ferramenta em andamento, que
 /// já têm prazo próprio. Cancelada, a análise não devolve relatório parcial, e nada vai ao histórico.
@@ -275,6 +293,19 @@ pub fn scan_paths_cancellable(
     tools: Option<&ToolSet>,
     cancel: &AtomicBool,
 ) -> Result<ScanReport, Cancelled> {
+    scan_paths_observed(paths, budget, isolation, engines, tools, cancel, &|_| {})
+}
+
+/// Como `scan_paths_cancellable`, avisando `progress` antes de cada arquivo e de cada etapa.
+pub fn scan_paths_observed(
+    paths: &[&Path],
+    budget: Budget,
+    isolation: &Isolation,
+    engines: &Engines,
+    tools: Option<&ToolSet>,
+    cancel: &AtomicBool,
+    progress: &dyn Fn(Progress),
+) -> Result<ScanReport, Cancelled> {
     let started = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_millis() as u64)
@@ -285,6 +316,11 @@ pub fn scan_paths_cancellable(
         if cancel.load(Ordering::Relaxed) {
             return Err(Cancelled);
         }
+        progress(Progress::File {
+            index,
+            total: paths.len(),
+            path,
+        });
         scan_file(
             path,
             &format!("s{index}"),
@@ -294,6 +330,7 @@ pub fn scan_paths_cancellable(
             &mut out,
         );
     }
+    progress(Progress::Models);
     // Motores rodam no núcleo sobre objetos já validados; a política decide em Rust.
     out.evidence.extend(engines.hashes.apply(&out.subjects));
     if let Some(model) = &engines.model {
@@ -303,6 +340,7 @@ pub fn scan_paths_cancellable(
     record_ml_stage(&mut out, engines.model.as_ref().map(Model::engine_id));
     // Depois do ML: o score é um dos gatilhos do perfil inteligente.
     if let Some(tools) = tools {
+        progress(Progress::Tools);
         run_tools(
             paths,
             &budget,
@@ -315,6 +353,7 @@ pub fn scan_paths_cancellable(
     if cancel.load(Ordering::Relaxed) {
         return Err(Cancelled);
     }
+    progress(Progress::Policy);
     let hash_engines = engines.hashes.engine_ids();
     let mut findings: Vec<_> = out
         .subjects

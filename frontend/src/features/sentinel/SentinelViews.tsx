@@ -28,7 +28,7 @@ import { Badge, Banner, Empty, PanelTitle } from '../../ui/primitives'
 import { DriversPanel } from './SentinelExplorerViews'
 import { accessCoverage, endpoint, flowKind, flowState, groupFlows } from './SentinelOverview'
 
-export type AccessFilter = 'all' | 'complete' | 'restricted'
+export type AccessFilter = 'all' | 'complete' | 'restricted' | 'review'
 
 export function formatBytes(bytes?: number | null) {
   if (bytes === undefined || bytes === null) return 'Desconhecido'
@@ -60,8 +60,10 @@ function CountRow({ label, count, block }: { label: string; count: number; block
   </li>
 }
 
-export function ProcessesView({ processes, tree, flows, query, setQuery, filter, setFilter, selectedPid, pick, inspected, scanResult, scanningPid, scan }: {
+export function ProcessesView({ processes, tree, flows, query, setQuery, filter, setFilter, selectedPid, pick, inspected, scanResult, scanningPid, scan, reviewCount }: {
   processes: ProcessRecord[]
+  /** Processos com sinal para revisar (sem assinatura válida ou alterados no disco). */
+  reviewCount: number
   tree: { record: ProcessRecord; depth: number }[]
   flows: NetworkFlow[]
   query: string
@@ -81,6 +83,7 @@ export function ProcessesView({ processes, tree, flows, query, setQuery, filter,
     ['all', 'Todos', processes.length],
     ['complete', 'Leitura completa', processes.length - restricted],
     ['restricted', 'Restritos', restricted],
+    ['review', 'Para revisar', reviewCount],
   ]
   return (
     <div className="sn-split" id="processos-panel" role="tabpanel" aria-labelledby="processos-tab">
@@ -94,7 +97,7 @@ export function ProcessesView({ processes, tree, flows, query, setQuery, filter,
               <input type="search" placeholder="Nome, PID ou caminho" value={query} onChange={e => setQuery(e.target.value)} />
             </span>
           </label>
-          <div className="sn-segmented" role="group" aria-label="Filtrar por cobertura">
+          <div className="sn-segmented" role="group" aria-label="Filtrar processos">
             {filters.map(([id, label, count]) => (
               <button type="button" key={id} aria-pressed={filter === id} onClick={() => setFilter(id)}>
                 {label} <span className="mono">{count}</span>
@@ -103,7 +106,7 @@ export function ProcessesView({ processes, tree, flows, query, setQuery, filter,
           </div>
         </div>
         {tree.length === 0 ? (
-          <Empty title="Nenhum processo corresponde ao filtro">Ajuste a busca ou limpe o filtro de cobertura.</Empty>
+          <Empty title="Nenhum processo corresponde ao filtro">{filter === 'review' && !query ? 'Nada para revisar: todo executável tem assinatura válida e não mudou no disco desde que o processo iniciou.' : 'Ajuste a busca ou limpe o filtro.'}</Empty>
         ) : (
           <div className="table-wrap">
             <table className="sn-table">

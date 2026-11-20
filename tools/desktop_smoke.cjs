@@ -154,7 +154,8 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
     const cancelled = await page.evaluate(async folder => {
       const invoke = window.__TAURI_INTERNALS__.invoke
       const before = (await invoke('history_list')).length
-      const scan = invoke('scan_files', { paths: [folder], scanId: 'scan-1-9', profile: null }).then(() => 'terminou', e => String(e))
+      const scan = invoke('scan_files', { paths: [folder], scanId: 'scan-1-9', profile: null,
+        onProgress: '__CHANNEL__:' + window.__TAURI_INTERNALS__.transformCallback(() => {}) }).then(() => 'terminou', e => String(e))
       await new Promise(r => setTimeout(r, 400))
       const asked = Date.now()
       await invoke('scan_cancel')
@@ -176,6 +177,30 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
     await page.getByLabel(/Reabrir caso/).selectOption(snapshotId)
     await page.getByRole('heading', { name: new RegExp(snapshotId) }).first().waitFor()
     check('caso Sentinel reaberto pela captura salva', true)
+    // A última captura continua na tela depois de recarregar, com postura, e o histórico apaga.
+    await page.getByText(/Captura de /).first().waitFor({ timeout: 20000 })
+    await page.getByRole('tab', { name: /Histórico/ }).click()
+    await page.getByText('Na tela').waitFor({ timeout: 10000 })
+    const saved = await page.evaluate(async id => {
+      const invoke = window.__TAURI_INTERNALS__.invoke
+      const loaded = await invoke('sentinel_load', { snapshotId: id })
+      const deleted = await invoke('sentinel_delete', { snapshotId: id })
+      const left = (await invoke('sentinel_list')).some(c => c.snapshot_id === id)
+      return { posture: Boolean(loaded.integrity), deleted, left }
+    }, snapshotId)
+    check('Sentinel: última captura reaberta com postura e excluída do histórico', saved.posture && saved.deleted && !saved.left,
+      JSON.stringify(saved))
+    // Andamento: o núcleo manda cada arquivo e cada etapa pelo canal da análise.
+    const progress = await page.evaluate(async folder => {
+      const internals = window.__TAURI_INTERNALS__
+      const seen = []
+      const id = internals.transformCallback(m => seen.push(m.message ?? m))
+      await internals.invoke('scan_files', { paths: [folder], scanId: 'scan-1-77', profile: null, onProgress: '__CHANNEL__:' + id })
+      return seen
+    }, folder)
+    check('andamento da análise chega pelo canal (arquivo e etapas)',
+      progress.some(p => p.stage === 'arquivos' && p.file) && progress.some(p => p.stage === 'politica'),
+      `${progress.length} mensagens: ${[...new Set(progress.map(p => p.stage))].join(', ')}`)
     const win01 = await page.evaluate(async () => {
       const invoke = window.__TAURI_INTERNALS__.invoke
       const posture = await invoke('sentinel_integrity')

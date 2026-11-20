@@ -30,7 +30,7 @@ fn insert_cursor(conn: &Connection, report: &ScanReport) -> Result<(), StoreErro
     Ok(())
 }
 
-fn migrate_graph(conn: &Connection) -> Result<(), StoreError> {
+fn migrate_graph(conn: &Connection, _from: i64) -> Result<(), StoreError> {
     conn.execute_batch(GRAPH_CURSORS).map_err(backend)?;
     let mut stmt = conn
         .prepare("SELECT report_sha256, report_json FROM scans")
@@ -119,7 +119,8 @@ pub(crate) fn open_versioned(
     open_migrating(path, migration, schema, marker, kind, None)
 }
 
-pub(crate) type Migration = fn(&Connection) -> Result<(), StoreError>;
+/// Leva o banco da versão `from` (a partir de 1, o `migration` inicial) até a atual, em passos.
+pub(crate) type Migration = fn(&Connection, i64) -> Result<(), StoreError>;
 
 pub(crate) fn open_migrating(
     path: &Path,
@@ -164,7 +165,7 @@ pub(crate) fn open_migrating(
         }
         tx.execute_batch(migration).map_err(backend)?;
         if let Some(migrate) = upgrade {
-            migrate(&tx)?;
+            migrate(&tx, 1)?;
         }
     } else {
         if !has_table(&tx, marker)? {
@@ -172,7 +173,7 @@ pub(crate) fn open_migrating(
         }
         if version != schema {
             match upgrade {
-                Some(migrate) if version == 1 => migrate(&tx)?,
+                Some(migrate) if (1..schema).contains(&version) => migrate(&tx, version)?,
                 _ => {
                     return Err(backend(format!(
                         "banco de {kind} na versão {version}; esta versão lê até {schema}"
