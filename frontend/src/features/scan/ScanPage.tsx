@@ -1,6 +1,6 @@
 import { Activity, ArrowRight, ScanLine, Terminal } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { isActive, stateLabels, type Packet, type Session } from '../../domain/contracts'
+import { isActive, profileLabels, stateLabels, type Packet, type Session } from '../../domain/contracts'
 import { duration, number } from '../../ui/format'
 import { Banner, Empty, Loading, Modal, PageHeading, PanelTitle, Tabs } from '../../ui/primitives'
 import { StateBadge } from '../../ui/status-badges'
@@ -73,7 +73,13 @@ export function ScanPage({ session, data, sync, syncError, retry, cancel, inspec
             onClick={() => setConfirm(true)} disabled={cancelling}>Cancelar análise</button>}
         </div>
       </div>
-      <div className="progress-meta"><span>{number(session.examined)}{session.total === null ? '' : ' de ' + number(session.total)} objetos examinados</span>
+      {active && (session.step || session.profile) && <div className="scan-now" aria-live="polite">
+        {session.step && <p><span className="muted">{session.step}</span>
+          {session.current && <strong className="mono" title={session.current}> · {session.current}</strong>}</p>}
+        {session.profile && <p className="muted">Perfil {profileLabels[session.profile]} ·{' '}
+          {session.models?.length ? 'modelos: ' + session.models.join(', ') : 'sem modelos instalados'}</p>}
+      </div>}
+      <div className="progress-meta"><span>{number(session.examined)}{session.total === null ? '' : ' de ' + number(session.total)} {active && session.step ? 'arquivos lidos' : 'objetos examinados'}</span>
         <strong className="mono">{percent === undefined ? 'Total em definição' : percent + '%'}</strong></div>
       <div className="liquid-track" data-state={liquidState} role="progressbar" aria-label="Objetos examinados" aria-valuemin={0} aria-valuemax={session.total ?? 100}
         aria-valuenow={session.total === null ? undefined : session.examined}

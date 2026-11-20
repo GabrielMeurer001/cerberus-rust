@@ -147,6 +147,10 @@ const SEED_FLOWS: NetworkFlow[] = [
 ]
 
 export class SentinelSimulator implements SentinelPort {
+  async capture() {
+    return { snapshot: await this.captureSnapshot(), integrity: await this.collectIntegrity() }
+  }
+
   async captureSnapshot(): Promise<EndpointSnapshot> {
     return {
       schema_version: SENTINEL_VERSION,

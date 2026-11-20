@@ -1,9 +1,11 @@
-import { RefreshCw } from 'lucide-react'
+import { History, RefreshCw, Trash2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { type ScanReport } from '../../domain/contracts'
 import {
   buildProcessHierarchy,
   filterProcesses,
+  reviewItems,
+  type Capture,
   type EndpointSnapshot,
   type EventLogChannel,
   type IntegrityReport,
@@ -11,9 +13,11 @@ import {
   type NetworkFlow,
   type OracleCaseView,
   type ProcessRecord,
+  type SavedCapture,
   type SentinelPort,
 } from '../../domain/sentinel'
-import { Banner, Empty, Loading, PageHeading, Tabs } from '../../ui/primitives'
+import { date } from '../../ui/format'
+import { Badge, Banner, Empty, Loading, Modal, PageHeading, PanelTitle, Tabs } from '../../ui/primitives'
 import { PersistenceView } from './SentinelExplorerViews'
 import { SentinelOverview, type SentinelTab } from './SentinelOverview'
 import { CaseView, IntegrityView, NetworkView, ProcessesView, type AccessFilter } from './SentinelViews'
@@ -24,7 +28,8 @@ export function SentinelPage({ port, desktop }: { port: SentinelPort; desktop: b
   const [integrity, setIntegrity] = useState<IntegrityReport>()
   const [caseBundle, setCaseBundle] = useState<{ caseData: InvestigationCase; oracleView: OracleCaseView }>()
   const [loading, setLoading] = useState(!desktop)
-  const [saved, setSaved] = useState<string[]>([])
+  const [saved, setSaved] = useState<SavedCapture[]>([])
+  const [confirmClear, setConfirmClear] = useState(false)
   const selectionRequest = useRef(0)
   const [error, setError] = useState('')
   const [query, setQuery] = useState('')
@@ -67,13 +72,10 @@ export function SentinelPage({ port, desktop }: { port: SentinelPort; desktop: b
     setCaseBundle(undefined)
     setError('')
     try {
-      const [snap, intRep] = await Promise.all([
-        port.captureSnapshot(),
-        port.collectIntegrity(),
-      ])
+      const capture = await port.capture()
+      const snap = capture.snapshot
       if (port.listSnapshots) setSaved(await port.listSnapshots())
-      setSnapshot(snap)
-      setIntegrity(intRep)
+      show(capture)
       setCaseBundle(await port.loadCase(snap.snapshot_id))
       const firstReadable = snap.processes.find(p => p.access === 'complete') ?? snap.processes[0]
       if (firstReadable && firstReadable.key.created_at_unix_ms > 0) {
@@ -89,15 +91,64 @@ export function SentinelPage({ port, desktop }: { port: SentinelPort; desktop: b
     }
   }
 
+  function show(capture: Capture) {
+    setSnapshot(capture.snapshot)
+    setIntegrity(capture.integrity ?? undefined)
+    setSelectedPid(undefined)
+    setInspected(undefined)
+    setScanResult(undefined)
+    setBaselineStatus('')
+  }
+
   useEffect(() => {
-    if (!desktop) void refresh()
-    else if (port.listSnapshots) void port.listSnapshots().then(setSaved).catch(e => setError(String(e)))
+    if (!desktop) { void refresh(); return }
+    // A última captura fica na tela até o usuário fazer outra (ou apagá-la).
+    void (async () => {
+      try {
+        const list = await port.listSnapshots?.() ?? []
+        setSaved(list)
+        if (list[0]) await openSaved(list[0].snapshot_id)
+      } catch (e) { setError(String(e)) }
+    })()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  /** Reabre uma captura salva: processos, rede, postura e o caso daquele momento. */
   async function openSaved(id: string) {
+    ++selectionRequest.current
     setLoading(true)
-    try { setCaseBundle(await port.loadCase(id)) } catch (e) { setError(String(e)) } finally { setLoading(false) }
+    setError('')
+    try {
+      if (port.openCapture) show(await port.openCapture(id))
+      setCaseBundle(await port.loadCase(id))
+    } catch (e) { setError(String(e)) } finally { setLoading(false) }
+  }
+
+  async function removeCapture(id: string) {
+    if (!port.deleteCapture || !port.listSnapshots) return
+    setError('')
+    try {
+      await port.deleteCapture(id)
+      const list = await port.listSnapshots()
+      setSaved(list)
+      if (snapshot?.snapshot_id === id) {
+        if (list[0]) await openSaved(list[0].snapshot_id)
+        else { setSnapshot(undefined); setIntegrity(undefined); setCaseBundle(undefined) }
+      }
+    } catch (e) { setError(String(e)) }
+  }
+
+  async function clearAll() {
+    if (!port.clearCaptures) return
+    setConfirmClear(false)
+    setError('')
+    try {
+      await port.clearCaptures()
+      setSaved([])
+      setSnapshot(undefined)
+      setIntegrity(undefined)
+      setCaseBundle(undefined)
+    } catch (e) { setError(String(e)) }
   }
 
   async function runReplay() {
@@ -154,7 +205,9 @@ export function SentinelPage({ port, desktop }: { port: SentinelPort; desktop: b
 
   const processes = snapshot?.processes ?? []
   const flows = snapshot?.flows ?? []
-  const filtered = filterProcesses(processes, query, accessFilter)
+  const review = snapshot ? reviewItems(snapshot, integrity) : []
+  const reviewPids = new Set(review.flatMap(item => item.pid === undefined ? [] : [item.pid]))
+  const filtered = filterProcesses(processes, query, accessFilter, reviewPids)
   const hierarchy = buildProcessHierarchy(filtered)
 
   return (
@@ -168,6 +221,7 @@ export function SentinelPage({ port, desktop }: { port: SentinelPort; desktop: b
         }
       >
         Observação local e somente leitura de processos, endpoints TCP/UDP, postura do Windows e correlação com o Binary Inspector.
+        {snapshot && <> <Badge tone="info">Captura de {date(snapshot.observed_at_unix_ms)}</Badge></>}
       </PageHeading>
 
       {error && <Banner tone="danger">{error}</Banner>}
@@ -190,6 +244,7 @@ export function SentinelPage({ port, desktop }: { port: SentinelPort; desktop: b
           },
           { id: 'integridade', label: 'Sistema & Integridade' },
           { id: 'timeline', label: 'Timeline e caso' },
+          ...(port.listSnapshots ? [{ id: 'historico', label: `Histórico (${saved.length})` }] : []),
         ]}
       />
 
@@ -222,6 +277,7 @@ export function SentinelPage({ port, desktop }: { port: SentinelPort; desktop: b
           scanResult={scanResult}
           scanningPid={scanningPid}
           scan={pid => void runStaticScan(pid)}
+          reviewCount={reviewPids.size}
         />
       )}
 
@@ -254,12 +310,46 @@ export function SentinelPage({ port, desktop }: { port: SentinelPort; desktop: b
       {tab === 'timeline' && (
         <CaseView
           bundle={caseBundle}
-          saved={saved}
+          saved={saved.map(s => s.snapshot_id)}
           loading={loading}
           openSaved={id => void openSaved(id)}
           replay={port.replay ? () => void runReplay() : undefined}
           queryEventLog={port.queryEventLog ? channel => void runEventLog(channel) : undefined}
         />
+      )}
+
+      {tab === 'historico' && (
+        <div id="historico-panel" role="tabpanel" aria-labelledby="historico-tab">
+          <section className="panel">
+            <PanelTitle icon={<History size={18} aria-hidden="true" />} title="Capturas salvas"
+              action={saved.length > 0 && port.clearCaptures
+                ? <button type="button" className="button danger compact" disabled={loading} onClick={() => setConfirmClear(true)}><Trash2 size={16} aria-hidden="true" /> Excluir todo o histórico</button>
+                : undefined} />
+            {saved.length === 0 ? (
+              <Empty title="Nenhuma captura salva">Cada “Capturar e salvar snapshot” entra aqui, com data e hora.</Empty>
+            ) : (
+              <ul className="sn-history">
+                {saved.map(item => (
+                  <li key={item.snapshot_id}>
+                    <span><strong>{date(item.observed_at_unix_ms)}</strong><small className="mono">{item.snapshot_id}</small></span>
+                    {snapshot?.snapshot_id === item.snapshot_id
+                      ? <Badge tone="success">Na tela</Badge>
+                      : <button type="button" className="button secondary compact" disabled={loading} onClick={() => void openSaved(item.snapshot_id)}>Abrir</button>}
+                    {port.deleteCapture && <button type="button" className="button ghost compact" disabled={loading}
+                      aria-label={`Excluir a captura de ${date(item.observed_at_unix_ms)}`} onClick={() => void removeCapture(item.snapshot_id)}><Trash2 size={16} aria-hidden="true" /> Excluir</button>}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </div>
+      )}
+
+      {confirmClear && (
+        <Modal title="Excluir todo o histórico do Sentinel?" cancelLabel="Cancelar" confirmLabel="Excluir tudo"
+          close={() => setConfirmClear(false)} confirm={() => void clearAll()}>
+          <p>Apaga as {saved.length} captura(s), a postura salva com elas e a timeline importada. A baseline de integridade de arquivos fica. Não dá para desfazer.</p>
+        </Modal>
       )}
     </>
   )

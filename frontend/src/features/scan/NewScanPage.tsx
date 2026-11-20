@@ -1,4 +1,4 @@
-import { ArrowRight, Crosshair, FileBox, FileText, FolderOpen, ScanLine, SlidersHorizontal } from 'lucide-react'
+import { ArrowRight, Crosshair, FileBox, FileText, FolderOpen, ScanLine, SlidersHorizontal, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { examples } from '../../adapters/fixtures'
 import type { Scenario } from '../../adapters/simulator'
@@ -84,13 +84,17 @@ function DesktopScan({ start, pickFiles, desktop }: { start: Start, pickFiles: P
       <section className="panel sample-panel">
         <PanelTitle title="Arquivos do computador" icon={<FolderOpen size={20} aria-hidden="true" />} />
         <p>Pastas são abertas pelo núcleo, com subpastas, até 10.000 arquivos. Links e atalhos de pasta são ignorados.</p>
-        <button className="button" type="button" disabled={pending} onClick={() => void choose('files')}>
-          <FileText aria-hidden="true" />Escolher arquivos…
-        </button>
-        <button className="button" type="button" disabled={pending} onClick={() => void choose('folders')}>
-          <FolderOpen aria-hidden="true" />Escolher pasta…
-        </button>
-        {chosen.length > 0 && <button className="button" type="button" disabled={pending} onClick={() => { setChosen([]); setFolders([]) }}>Limpar seleção</button>}
+        <div className="pick-actions">
+          <button className="button" type="button" disabled={pending} onClick={() => void choose('files')}>
+            <FileText aria-hidden="true" />Escolher arquivos…
+          </button>
+          <button className="button" type="button" disabled={pending} onClick={() => void choose('folders')}>
+            <FolderOpen aria-hidden="true" />Escolher pasta…
+          </button>
+          {chosen.length > 0 && <button className="button" type="button" disabled={pending} onClick={() => { setChosen([]); setFolders([]) }}>
+            <X aria-hidden="true" />Limpar seleção
+          </button>}
+        </div>
         {desktop && <ProfileChoice desktop={desktop} />}
       </section>
       <section className="panel scope">

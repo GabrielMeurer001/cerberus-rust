@@ -21,7 +21,7 @@ import {
 import { clock, number } from '../../ui/format'
 import { Badge, Empty, Metric, PanelTitle } from '../../ui/primitives'
 
-export type SentinelTab = 'visao' | 'processos' | 'rede' | 'persistencia' | 'integridade' | 'timeline'
+export type SentinelTab = 'visao' | 'processos' | 'rede' | 'persistencia' | 'integridade' | 'timeline' | 'historico'
 
 /** Cobertura de coleta usa a mesma textura da cobertura de leitura (cv-*), nunca cor de avaliação. */
 export const accessCoverage: Record<CollectionAccess, string> = {

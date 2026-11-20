@@ -10,15 +10,16 @@ use sha2::{Digest, Sha256};
 
 use crate::domain::history::StoreError;
 use crate::domain::sentinel::{
-    BaselineFileState, EndpointSnapshot, EventEnvelope, EventRecord, SENTINEL_SCHEMA_VERSION,
-    SentinelStore, SnapshotRecord, TimelineBookmark,
+    BaselineFileState, EndpointSnapshot, EventEnvelope, EventRecord, IntegrityReport,
+    SENTINEL_SCHEMA_VERSION, SentinelStore, SnapshotRecord, TimelineBookmark,
 };
 use crate::history::{HistoryError, Recorded};
 use crate::store::sqlite::{backend, int, name, open_migrating};
 
 /// Versão do esquema do banco `sentinel.sqlite` em `PRAGMA user_version`. A v2 acrescenta a
-/// baseline de integridade de arquivos (FIM), que antes vivia só na memória da janela.
-pub const SCHEMA: i64 = 2;
+/// baseline de integridade de arquivos (FIM), que antes vivia só na memória da janela. A v3 guarda a
+/// postura (`IntegrityReport`) de cada captura, para reabrir a última captura inteira.
+pub const SCHEMA: i64 = 3;
 
 /// Teto de arquivos na baseline; acima disso a gravação é recusada.
 pub const MAX_BASELINE_FILES: usize = 32;
@@ -30,8 +31,20 @@ const BASELINE: &str = "CREATE TABLE sentinel_baseline (
     modified_unix_ms INTEGER NOT NULL
 ) STRICT;";
 
-fn migrate_baseline(conn: &Connection) -> Result<(), StoreError> {
-    conn.execute_batch(BASELINE).map_err(backend)
+const INTEGRITY: &str = "CREATE TABLE sentinel_integrity (
+    snapshot_id TEXT NOT NULL PRIMARY KEY REFERENCES sentinel_snapshots (snapshot_id),
+    report_sha256 TEXT NOT NULL,
+    report_json TEXT NOT NULL
+) STRICT;";
+
+fn migrate(conn: &Connection, from: i64) -> Result<(), StoreError> {
+    if from < 2 {
+        conn.execute_batch(BASELINE).map_err(backend)?;
+    }
+    if from < 3 {
+        conn.execute_batch(INTEGRITY).map_err(backend)?;
+    }
+    Ok(())
 }
 
 const MIGRATION_1: &str = "
@@ -167,7 +180,7 @@ impl SqliteSentinelStore {
             SCHEMA,
             "sentinel_snapshots",
             "telemetria do Sentinel",
-            Some(migrate_baseline),
+            Some(migrate),
         )?;
         Ok(Self { conn })
     }
@@ -357,6 +370,11 @@ impl SentinelStore for SqliteSentinelStore {
 
     fn delete_snapshot(&mut self, snapshot_id: &str) -> Result<bool, StoreError> {
         let tx = self.conn.transaction().map_err(backend)?;
+        tx.execute(
+            "DELETE FROM sentinel_integrity WHERE snapshot_id = ?1",
+            [snapshot_id],
+        )
+        .map_err(backend)?;
         tx.execute(
             "DELETE FROM sentinel_flows WHERE snapshot_id = ?1",
             [snapshot_id],
@@ -574,12 +592,85 @@ fn write_bookmark(conn: &Connection, bookmark: &TimelineBookmark) -> Result<(), 
 }
 
 impl SqliteSentinelStore {
-    pub fn recent_snapshot_ids(&self) -> Result<Vec<String>, StoreError> {
-        let mut stmt = self.conn.prepare("SELECT snapshot_id FROM sentinel_snapshots ORDER BY observed_at_unix_ms DESC, snapshot_id LIMIT 50").map_err(backend)?;
-        stmt.query_map([], |r| r.get(0))
+    /// Capturas mais recentes primeiro (id e horário), para o histórico da janela.
+    pub fn recent_snapshots(&self) -> Result<Vec<(String, u64)>, StoreError> {
+        let mut stmt = self.conn.prepare("SELECT snapshot_id, observed_at_unix_ms FROM sentinel_snapshots ORDER BY observed_at_unix_ms DESC, snapshot_id LIMIT 50").map_err(backend)?;
+        stmt.query_map([], |r| Ok((r.get(0)?, r.get::<_, i64>(1)? as u64)))
             .map_err(backend)?
             .collect::<Result<_, _>>()
             .map_err(backend)
+    }
+
+    /// Guarda a postura da captura `snapshot_id`, que precisa já estar gravada.
+    pub fn save_integrity(
+        &mut self,
+        snapshot_id: &str,
+        report: &IntegrityReport,
+    ) -> Result<(), StoreError> {
+        let json = serde_json::to_string(report).map_err(backend)?;
+        let sha = format!("{:x}", Sha256::digest(json.as_bytes()));
+        let tx = self.conn.transaction().map_err(backend)?;
+        tx.execute(
+            "DELETE FROM sentinel_integrity WHERE snapshot_id = ?1",
+            [snapshot_id],
+        )
+        .map_err(backend)?;
+        tx.execute(
+            "INSERT INTO sentinel_integrity (snapshot_id, report_sha256, report_json) VALUES (?1, ?2, ?3)",
+            params![snapshot_id, sha, json],
+        )
+        .map_err(backend)?;
+        tx.commit().map_err(backend)
+    }
+
+    /// Postura gravada com a captura; recusa registro cujo hash não confere.
+    pub fn integrity(&self, snapshot_id: &str) -> Result<Option<IntegrityReport>, StoreError> {
+        let row: Option<(String, String)> = self
+            .conn
+            .query_row(
+                "SELECT report_sha256, report_json FROM sentinel_integrity WHERE snapshot_id = ?1",
+                [snapshot_id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()
+            .map_err(backend)?;
+        let Some((sha, json)) = row else {
+            return Ok(None);
+        };
+        if format!("{:x}", Sha256::digest(json.as_bytes())) != sha {
+            return Err(backend(
+                "registro corrompido: hash da postura do Sentinel não confere",
+            ));
+        }
+        serde_json::from_str(&json).map(Some).map_err(backend)
+    }
+
+    /// Apaga todas as capturas, posturas, eventos e cursores numa transação e compacta o arquivo
+    /// (`secure_delete` + `VACUUM`, como o histórico de análises). A baseline de FIM fica: é
+    /// configuração do usuário, não captura. Devolve quantas capturas saíram.
+    pub fn clear_captures(&mut self) -> Result<usize, StoreError> {
+        self.conn
+            .pragma_update(None, "secure_delete", true)
+            .map_err(backend)?;
+        let tx = self.conn.transaction().map_err(backend)?;
+        for table in [
+            "sentinel_integrity",
+            "sentinel_flows",
+            "sentinel_processes",
+            "sentinel_events",
+            "sentinel_bookmarks",
+        ] {
+            tx.execute(&format!("DELETE FROM {table}"), [])
+                .map_err(backend)?;
+        }
+        let removed = tx
+            .execute("DELETE FROM sentinel_snapshots", [])
+            .map_err(backend)?;
+        tx.commit().map_err(backend)?;
+        self.conn
+            .execute_batch("PRAGMA wal_checkpoint(TRUNCATE); VACUUM;")
+            .map_err(backend)?;
+        Ok(removed)
     }
 
     /// Eventos e cursores do mesmo arquivo ficam visíveis em um só commit.

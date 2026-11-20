@@ -297,14 +297,29 @@ export interface OracleCaseView {
   inert_facts: string[]
 }
 
+/** Captura salva: snapshot de processos e rede mais a postura do mesmo momento. */
+export interface Capture {
+  snapshot: EndpointSnapshot
+  integrity?: IntegrityReport | null
+}
+
+/** Linha do histórico de capturas (`sentinel_list`). */
+export interface SavedCapture {
+  snapshot_id: string
+  observed_at_unix_ms: number
+}
+
 export interface SentinelPort {
-  captureSnapshot(): Promise<EndpointSnapshot>
+  /** Captura snapshot e postura e grava as duas no histórico local. */
+  capture(): Promise<Capture>
   inspectPid(pid: number, key: ProcessKey): Promise<{ process: ProcessRecord; flows: NetworkFlow[] }>
   scanPid(pid: number, key: ProcessKey): Promise<{ process: ProcessRecord; report: ScanReport }>
-  collectIntegrity(): Promise<IntegrityReport>
   verifyComponent?(check: 'sfc' | 'dism'): Promise<ComponentCheck>
   baseline?(select: boolean): Promise<{ files: number; diffs: BaselineDiffEntry[]; gaps: string[] } | null>
-  listSnapshots?(): Promise<string[]>
+  listSnapshots?(): Promise<SavedCapture[]>
+  openCapture?(snapshotId: string): Promise<Capture>
+  deleteCapture?(snapshotId: string): Promise<boolean>
+  clearCaptures?(): Promise<number>
   replay?(): Promise<{ caseData: InvestigationCase; oracleView: OracleCaseView } | null>
   queryEventLog?(channel: EventLogChannel): Promise<{ caseData: InvestigationCase; oracleView: OracleCaseView } | null>
   loadCase(snapshotId: string): Promise<{ caseData: InvestigationCase; oracleView: OracleCaseView }>
@@ -453,10 +468,12 @@ export function reviewItems(snapshot: EndpointSnapshot, integrity?: IntegrityRep
 export function filterProcesses(
   processes: ProcessRecord[],
   query: string,
-  accessFilter: 'all' | 'complete' | 'restricted',
+  accessFilter: 'all' | 'complete' | 'restricted' | 'review',
+  reviewPids: ReadonlySet<number> = new Set(),
 ): ProcessRecord[] {
   const needle = query.trim().toLowerCase()
   return processes.filter(proc => {
+    if (accessFilter === 'review' && !reviewPids.has(proc.key.pid)) return false
     if (accessFilter === 'complete' && proc.access !== 'complete') return false
     if (accessFilter === 'restricted' && proc.access === 'complete') return false
     if (!needle) return true

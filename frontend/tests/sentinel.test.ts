@@ -12,7 +12,9 @@ import {
 vi.mock('@tauri-apps/api/core', () => ({
   invoke: vi.fn(async (cmd: string, args?: Record<string, unknown>) => {
     const sim = new SentinelSimulator()
-    if (cmd === 'sentinel_snapshot') return await sim.captureSnapshot()
+    if (cmd === 'sentinel_capture' || cmd === 'sentinel_load') return await sim.capture()
+    if (cmd === 'sentinel_delete') return true
+    if (cmd === 'sentinel_clear') return 1
     if (cmd === 'sentinel_case') {
       const bundle = await sim.loadCase()
       return {
@@ -23,7 +25,7 @@ vi.mock('@tauri-apps/api/core', () => ({
     if (cmd === 'sentinel_inspect_pid') return await sim.inspectPid((args?.key as { pid: number }).pid)
     if (cmd === 'sentinel_integrity') return await sim.collectIntegrity()
     if (cmd === 'sentinel_eventlog') return await sim.loadCase()
-    if (cmd === 'sentinel_list') return ['snap-sim-01']
+    if (cmd === 'sentinel_list') return [{ snapshot_id: 'snap-sim-01', observed_at_unix_ms: 1 }]
     return null
   }),
 }))
@@ -143,14 +145,31 @@ describe('domínio e simulador do Sentinel', () => {
   it('adaptador Tauri abre o caso pelo ID da captura salva, consulta Event Log e revalida ProcessKey', async () => {
     const { invoke } = await import('@tauri-apps/api/core')
     const port = new TauriSentinelPort()
-    const snap = await port.captureSnapshot()
+    const { snapshot: snap, integrity } = await port.capture()
+    expect(integrity?.firewall_domain).toBeDefined()
     const bundle = await port.loadCase(snap.snapshot_id)
     expect(bundle.caseData.case_id).toBe('snap-sim-01')
-    expect(await port.listSnapshots()).toEqual(['snap-sim-01'])
+    expect(await port.listSnapshots()).toEqual([{ snapshot_id: 'snap-sim-01', observed_at_unix_ms: 1 }])
+    // A captura salva volta inteira (snapshot e postura) e pode ser apagada sozinha ou com o histórico todo.
+    expect((await port.openCapture('snap-sim-01')).snapshot.snapshot_id).toBe('snap-sim-01')
+    expect(invoke).toHaveBeenCalledWith('sentinel_load', { snapshotId: 'snap-sim-01' })
+    expect(await port.deleteCapture('snap-sim-01')).toBe(true)
+    expect(invoke).toHaveBeenCalledWith('sentinel_delete', { snapshotId: 'snap-sim-01' })
+    expect(await port.clearCaptures()).toBe(1)
     const key = snap.processes[1].key
     await port.inspectPid(key.pid, key)
     expect(invoke).toHaveBeenCalledWith('sentinel_inspect_pid', { key })
     await port.queryEventLog('System')
     expect(invoke).toHaveBeenCalledWith('sentinel_eventlog', { channel: 'System', limit: 100 })
+  })
+
+  it('filtro "Para revisar" mostra só os processos com sinal, inclusive somado à busca', async () => {
+    const snap = await new SentinelSimulator().captureSnapshot()
+    const review = new Set(reviewItems(snap).flatMap(i => i.pid === undefined ? [] : [i.pid]))
+    expect(review.size).toBeGreaterThan(0)
+    const shown = filterProcesses(snap.processes, '', 'review', review)
+    expect(shown.map(p => p.key.pid).sort()).toEqual([...review].sort())
+    expect(filterProcesses(snap.processes, 'nada-com-esse-nome', 'review', review)).toEqual([])
+    expect(filterProcesses(snap.processes, '', 'review')).toEqual([])
   })
 })

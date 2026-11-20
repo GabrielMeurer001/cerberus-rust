@@ -25,8 +25,51 @@ pub fn detect_format(prefix: &[u8]) -> Format {
         [b'P', b'K', 3, 4, ..] | [b'P', b'K', 5, 6, ..] => Format::Zip,
         [b'7', b'z', 0xBC, 0xAF, 0x27, 0x1C, ..] => Format::SevenZip,
         [b'R', b'a', b'r', b'!', 0x1A, 0x07, ..] => Format::Rar,
+        _ if data_kind(prefix).is_some() => Format::Data,
         _ => Format::Unknown,
     }
+}
+
+/// Formato de dado sem código executável, pelo conteúdo (nunca pela extensão, ADR-023). Lista
+/// fechada: texto puro, script, PDF e documento Office ficam de fora (podem carregar código). JSON só
+/// conta quando o documento inteiro é JSON válido, então um prefixo truncado não basta.
+pub fn data_kind(bytes: &[u8]) -> Option<&'static str> {
+    let at = |offset: usize, magic: &[u8]| bytes.get(offset..offset + magic.len()) == Some(magic);
+    let kind = if at(0, b"UnityFS\0") || at(0, b"UnityWeb\0") || at(0, b"UnityRaw\0") {
+        "Unity AssetBundle"
+    } else if at(0, b"\x89PNG\r\n\x1a\n") {
+        "imagem PNG"
+    } else if at(0, &[0xFF, 0xD8, 0xFF]) {
+        "imagem JPEG"
+    } else if at(0, b"GIF87a") || at(0, b"GIF89a") {
+        "imagem GIF"
+    } else if at(0, b"RIFF") && at(8, b"WEBP") {
+        "imagem WebP"
+    } else if at(0, b"RIFF") && at(8, b"WAVE") {
+        "áudio WAV"
+    } else if at(0, b"OggS") {
+        "áudio/vídeo Ogg"
+    } else if at(0, b"fLaC") {
+        "áudio FLAC"
+    } else if at(4, b"ftyp") {
+        "vídeo MP4/MOV"
+    } else if at(0, &[0x1A, 0x45, 0xDF, 0xA3]) {
+        "vídeo WebM/MKV"
+    } else if at(0, b"OTTO") || at(0, b"wOFF") || at(0, b"wOF2") {
+        "fonte OpenType/WOFF"
+    } else if is_json(bytes) {
+        "JSON"
+    } else {
+        return None;
+    };
+    Some(kind)
+}
+
+fn is_json(bytes: &[u8]) -> bool {
+    let body = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes);
+    let first = body.iter().find(|b| !b.is_ascii_whitespace());
+    matches!(first, Some(b'{' | b'['))
+        && serde_json::from_slice::<serde::de::IgnoredAny>(body).is_ok()
 }
 
 fn expected_format_for_extension(name: &str) -> Option<Format> {
@@ -43,6 +86,19 @@ fn expected_format_for_extension(name: &str) -> Option<Format> {
 /// Identifica o formato pelo cabeçalho e registra evidência se a extensão divergir.
 pub fn classify_format(subject: &mut Subject, name: &str, prefix: &[u8], out: &mut Collected) {
     subject.format = detect_format(prefix);
+    if let (Format::Data, Some(kind)) = (subject.format, data_kind(prefix)) {
+        out.evidence.push(Evidence {
+            evidence_id: format!("e-{}-data", subject.subject_id),
+            subject_id: subject.subject_id.clone(),
+            origin: "format-detector".to_string(),
+            origin_version: TOOL_VERSION.to_string(),
+            category: EvidenceCategory::Observation,
+            description: format!(
+                "conteúdo identificado como {kind}: dado sem código executável, lido inteiro por hash e YARA"
+            ),
+            indicator: None,
+        });
+    }
     let Some(expected) = expected_format_for_extension(name) else {
         return;
     };
@@ -101,6 +157,9 @@ pub fn analyze_object(
                 subject.gaps.push("formato não suportado".to_string());
                 ReadStatus::Unsupported
             }
+            // Dado: não há estrutura executável a interpretar; os bytes inteiros já passaram pelo
+            // YARA acima e pelo hash (ADR-023).
+            Format::Data => ReadStatus::Complete,
             Format::Pe => {
                 let outcome = pe::analyze(
                     bytes,
