@@ -41,7 +41,7 @@ struct Value {
     info: String,
 }
 
-fn clean(text: &str) -> String {
+pub(crate) fn clean(text: &str) -> String {
     // Sem controle nem quebra de linha: o texto vai para o relatório e para a interface.
     text.chars()
         .filter(|c| !c.is_control())

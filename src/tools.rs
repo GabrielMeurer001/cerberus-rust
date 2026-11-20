@@ -49,6 +49,60 @@ pub struct ToolSpec {
     #[serde(default = "yes")]
     pub lpac: bool,
     pub enabled: bool,
+    /// Leitor da saída (`die`, `capa`, `floss`); ausente, vale o `tool_id`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub adapter: Option<String>,
+    /// Variáveis extras para a ferramenta, só da lista permitida (`ENV_ALLOWED`).
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub env: std::collections::BTreeMap<String, String>,
+}
+
+impl ToolSpec {
+    pub fn adapter(&self) -> &str {
+        self.adapter.as_deref().unwrap_or(&self.tool_id)
+    }
+}
+
+/// Leitores de saída que o núcleo conhece.
+pub const ADAPTERS: [&str; 3] = ["die", "capa", "floss"];
+/// Variáveis que um manifesto pode pedir. `FLOSS_CACHE_ENABLE=0` evita cache fora da pasta
+/// privada; nada que carregue código (`*_LOAD_VIV_WORKSPACE`) ou mude o ambiente-base entra.
+pub const ENV_ALLOWED: [&str; 1] = ["FLOSS_CACHE_ENABLE"];
+/// Cotas máximas de qualquer ferramenta (H5, provisórias): prazo, saída, memória e processos.
+pub const MAX_TOOL_TIMEOUT_MS: u64 = 180_000;
+pub const MAX_TOOL_OUTPUT_BYTES: u64 = 16 * 1024 * 1024;
+pub const MAX_TOOL_MEMORY_BYTES: u64 = 1024 * 1024 * 1024;
+/// Dois processos: executáveis PyInstaller onefile (capa, FLOSS) se reexecutam uma vez.
+pub const MAX_TOOL_PROCESSES: u32 = 2;
+
+/// Confere adaptador, variáveis e cotas de uma entrada. Erro diz o primeiro problema.
+fn check_spec(t: &ToolSpec) -> Result<(), String> {
+    if !ADAPTERS.contains(&t.adapter()) {
+        return Err(format!("adaptador {} desconhecido", t.adapter()));
+    }
+    for (key, value) in &t.env {
+        let value_ok = !value.is_empty()
+            && value.len() <= 64
+            && value
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b));
+        if !ENV_ALLOWED.contains(&key.as_str()) || !value_ok {
+            return Err(format!("variável {key} fora da lista permitida"));
+        }
+    }
+    if t.timeout_ms == 0 || t.timeout_ms > MAX_TOOL_TIMEOUT_MS {
+        return Err(format!("prazo fora de 1..={MAX_TOOL_TIMEOUT_MS} ms"));
+    }
+    if t.max_output_bytes == 0 || t.max_output_bytes > MAX_TOOL_OUTPUT_BYTES {
+        return Err(format!("saída fora de 1..={MAX_TOOL_OUTPUT_BYTES} bytes"));
+    }
+    if t.max_memory_bytes == 0 || t.max_memory_bytes > MAX_TOOL_MEMORY_BYTES {
+        return Err(format!("memória fora de 1..={MAX_TOOL_MEMORY_BYTES} bytes"));
+    }
+    if t.max_processes == 0 || t.max_processes > MAX_TOOL_PROCESSES {
+        return Err(format!("processos fora de 1..={MAX_TOOL_PROCESSES}"));
+    }
+    Ok(())
 }
 
 fn yes() -> bool {
@@ -83,6 +137,8 @@ pub fn parse_manifest(source: &str) -> Result<Vec<ToolSpec>, String> {
                 t.tool_id
             ));
         }
+        check_spec(t)
+            .map_err(|e| format!("manifesto de ferramentas: entrada {}: {e}", t.tool_id))?;
     }
     Ok(manifest.tools)
 }
@@ -304,6 +360,7 @@ pub fn run(spec: &ToolSpec, root: &Path, bytes: &[u8]) -> ToolRun {
         max_memory: spec.max_memory_bytes,
         max_processes: spec.max_processes,
         lpac: spec.lpac,
+        env: &spec.env,
     }) {
         Ok(c) => c,
         Err(e) => {
@@ -374,9 +431,9 @@ pub fn run(spec: &ToolSpec, root: &Path, bytes: &[u8]) -> ToolRun {
     }
 }
 
-/// Estágio e evidências do DiE para um objeto. Evidência sem indicador: em shadow, o DiE não
-/// muda a avaliação (ADR-016) até medir falsos positivos nos corpora.
-pub fn die_findings(
+/// Estágio e evidências de uma ferramenta para um objeto, pelo leitor do `adapter`. Evidência sem
+/// indicador: em shadow, nenhuma ferramenta muda a avaliação (ADR-016) até medir falsos positivos.
+pub fn tool_findings(
     spec: &ToolSpec,
     root: &Path,
     subject_id: &str,
@@ -393,10 +450,17 @@ pub fn die_findings(
     if run.status != StageStatus::Completed {
         return (stage(run.status, run.detail), Vec::new());
     }
-    match die::parse(&run.stdout) {
+    let described: Result<Vec<String>, String> = match spec.adapter() {
+        "die" => die::parse(&run.stdout).map(|v| v.iter().map(|d| d.describe()).collect()),
+        "capa" => crate::parsers::capa::parse(&run.stdout)
+            .map(|v| v.iter().map(|c| c.describe()).collect()),
+        "floss" => crate::parsers::floss::parse(&run.stdout).map(|c| vec![c.describe()]),
+        other => Err(format!("adaptador {other} desconhecido")),
+    };
+    match described {
         Err(e) => (stage(StageStatus::Failed, Some(e)), Vec::new()),
-        Ok(detections) => {
-            let evidence = detections
+        Ok(lines) => {
+            let evidence = lines
                 .iter()
                 .enumerate()
                 .map(|(i, d)| Evidence {
@@ -405,11 +469,11 @@ pub fn die_findings(
                     origin: spec.tool_id.clone(),
                     origin_version: spec.version.clone(),
                     category: EvidenceCategory::Observation,
-                    description: format!("{} (shadow): {}", spec.name, d.describe()),
+                    description: format!("{} (shadow): {d}", spec.name),
                     indicator: None,
                 })
                 .collect::<Vec<_>>();
-            let detail = format!("{} detecções em {} ms", evidence.len(), run.duration_ms);
+            let detail = format!("{} achados em {} ms", evidence.len(), run.duration_ms);
             (stage(StageStatus::Completed, Some(detail)), evidence)
         }
     }

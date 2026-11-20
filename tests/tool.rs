@@ -45,6 +45,8 @@ fn spec(id: &str, args: &[&str], exe_sha256: &str) -> ToolSpec {
         max_processes: 1,
         lpac: false,
         enabled: true,
+        adapter: None,
+        env: Default::default(),
     }
 }
 
@@ -542,4 +544,91 @@ fn t_tool_04_perfil_inteligente_so_aprofunda_com_gatilho_e_teto() {
             a.subject_id
         );
     }
+}
+
+#[test]
+fn t_tool_05_manifesto_recusa_ambiente_adaptador_e_cotas_fora_do_limite() {
+    let manifest = |t: &ToolSpec| {
+        serde_json::json!({ "format": "cerberus-tools/1", "tools": [t] }).to_string()
+    };
+    let base = || {
+        let mut t = spec("floss", &["-j", "{input}"], &"a".repeat(64));
+        t.env.insert("FLOSS_CACHE_ENABLE".into(), "0".into());
+        t
+    };
+    assert!(
+        tools::parse_manifest(&manifest(&base())).is_ok(),
+        "T-TOOL-05/entrada-valida"
+    );
+    // (caso, alteração)
+    type Change = fn(&mut ToolSpec);
+    let cases: [(&str, Change); 8] = [
+        ("variavel-fora-da-lista", |t| {
+            t.env.insert("PATH".into(), "C:/x".into());
+        }),
+        ("viv-workspace-recusado", |t| {
+            t.env.insert("FLOSS_LOAD_VIV_WORKSPACE".into(), "1".into());
+        }),
+        ("valor-com-espaco", |t| {
+            t.env.insert("FLOSS_CACHE_ENABLE".into(), "0 1".into());
+        }),
+        ("adaptador-desconhecido", |t| t.adapter = Some("ghidra".into())),
+        ("prazo-acima-de-180s", |t| t.timeout_ms = 180_001),
+        ("saida-acima-de-16mib", |t| t.max_output_bytes = 16 * 1024 * 1024 + 1),
+        ("memoria-acima-de-1gib", |t| t.max_memory_bytes = 1024 * 1024 * 1024 + 1),
+        ("tres-processos", |t| t.max_processes = 3),
+    ];
+    for (name, change) in cases {
+        let mut t = base();
+        change(&mut t);
+        assert!(tools::parse_manifest(&manifest(&t)).is_err(), "T-TOOL-05/{name}");
+    }
+    // manifesto-embutido: o DiE real cabe nas cotas.
+    assert!(!tools::manifest().is_empty(), "T-TOOL-05/manifesto-embutido");
+}
+
+#[cfg(windows)]
+#[test]
+fn t_tool_05_capa_floss_e_ambiente_pela_sandbox() {
+    let pe = common::minimal_pe64();
+    // capa-regras-e-attack: nome, namespace e ATT&CK viram evidência em shadow, sem indicador.
+    let (root, hash) = root_with_fake("t-tool-05-capa", "capa");
+    let capa = spec("capa", &["capa", "{input}"], &hash);
+    let (stage, evidence) = tools::tool_findings(&capa, &root, "s0", &pe);
+    assert_eq!(stage.status, StageStatus::Completed, "T-TOOL-05/capa: {stage:?}");
+    assert_eq!(evidence.len(), 2, "T-TOOL-05/capa-duas-regras");
+    assert!(
+        evidence.iter().any(|e| e.description.contains("T1071.001")),
+        "T-TOOL-05/capa-attack"
+    );
+    assert!(evidence.iter().all(|e| e.indicator.is_none()), "T-TOOL-05/capa-shadow");
+
+    // floss-so-contagens: as strings do binário nunca entram no relatório.
+    let (root, hash) = root_with_fake("t-tool-05-floss", "floss");
+    let floss = spec("floss", &["floss", "{input}"], &hash);
+    let (stage, evidence) = tools::tool_findings(&floss, &root, "s0", &pe);
+    assert_eq!(stage.status, StageStatus::Completed, "T-TOOL-05/floss: {stage:?}");
+    let text = &evidence[0].description;
+    assert!(text.contains("1 strings decodificadas"), "T-TOOL-05/floss-contagem: {text}");
+    assert!(
+        !text.contains("ignore") && !text.contains("segredo"),
+        "T-TOOL-05/floss-sem-conteudo"
+    );
+
+    // ambiente-permitido: a variável do manifesto chega à ferramenta; sem ela, não existe.
+    let (root, hash) = root_with_fake("t-tool-05-env", "capa");
+    let mut with_env = spec("capa", &["ambiente", "{input}", "FLOSS_CACHE_ENABLE"], &hash);
+    with_env.env.insert("FLOSS_CACHE_ENABLE".into(), "0".into());
+    let (_, evidence) = tools::tool_findings(&with_env, &root, "s0", &pe);
+    assert!(
+        evidence[0].description.ends_with("(shadow): 0"),
+        "T-TOOL-05/ambiente-chega: {}",
+        evidence[0].description
+    );
+    with_env.env.clear();
+    let (_, evidence) = tools::tool_findings(&with_env, &root, "s0", &pe);
+    assert!(
+        evidence[0].description.ends_with("(shadow): ausente"),
+        "T-TOOL-05/sem-ambiente-extra"
+    );
 }

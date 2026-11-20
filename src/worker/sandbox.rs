@@ -23,6 +23,8 @@ pub struct Launch<'a> {
     /// LPAC: perde também o acesso concedido a "todos os pacotes de aplicativo" (ADR-009).
     /// Só o AppContainer comum quando o EXP-08 mostrou que a ferramenta não carrega em LPAC.
     pub lpac: bool,
+    /// Variáveis extras, já validadas pelo manifesto; nunca substituem o ambiente-base.
+    pub env: &'a std::collections::BTreeMap<String, String>,
 }
 
 /// Processo contido em execução, com os três canais padrão.
@@ -44,6 +46,7 @@ impl Sandboxed {
             max_memory,
             max_processes: 1,
             lpac: true,
+            env: &std::collections::BTreeMap::new(),
         })
     }
 
@@ -597,6 +600,12 @@ mod imp {
                 env.extend(value.encode_wide());
                 env.push(0);
             }
+        }
+        for (key, value) in launch.env {
+            env.extend(OsStr::new(key).encode_wide());
+            env.push(u16::from(b'='));
+            env.extend(OsStr::new(value).encode_wide());
+            env.push(0);
         }
         env.push(0);
         // Diretório de trabalho legível pelo AppContainer; pastas do usuário não são.

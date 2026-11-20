@@ -472,8 +472,8 @@ fn reread_same(path: &Path, sha256: Option<&str>, budget: &Budget) -> Option<Vec
 }
 
 /// Ferramentas do perfil no arquivo selecionado (ADR-016, ADR-018). PE dentro de contêiner
-/// fica `not_applicable`. shortcut: só o arquivo selecionado e só o adaptador do DiE; filhos de
-/// contêiner entram na H5.
+/// fica `not_applicable`. shortcut: só o arquivo selecionado; filhos de contêiner ficam para
+/// quando capa e FLOSS reais forem medidos nos corpora (H5).
 fn run_tools(
     paths: &[&Path],
     budget: &Budget,
@@ -520,7 +520,7 @@ fn run_tools(
                 || !spec.supported_formats.iter().any(|f| f == "pe")
             {
                 skip("formato fora do suporte da ferramenta")
-            } else if spec.tool_id != "die" {
+            } else if !crate::tools::ADAPTERS.contains(&spec.adapter()) {
                 skip("sem adaptador nesta versão")
             } else if reason.is_none() {
                 skip("nenhum gatilho do perfil inteligente")
@@ -561,7 +561,7 @@ fn run_tools(
                         ),
                         Vec::new(),
                     ),
-                    Some(b) => crate::tools::die_findings(spec, &tools.root, &id, b),
+                    Some(b) => crate::tools::tool_findings(spec, &tools.root, &id, b),
                 }
             };
             if let Some(why) = reason.filter(|_| record.status != StageStatus::NotApplicable) {

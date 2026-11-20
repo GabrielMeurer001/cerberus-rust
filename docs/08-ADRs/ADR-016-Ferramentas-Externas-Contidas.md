@@ -32,6 +32,8 @@ updated: 2026-11-19
 
 **Riscos aceitos.** O DiE roda em AppContainer comum, que ainda lê o que o sistema libera a "todos os pacotes de aplicativo". Ferramenta nova começa em LPAC e só sai dele com medição equivalente. Cada perfil novo é registrado na máquina do usuário e removido por `cerberus sandbox-reset`. Esquemas de saída mudam entre versões.
 
-**Verificação.** `T-TOOL-01` (contenção e limites), `T-TOOL-02` (instalação), `T-TOOL-03` (perfil completo sem mudança de avaliação), `T-DIE-01` (saída do DiE) e o [EXP-08](../09-Experimentos/Ferramentas-Contidas.md).
+**Adendo de 20/11/2026 (H5, infraestrutura).** Cada entrada do manifesto declara o leitor da saída em `adapter` (`die`, `capa` ou `floss`; ausente, vale o `tool_id`) e pode pedir variáveis extras só da lista `ENV_ALLOWED` (hoje `FLOSS_CACHE_ENABLE`), sem nunca substituir o ambiente-base; o Windows já leva `TEMP`/`TMP` para a pasta do contêiner. O manifesto é recusado com prazo acima de 180 s, saída acima de 16 MiB, memória acima de 1 GiB ou mais de 2 processos (PyInstaller onefile se reexecuta uma vez). O capa vira evidência com regra, namespace e ATT&CK (até 500 capacidades); o FLOSS só com contagens de strings, porque o conteúdo vem do binário e pode carregar instruções (`LLM-01`). Nenhuma entrada real de capa ou FLOSS existe antes do download autorizado e do `TOOL-01` de cada uma.
+
+**Verificação.** `T-TOOL-01` (contenção e limites), `T-TOOL-02` (instalação), `T-TOOL-03` (perfil completo sem mudança de avaliação), `T-DIE-01` (saída do DiE), `T-TOOL-05` (ambiente, adaptador e cotas), `T-CAPA-01` e `T-FLOSS-01` (leitores) e o [EXP-08](../09-Experimentos/Ferramentas-Contidas.md).
 
 **Reavaliação.** Após o EXP-08, a cada nova ferramenta ou versão maior, ou se o Windows mudar o comportamento de perfis AppContainer.
