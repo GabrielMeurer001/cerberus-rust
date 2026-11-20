@@ -2,3 +2,5 @@ corpus/synthetic/** binary
 fuzz/seeds/** binary
 tests/fixtures/ml/** binary
 knowledge/oficial/** -text
+models/**/*.json -text
+tools/binarios/manifesto.json -text

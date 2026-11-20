@@ -13,7 +13,7 @@
       "manifest": {
         "id": "ember2024-dotnet-lgbm",
         "revision": 1,
-        "sha256": "235ad95745be8350bea979b44df6a093c90c1a869c334fb6d7a9c3caba9e9eda"
+        "sha256": "d2867586db9b268cd192114e987e019fe419042199adc095d2416c22754d2475"
       },
       "booster_sha256": "023ec91b8a42f327ca24e00f49839c3b5ccdd29c14e60d1de78e24143e01bbd6",
       "feature_schema": "ember-v3/cerberus-1",
@@ -25,7 +25,7 @@
       "lab_result": {
         "id": "ember2024-dotnet-lgbm.g1",
         "revision": 1,
-        "sha256": "dbe3585a2312bbddca63b425a978b68c00abe8b46a12a50635375319fc7bd45d"
+        "sha256": "1938c8b8d8af8a5ee6b1fe89eb077383b02110a98a9d151ca3474917373e2124"
       }
     }
   },
@@ -43,7 +43,7 @@
       "manifest": {
         "id": "ember2024-lgbm-full",
         "revision": 1,
-        "sha256": "1c915cb00edf43bf254af4ff8df6a9699450dd14c7d2f6e5a5d0a02969205b5f"
+        "sha256": "6ea2c8c3451d8f50f13da25303bbec5011b5adecfafc0469c0a053c473376b6c"
       },
       "booster_sha256": "fbc6b867547681288b28c1c0d0ba53940579320a543f835363a96dade7b2aeb9",
       "feature_schema": "ember-v3/cerberus-1",
@@ -55,7 +55,7 @@
       "lab_result": {
         "id": "ember2024-lgbm-full.g1",
         "revision": 1,
-        "sha256": "f6437a177890796e75b758c37566504be7f3875da8a43753d2421f7dc0ee27a9"
+        "sha256": "2be0681738d35b1186a870d1afce5d65b026120f0b913dbe8802c30acad176df"
       }
     }
   },
@@ -73,7 +73,7 @@
       "manifest": {
         "id": "ember2024-win32-lgbm",
         "revision": 1,
-        "sha256": "1385035289c552c34c94ede13f92c6d8a1cf5d2b9a94ffe0fbdbb71dc9b40f7b"
+        "sha256": "593b669536ad6e1ef4b4331b6724b2cc1ac80d7fcd2775434a43a7fda9ff821e"
       },
       "booster_sha256": "c541548ee981bbdd6167afb38b93bcbf57cbd94078f66d31dfde607473196427",
       "feature_schema": "ember-v3/cerberus-1",
@@ -85,7 +85,7 @@
       "lab_result": {
         "id": "ember2024-win32-lgbm.g1",
         "revision": 1,
-        "sha256": "b8bdb38ee870e379ca88df3b102d95b044b60f87d0f508e9bfa41ec0e01607a3"
+        "sha256": "6086232d710be7dca7d63ae5a8f621b4ecf4d51a42137730d5dc7d9c5742dcfd"
       }
     }
   },
