@@ -1,8 +1,8 @@
 import { invoke } from '@tauri-apps/api/core'
 import { open } from '@tauri-apps/plugin-dialog'
 import {
-  adaptReport, assessmentLabels, fileName, isActive, STREAM_VERSION, summarize,
-  type GraphNode, type Packet, type Relation, type ScanReport, type Session,
+  adaptReport, fileName, isActive, STREAM_VERSION, summarize,
+  type Packet, type ScanReport, type Session,
 } from '../domain/contracts'
 import type { ScanPort } from '../domain/port'
 import type { Scenario } from './simulator'
@@ -12,32 +12,18 @@ export const isDesktop = () => typeof window !== 'undefined' && '__TAURI_INTERNA
 
 type Listener = (packet: Packet) => void
 
-/** Grafo derivado só do relatório: contém (pai → filho), observado em e sustenta. */
-export function graphFromReport(report: ScanReport): Pick<Packet, 'nodes' | 'relations'> {
-  const nodes: GraphNode[] = [
-    ...report.subjects.map(s => ({
-      id: 'n-' + s.subject_id, subjectId: s.subject_id, kind: s.parent_id ? 'object' as const : 'file' as const,
-      label: fileName(s.locator),
-    })),
-    ...report.evidence.map(e => ({
-      id: 'n-' + e.evidence_id, subjectId: e.subject_id, evidenceId: e.evidence_id, kind: 'evidence' as const, label: e.origin,
-    })),
-    ...report.findings.map(f => ({
-      id: 'n-' + f.finding_id, subjectId: f.subject_id, kind: 'finding' as const, label: assessmentLabels[f.assessment],
-    })),
-  ]
-  const relations: Relation[] = [
-    ...report.subjects.filter(s => s.parent_id).map(s => ({
-      id: 'r-contem-' + s.subject_id, from: 'n-' + s.parent_id, to: 'n-' + s.subject_id, label: 'contém' as const, origin: 'leitor de contêiner',
-    })),
-    ...report.evidence.map(e => ({
-      id: 'r-obs-' + e.evidence_id, from: 'n-' + e.evidence_id, to: 'n-' + e.subject_id, label: 'observado em' as const, origin: e.origin,
-    })),
-    ...report.findings.flatMap(f => f.evidence_refs.map(ref => ({
-      id: 'r-sus-' + f.finding_id + '-' + ref, from: 'n-' + ref, to: 'n-' + f.finding_id, label: 'sustenta' as const, origin: f.policy_version,
-    }))),
-  ]
-  return { nodes, relations }
+interface DesktopAnalysis {
+  report: unknown
+  graph: Pick<Packet, 'nodes' | 'relations'> & { version: number; scan_id: string; snapshot: boolean; seq: number; watermark: number }
+}
+
+function snapshotGraph(analysis: DesktopAnalysis, scanId: string) {
+  const g = analysis.graph
+  if (!g || g.scan_id !== scanId || g.version !== 1 || !g.snapshot || g.seq !== g.watermark ||
+      !Number.isSafeInteger(g.seq) || g.seq < 1 || !Array.isArray(g.nodes) || !Array.isArray(g.relations)) {
+    throw new Error('Snapshot de grafo incompatível com a análise.')
+  }
+  return { nodes: g.nodes, relations: g.relations }
 }
 
 /** Linha de `history_list`: contagens calculadas no núcleo sobre os valores gravados. */
@@ -154,11 +140,12 @@ export class TauriScanPort implements ScanPort<Scenario> {
     this.publish(run, { state: 'running', phase: 'Análise estática' }, 'Análise iniciada',
       `${paths.length} arquivo(s) enviados ao núcleo, um por vez, no worker contido.`)
     try {
-      const report = adaptReport(await invoke('scan_files', { paths, scanId: run.data.session.id }))
+      const analysis = await invoke<DesktopAnalysis>('scan_files', { paths, scanId: run.data.session.id })
+      const report = adaptReport(analysis.report)
       run.report = report
       const failed = report.subjects.some(s => s.read_status === 'io_error' || s.read_status === 'parser_error')
       const count = report.subjects.length
-      const graph = graphFromReport(report)
+      const graph = snapshotGraph(analysis, report.scan_id)
       this.publish(run, {
         state: failed ? 'completed_with_errors' : 'completed', phase: 'Consolidação', total: count, examined: count,
       }, failed ? 'Análise concluída com erros' : 'Análise concluída', `${count} objeto(s) examinados. O relatório está disponível.`,
@@ -199,14 +186,14 @@ export class TauriScanPort implements ScanPort<Scenario> {
     const pending = this.loading.get(id)
     if (pending) return pending
     const task = (async () => {
-      const saved = await invoke<unknown>('history_show', { scanId: id })
+      const saved = await invoke<DesktopAnalysis | null>('history_show', { scanId: id })
       if (!saved) throw new Error('Análise não encontrada no histórico.')
-      const report = adaptReport(saved)
+      const report = adaptReport(saved.report)
       const files = report.subjects.filter(s => !s.parent_id).map(s => s.locator)
       const errors = report.subjects.some(s => s.read_status === 'io_error' || s.read_status === 'parser_error')
       const session = finishedSession(report.scan_id, files, report.started_unix_ms, report.duration_ms, report.subjects.length, errors)
       const run: Run = {
-        data: this.packet(session, 1, { subjects: report.subjects, evidence: report.evidence, findings: report.findings, ...graphFromReport(report) }),
+        data: this.packet(session, 1, { subjects: report.subjects, evidence: report.evidence, findings: report.findings, ...snapshotGraph(saved, report.scan_id) }),
         deltas: [], listeners: new Set(), report,
       }
       this.runs.set(id, run)

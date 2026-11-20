@@ -1,18 +1,39 @@
 ---
 id: ACOMPANHAMENTO-FASES
-title: Acompanhamento das fases do Cerberus
+title: Acompanhamento das fases e planos do Cerberus
 status: vigente
 owner: engenharia
-updated: 2026-11-19
+updated: 2026-11-20
 ---
 
-# Acompanhamento das fases do Cerberus
+# Acompanhamento das fases e planos do Cerberus
 
-**Atualizado em 18/11/2026.** F0 e F1 concluídas no escopo inicial. F2 está em andamento. F3 já tem histórico, F4 já roda análises reais no desktop e F5 aguarda a validação da primeira distribuição. A pesquisa P1 tem um modelo experimental local. O Knowledge tem a documentação inicial de K0 e aguarda F2 para avançar.
+[Portal](../00-Inicio/Home.md) · [Roadmap](../07-Planejamento/Roadmap.md) · [Critérios de aceite](../06-Qualidade/Criterios-de-Aceite.md) · [Catálogo de testes](../06-Qualidade/Catalogo-de-Testes.md) · [Registro de ADRs](../08-ADRs/Registro.md)
 
-Em **F2**, faltam a avaliação de eficácia e os testes pendentes de 7z/RAR. Em **F4**, falta testar o pacote em Windows limpo. A avaliação do modelo experimental (**P1**) pode avançar em paralelo.
+**Atualizado em 20/11/2026.** Este painel consolida o estado de execução de todos os planos do repositório em um só lugar: trilha principal do produto (**F0–F5**), classificador estático e arquitetura híbrida (**P1 / P5 · H0–H9**), **Cerberus Sentinel (P2 · S0–S6)**, **Cerberus Studio**, **Cerberus Knowledge (P4 · K0–K8)** e isolamento avançado (**P3**).
 
-Caixas marcadas indicam entregas ou verificações com evidência registrada, dentro do escopo indicado. As caixas abertas mostram trabalho pendente, planejado ou bloqueado. O [roadmap de engenharia](../07-Planejamento/Roadmap.md) e os [critérios de aceite](../06-Qualidade/Criterios-de-Aceite.md) detalham as condições de avanço.
+Caixas marcadas indicam entregas ou verificações com evidência registrada, dentro do escopo indicado. Caixas abertas mostram trabalho pendente, planejado ou bloqueado. Os gates oficiais e suas condições ficam nos [critérios de aceite](../06-Qualidade/Criterios-de-Aceite.md).
+
+> [!NOTE] Alterações locais em andamento no workspace
+> Há modificações ainda não commitadas na árvore de trabalho atualizando o esquema para `0.10.0` ([Contratos](../03-Arquitetura/Contratos.md)), a política para `0.7.0` (`src/domain/contract.rs`, `src/domain/policy.rs`, `src/engines/ml.rs`) e o catálogo (`T-POL-05`, `T-INF-06`), promovendo o booster `.NET` validado no `GAME-01` para decidir até `Suspicious` exclusivamente em DLLs `.NET` (nos demais casos e domínios, o ML segue em *shadow mode*).
+
+## Visão consolidada dos planos
+
+| Frente e plano | Estado atual | Entregue e evidenciado | Próximo passo / bloqueio principal |
+| --- | --- | --- | --- |
+| **F0 · Fundação** ([Portal](../00-Inicio/Home.md)) | Concluída no escopo inicial | Vault, `ADR-001`, matriz crítica, fluxo de skills e relatório de validação (`DOC-01`, `DOC-02`, `SK-01`). | `SK-02` (sessões limpas) e abertura nativa no Obsidian (`NOT TESTED`). |
+| **F1 · Fatia de análise** ([EXP-01](../09-Experimentos/Primeira-Fatia.md)) | Concluída no escopo inicial | CLI, PE/ZIP, worker Windows em AppContainer LPAC + Job Object, fuzzing (`AR-01`, `DET-01`, `SEC-01`, `PERF-01` baseline). | Fila e cancelamento (`AR-02`, `NOT TESTED` porque a execução é sequencial). |
+| **F2 · Detecção estática** ([Plano 7z/RAR](../07-Planejamento/Plano-7z-RAR.md)) | Plano mínimo entregue | Hash, YARA-X (`cerberus-base`), `corpus init`, Authenticode (`ADR-012`), 7z/RAR no worker (`ADR-013`), `DET-02` provisório em 8.000 benignos + 1.886 PEs de jogos. | `DET-03` (`BLOCKED`, sem corpus autorizado de malware) e `libFuzzer` em 7z/RAR (hoje cobertos por mutação determinística em `T-FUZ-01`). |
+| **F3 · Histórico e grafo** ([Plano F3](../07-Planejamento/Plano-F3.md)) | Histórico e grafo por projeção entregues | Porta Rust, SQLite (`historico.sqlite` v2 com `graph_cursors`), CLI (`scan --history`, `history list/show/hash/graph`), projeção Rust compartilhada com o Tauri (`src/domain/graph.rs`), `EXP-02` e benchmark de grafo no orçamento, `eval import` (`ledger.sqlite`), `DB-01` e `AR-04` PASS na F3. | `scan --history` ponta a ponta (`PERF-01`), queda física de energia em VM/hardware e rotina de restore (`DB-02` parcial). |
+| **F4 · Desktop** ([Plano F4](../07-Planejamento/Plano-F4.md) · [Plano Chat](../07-Planejamento/Plano-Chat-do-Prototipo.md)) | App funcional e redesenhado | Shell Tauri 2 + React (`frontend/`), paridade de relatório (0.7.0 a 0.9.0) e de grafo com a CLI, histórico local, ACL de 13 comandos e CSP, `package_release.ps1`, `abrir-cerberus.bat` e novas telas (`Projetos`, `Companheiros`, `Inspetor 0.9.0`, `Sentinel`, `Studio`). | Teste do pacote em Windows limpo, primeira tag `v*`, busca por hash e botão de limpar histórico na UI, `SEC-02` completo, perfis/ML no desktop e acessibilidade manual (`UX-DESKTOP-01`). |
+| **F5 · Distribuição** ([Roadmap](../07-Planejamento/Roadmap.md)) | Aguardando F4 | Scripts de empacotamento, `THIRD_PARTY_NOTICES.md`, SBOMs (`LicenseRef-UnRAR`) e workflow rascunho prontos. | Fechar `SEC-01`, `SEC-02` e `REL-01` (`BLOCKED`), validar atestação (exige repo público) e publicar release no GitHub. |
+| **P1 & P5 · ML + Arquitetura híbrida** ([Plano híbrido](../07-Planejamento/Plano-Arquitetura-Hibrida.md)) | H0–H3 entregues; H4 com `ML-01..03` fechados | `PeInfo` + `stages` (`0.9.0`), DiE 4.0.0 em AppContainer (`EXP-08`), roteador e 4 perfis na CLI (`0.6.0`), modelos Win64/Win32/.NET calibrados (`EXP-10`, `EXP-11`), `ML-01..03` PASS (`EXP-12`, `EXP-13`), `GAME-01` rodada 2 PASS em `.NET` mods (`EXP-09`). | Volume de jogos nativos no `GAME-01`, recalibrar limiar Win32, perfis no desktop e fatias `H5`–`H9` (`capa`, `FLOSS`, `Structure`/`Fusion`, `Speakeasy`, LLM e CAPE). |
+| **P2 · Cerberus Sentinel** ([Plano Sentinel](../07-Planejamento/Plano-Sentinel.md)) | S0–S4 entregues no núcleo, CLI e desktop | Domínio `ProcessKey` revalidado na seleção, coletores Win32 (`Toolhelp32`, serviços, TCP/UDP), `sentinel.sqlite`, integridade (`SFC`/`DISM`/`FIM` e postura fiel do firewall), replay XML Sysmon transacional com bookmark, correlação por SHA-256 vs caminho e `OracleCaseView`, CLI `cerberus sentinel`, comandos Tauri e `#/sentinel` (`T-SENT-01..07`). | Matriz multi-build Windows 10/11 para fechar `WIN-01` integralmente, assinatura ao vivo / `.evtx` e executar `S5` (`lab/sentinel/`) e `S6` (`FerrisETW`/`osquery`). |
+| **Cerberus Studio** ([Dossiê Studio](../12-Studio/Studio.md) · [Entrega](../12-Studio/Entrega.md)) | R0 documental + protótipo UI entregues | Dossiê completo (`15` entregáveis, `studio-v1.schema.json` validado com 11 exemplos/11 rejeições), `ADR-019` proposto e `#/studio` com 10 módulos navegáveis e testados (`studio.test.ts`, `studio.e2e.ts`). | Aprovar `ADR-019`, construir catálogo em leitura Rust (etapa Fundação), persistência `studio.sqlite` e snapshots (Curto prazo), executor real de DAG e integrações pendentes ([Interface](../12-Studio/Interface.md)). |
+| **P4 · Cerberus Knowledge** ([Roadmap K0–K8](../11-Knowledge/Roadmap.md)) | K0 documental entregue; produto congelado até F2 | Visão, arquitetura, segurança, `ADR-005` a `007`, critérios `KN-AC01..10`, validação documental K0 e protótipo simulado em `#/knowledge` (conversas, IndexedDB, fonte). | Preparação do experimento K0 (corpus editorial, máquina e benchmark); `K1`–`K8` aguardam consolidação da F2 e núcleo. |
+| **P3 · Isolamento avançado** ([Roadmap](../07-Planejamento/Roadmap.md)) | Planejada | Fronteiras e ameaças iniciais registradas no [modelo de ameaças](../04-Seguranca/Modelo-de-Ameacas.md). | Demonstrar necessidade, registrar ADR próprio e validar fronteira com fixtures benignas (pré-requisito de `H9`/CAPE). |
+
+---
 
 ## Produto · F0 a F5
 
@@ -20,91 +41,135 @@ Caixas marcadas indicam entregas ou verificações com evidência registrada, de
 
 - [x] Definir o escopo do scanner, os contratos iniciais, o modelo de ameaças e a regra de manter as decisões de negócio em Rust. [Portal de engenharia](../00-Inicio/Home.md) · [ADR-001](../08-ADRs/ADR-001-Regras-de-negocio-na-aplicacao.md)
 - [x] Validar estrutura, navegação, diagramas e descoberta das skills iniciais. [Relatório de validação](../06-Qualidade/Relatorio-de-Validacao-Inicial.md)
-- [ ] Exercitar as skills em sessões independentes (`SK-02`) e abrir o vault no Obsidian nativo. Ambos seguem `NOT TESTED`. [Relatório de validação](../06-Qualidade/Relatorio-de-Validacao-Inicial.md)
+- [ ] Exercitar as skills em sessões independentes (`SK-02`) e abrir o vault no Obsidian nativo. Ambos seguem `NOT TESTED`. [Cenários](../06-Qualidade/Cenarios-das-Skills.md) · [Relatório de validação](../06-Qualidade/Relatorio-de-Validacao-Inicial.md)
 
 ### F1 · Primeira análise — concluída no escopo inicial
 
 - [x] **F1a** Entregar a primeira análise via CLI com PE/ZIP, evidências, lacunas de leitura e relatório JSON. [EXP-01](../09-Experimentos/Primeira-Fatia.md)
-- [x] **F1b** Isolar o parser em worker Windows, testar a contenção e estabelecer a referência de desempenho. `AR-01`, `DET-01` e `SEC-01` passaram na matriz registrada. [EXP-01](../09-Experimentos/Primeira-Fatia.md) · [ADR-009](../08-ADRs/ADR-009-Contencao-do-Worker.md) · [EXP-03](../09-Experimentos/Fuzzing.md)
-- [ ] Implementar e validar fila e cancelamento quando esse fluxo entrar no escopo (`AR-02`, `NOT TESTED` porque ainda não existe). [Critérios de aceite](../06-Qualidade/Criterios-de-Aceite.md)
+- [x] **F1b** Isolar o parser em worker Windows em AppContainer LPAC + Job Object, validar a contenção e estabelecer a referência de desempenho (`AR-01`, `DET-01` e `SEC-01` PASS na matriz registrada; `PERF-01` baseline fixada). [EXP-01](../09-Experimentos/Primeira-Fatia.md) · [ADR-009](../08-ADRs/ADR-009-Contencao-do-Worker.md) · [EXP-03](../09-Experimentos/Fuzzing.md)
+- [ ] Implementar e validar fila concorrente e comando de cancelamento quando esse fluxo entrar no escopo (`AR-02`, `NOT TESTED` porque ainda não existe). [Critérios de aceite](../06-Qualidade/Criterios-de-Aceite.md)
 
-### F2 · Detecção estática — em andamento
+### F2 · Detecção estática — plano mínimo entregue
 
-- [x] Entregar lista de hashes, pacote base YARA-X e inicialização de corpus pela CLI. [Roadmap](../07-Planejamento/Roadmap.md) · [EXP-04](../09-Experimentos/Pacote-de-Regras.md)
-- [x] Medir falsos alarmes no corpus benigno. Foram 8.000 arquivos sem alerta de ameaça e um resultado suspeito em mods. `DET-02` tem aceite provisório, com rótulos por origem. [EXP-04](../09-Experimentos/Pacote-de-Regras.md) · [EXP-05](../09-Experimentos/Corpus-de-Mods.md) · [Critérios de aceite](../06-Qualidade/Criterios-de-Aceite.md)
-- [x] Entregar verificação Authenticode para PE empacotado e leitura de 7z/RAR no worker. Reavaliar a cobertura no corpus de mods e registrar as condições da licença do UnRAR. [ADR-012](../08-ADRs/ADR-012-Assinatura-Authenticode.md) · [ADR-013](../08-ADRs/ADR-013-Leitura-de-7z-e-RAR.md) · [EXP-05](../09-Experimentos/Corpus-de-Mods.md)
+- [x] Entregar lista de hashes, pacote base YARA-X (`rules/cerberus-base.yar`) e `cerberus corpus init`. [Roadmap](../07-Planejamento/Roadmap.md) · [EXP-04](../09-Experimentos/Pacote-de-Regras.md)
+- [x] Medir falsos alarmes no corpus benigno: 0 ameaças em 8.000 benignos (`4.843` do Windows e `3.157` mods, com 1 suspeito no MSI do Gale) e 0 suspeitos em `1.886` PEs de jogos (`EXP-09`). `DET-02` tem aceite provisório. [EXP-04](../09-Experimentos/Pacote-de-Regras.md) · [EXP-05](../09-Experimentos/Corpus-de-Mods.md) · [EXP-09](../09-Experimentos/Gaming-Benchmark.md)
+- [x] Entregar verificação Authenticode offline para PE (`ADR-012`) e leitura de 7z (`sevenz-rust2`) e RAR (`unrar`) no worker (`ADR-013`), reavaliando o corpus de mods e registrando as obrigações da licença do UnRAR em `THIRD_PARTY_NOTICES.md`. [Plano 7z/RAR](../07-Planejamento/Plano-7z-RAR.md) · [ADR-012](../08-ADRs/ADR-012-Assinatura-Authenticode.md) · [ADR-013](../08-ADRs/ADR-013-Leitura-de-7z-e-RAR.md)
 - [ ] Fechar a avaliação de eficácia por formato e família (`DET-03`, `BLOCKED` até existir corpus autorizado com rótulos independentes). [Critérios de aceite](../06-Qualidade/Criterios-de-Aceite.md)
-- [ ] Tratar as lacunas do libFuzzer em 7z/RAR. O link da DLL do 7z bloqueou o alvo, e o alvo atual de RAR roda sem o extrator. As mutações determinísticas dos dois formatos já passaram. [EXP-03](../09-Experimentos/Fuzzing.md)
+- [ ] Tratar as lacunas do `libFuzzer` em 7z/RAR (`EXP-03`): o link da DLL do `sevenz-rust2` bloqueou o alvo e o alvo de RAR roda sem o extrator. As 3.000 mutações determinísticas (`2.000` de 7z + `1.000` de RAR pelo UnRAR real) já rodam no `T-FUZ-01`. [EXP-03](../09-Experimentos/Fuzzing.md)
 
-### F3 · Histórico e grafo — histórico entregue
+### F3 · Histórico e grafo — histórico e projeção de grafo entregues
 
-- [x] **F3.1 a F3.3** Entregar a porta de histórico em Rust, o adaptador SQLite e a gravação e consulta pela CLI. `DB-01` passou no escopo da F3. [Plano da F3](../07-Planejamento/Plano-F3.md) · [ADR-011](../08-ADRs/ADR-011-Historico-em-SQLite.md)
-- [x] **F3.4** Verificar reabertura após interrupção, integridade da projeção e falta de espaço emulada. `DB-02` e `AR-04` têm cobertura parcial. [Critérios de aceite](../06-Qualidade/Criterios-de-Aceite.md)
-- [x] **F3.5** Cumprir o orçamento do benchmark SQLite. **F3.6** Importar rodadas de avaliação em um banco separado para engenharia. [EXP-02](../09-Experimentos/Benchmark-de-Persistencia.md) · [ADR-008](../08-ADRs/ADR-008-Ledger-de-Avaliacao.md)
-- [ ] Validar `scan --history` de ponta a ponta para desempenho. Faltam também ensaios de queda de energia (hardware ou VM), restore (depende de rotina de backup) e migração (existe apenas a versão 1). [Critérios de aceite](../06-Qualidade/Criterios-de-Aceite.md)
-- [ ] Avaliar se vale materializar o grafo no armazenamento e medir o ganho. Stream, cursor e retomada após lacuna seguem `NOT TESTED` porque ainda não foram implementados. [ADR-003](../08-ADRs/ADR-003-Persistencia-e-Grafo.md) · [Critérios de aceite](../06-Qualidade/Criterios-de-Aceite.md)
+- [x] **F3.1 a F3.3** Entregar a porta de histórico em Rust, o adaptador SQLite (`historico.sqlite` v2 com `graph_cursors`), a projeção reproduzível de grafo (`src/domain/graph.rs`, direção padronizada `evidence → subject` em `observado em`) e os comandos `scan --history` e `history list/show/hash/graph`. `DB-01` PASS no escopo da F3. [Plano da F3](../07-Planejamento/Plano-F3.md) · [ADR-011](../08-ADRs/ADR-011-Historico-em-SQLite.md)
+- [x] **F3.4** Verificar reabertura após interrupção, migração v1→v2, integridade da projeção e do cursor contra o JSON, replay com duplicatas/ressincronização após lacuna e falta de espaço emulada (`DB-02` e `AR-04` parciais). [Critérios de aceite](../06-Qualidade/Criterios-de-Aceite.md)
+- [x] **F3.5 e F3.6** Cumprir o orçamento do `EXP-02` (com consulta estrutural na busca por hash e benchmark de projeção/vizinhança do grafo em relatórios de 500 objetos / 1.500 nós) e importar rodadas de avaliação no banco de engenharia separado (`ledger.sqlite`) via `cerberus eval import`. [EXP-02](../09-Experimentos/Benchmark-de-Persistencia.md) · [ADR-008](../08-ADRs/ADR-008-Ledger-de-Avaliacao.md)
+- [ ] Validar `scan --history` de ponta a ponta para desempenho (`PERF-01`), além de queda física de energia (VM ou hardware) e rotina de backup/restore. [Critérios de aceite](../06-Qualidade/Criterios-de-Aceite.md) · [ADR-003](../08-ADRs/ADR-003-Persistencia-e-Grafo.md)
 
-### F4 · Desktop — aplicativo funcional, validação de distribuição pendente
+### F4 · Desktop — shell funcional e novas telas entregues; validação de pacote pendente
 
-- [x] **F4.1 e F4.2** Validar a paridade com o relatório da CLI no contrato 0.7.0 e rodar análises reais no Tauri. A aba Grafo deriva a visualização dos dados do relatório. [Plano da F4](../07-Planejamento/Plano-F4.md) · [ADR-014](../08-ADRs/ADR-014-Shell-Desktop-Tauri.md)
-- [x] **F4.3 e F4.4** Reabrir análises antigas pelo histórico desktop e verificar permissões de comandos e política de segurança do conteúdo (CSP) no fluxo testado. [Plano da F4](../07-Planejamento/Plano-F4.md)
-- [x] **F4.5** Montar pacote com binários, avisos de terceiros, SBOMs e somas SHA-256. Build, SBOMs e somas passaram na execução manual do GitHub Actions. [Plano da F4](../07-Planejamento/Plano-F4.md)
-- [x] **Protótipo web** Entregar novas conversas, histórico local do chat e opção de fonte ao digitar. O aceite registrado usa dados simulados. [Validação do protótipo](../06-Qualidade/Validacao-do-Prototipo-Desktop.md)
-- [ ] Testar o pacote em Windows limpo (`NOT TESTED`) e fazer a primeira tag para gerar o rascunho da release. [Plano da F4](../07-Planejamento/Plano-F4.md)
-- [ ] Adicionar a busca por hash na interface. Completar as verificações de privacidade de `SEC-02`, a avaliação manual do protótipo com Narrador e zoom de 200% e o teste de compreensão dos achados com o público-alvo. Esses ensaios seguem `NOT TESTED`. [Plano da F4](../07-Planejamento/Plano-F4.md) · [Critérios de aceite](../06-Qualidade/Criterios-de-Aceite.md) · [Validação do protótipo](../06-Qualidade/Validacao-do-Prototipo-Desktop.md)
+- [x] **F4.1 e F4.2** Validar paridade com o relatório da CLI (`0.7.0` até `0.9.0`) e executar análises reais no shell Tauri 2 com worker embutido (`T-GUI-01`, `abrir-cerberus.bat`). [Plano da F4](../07-Planejamento/Plano-F4.md) · [ADR-014](../08-ADRs/ADR-014-Shell-Desktop-Tauri.md)
+- [x] **F4.3 e F4.4** Gravar e reabrir análises antigas em `%LOCALAPPDATA%\Cerberus\historico.sqlite`, aplicar CSP local e gerar ACL explícita de comandos em `build.rs` e `capabilities/default.json` (iniciada com os 3 comandos de scan/histórico testados em `desktop_smoke.cjs` e estendida depois para incluir os 4 comandos do Sentinel). [Plano da F4](../07-Planejamento/Plano-F4.md)
+- [x] **Redesign e novas telas do frontend** ([README do frontend](../../frontend/README.md)):
+  - Dashboard pixelado (`atkinson-hyperlegible` + `silkscreen`), gráficos de cobertura e atividade semanal (`DashboardPage.tsx`);
+  - **Projetos** (`#/projetos`, agrupamento automático por alvo e projetos manuais);
+  - **Companheiros** (`#/companheiros`, seis gatinhos — Momo, Sumi, Yuki, Tora, Kuro e Nori — com seis poses em pixel art);
+  - **Resultado e Inspetor 0.9.0** (`ResultPage.tsx`, `GraphPanel.tsx` com mapa SVG ortogonal, `InspectorDialog.tsx` exibindo estrutura PE e estágios tipados);
+  - **Biblioteca & Chat** (`#/knowledge`, novas conversas, histórico local em IndexedDB e opção de fonte ao digitar; [Plano do chat](../07-Planejamento/Plano-Chat-do-Prototipo.md));
+  - **Sentinel** (`#/sentinel`, conectado via `TauriSentinelPort` no desktop) e **Studio** (`#/studio`, 10 áreas locais; [Interface](../12-Studio/Interface.md));
+  - **Quarentena** simulada e **Configurações**.
+- [x] **F4.5** Empacotamento com binários, `THIRD_PARTY_NOTICES.md`, três SBOMs CycloneDX (`LicenseRef-UnRAR`) e `SHA256SUMS` via `tools/package_release.ps1` e workflow de release (aprovado em execução manual no GitHub Actions). [Plano da F4](../07-Planejamento/Plano-F4.md)
+- [ ] Testar o pacote candidato em Windows limpo (`NOT TESTED`) e criar a primeira tag `v*` para gerar o rascunho da release.
+- [ ] Pendências funcionais e de qualidade na janela: busca por hash na UI, botão para apagar o histórico local (`ADR-014`), seleção de perfis e carga de modelos no executor desktop (hoje usa só perfil rápido e `model: None`), `SEC-02` completo, avaliação manual com Narrador + zoom 200% e teste de compreensão com público-alvo ([Validação do protótipo](../06-Qualidade/Validacao-do-Prototipo-Desktop.md)).
 
-### F5 · Distribuição pública — aguardando os pré-requisitos da release
+### F5 · Distribuição pública — aguardando pré-requisitos da F4
 
-- [ ] Fechar os critérios aplicáveis de contenção, privacidade e distribuição (`SEC-01`, `SEC-02` e `REL-01`) sobre o pacote candidato e registrar os Windows e formatos testados. `REL-01` está `BLOCKED` na matriz. [Critérios de aceite](../06-Qualidade/Criterios-de-Aceite.md)
-- [ ] Validar a atestação de proveniência. A etapa fica indisponível enquanto o repositório for privado, conforme o plano. [Plano da F4](../07-Planejamento/Plano-F4.md)
-- [ ] Publicar a primeira versão pelo GitHub Releases, com binários, `SHA256SUMS`, atestação, SBOMs, avisos de terceiros e notas de release. [Roadmap](../07-Planejamento/Roadmap.md) · [ADR-013](../08-ADRs/ADR-013-Leitura-de-7z-e-RAR.md)
+- [ ] Fechar `SEC-01`, `SEC-02` e `REL-01` (atualmente `BLOCKED`) sobre o pacote candidato, documentando edições do Windows e formatos testados. [Critérios de aceite](../06-Qualidade/Criterios-de-Aceite.md)
+- [ ] Validar a atestação de proveniência (fica indisponível enquanto o repositório for privado). [Plano da F4](../07-Planejamento/Plano-F4.md)
+- [ ] Publicar a primeira versão pelo GitHub Releases com binários, `SHA256SUMS`, atestação, SBOMs, `THIRD_PARTY_NOTICES.md` e notas de release. [Roadmap](../07-Planejamento/Roadmap.md) · [ADR-013](../08-ADRs/ADR-013-Leitura-de-7z-e-RAR.md)
 
-## Pesquisa e extensões · P1 a P4
+---
 
-### P1 · Classificador estático — em andamento
+## Pesquisa e Arquitetura Híbrida · P1 e P5 (`H0` a `H9`)
 
-- [x] Validar as 2.394 colunas EMBER v3 reproduzidas em Rust em 2.044 PEs benignos e integrar inferência LightGBM opcional na CLI em *shadow mode*, com a avaliação do scanner preservada. [EXP-06](../09-Experimentos/Paridade-de-Features.md) · [ADR-015](../08-ADRs/ADR-015-Classificador-Estatico.md)
-- [x] Conferir os SHA-256 do EMBER2024 Win64 e materializar a divisão temporal. Os arquivos da divisão estão em `corpus/local/ember2024/splits_v1/` neste workspace. [Manifesto do dataset](../../tools/ml/manifesto_ember2024.json)
-- [x] Registrar uma execução experimental LightGBM do laboratório local (G1), com relatório e modelo exportado em `models/lgbm-ember2024-g1/`. A evidência desta entrega é local.
-- [x] Avaliar modelos externos sem vazamento: registry com revisão e SHA-256 fixos, trava de interseção com o treino do modelo e teste selado. O EMBER2024 oficial fica só como comparador. No challenge set, o G1 empata com ele nos limiares altos, mas no limiar operacional detecta só 7% do malware evasivo. Warm-start, destilação e fusão com o oficial foram rejeitados. [EXP-07](../09-Experimentos/Modelos-Externos.md)
-- [x] Medir falsos positivos em software ligado a jogos (rodada 1, 68 mil PEs de uma máquina e de releases oficiais). As regras de produção dão 0 de 1.886. O G1 erra em PyInstaller sem assinatura (5 FP do Heroic) e fica com limite de 0,050% em 23.470 PE64 nativos; o `GAME-01` falha para o G1, que segue em shadow. [EXP-09](../09-Experimentos/Gaming-Benchmark.md)
-- [ ] Fechar a validação de proveniência e separação dos dados (`ML-01`), medir em teste cego o ganho de detecção ao mesmo teto de falsos positivos (`ML-02`) e medir reprodução, tempo e memória do *shadow mode* (`ML-03`). A matriz oficial ainda mantém os três critérios `BLOCKED`. [ADR-015](../08-ADRs/ADR-015-Classificador-Estatico.md) · [Critérios de aceite](../06-Qualidade/Criterios-de-Aceite.md)
-- [ ] Avaliar as etapas opcionais descritas em `lab/README.md`. G2 compara XGBoost e CatBoost, G3 avalia MLP, G4 prevê SHAP e gráficos, G5b prevê ONNX sob condição e G6 propõe um piloto com GNN.
+O classificador estático (**P1**, [ADR-015](../08-ADRs/ADR-015-Classificador-Estatico.md)) convergiu com as fatias iniciais da **Arquitetura Híbrida (P5)** ([Plano H0–H9](../07-Planejamento/Plano-Arquitetura-Hibrida.md), [Arquitetura Híbrida](../03-Arquitetura/Arquitetura-Hibrida.md)): **H0 a H3 entregues**, e **H4** com `ML-01` a `ML-03` fechados nos três domínios, restando o volume de jogos nativos para o `GAME-01`.
 
-### P5 · Arquitetura híbrida — H0 a H3 entregues
+### P1 / H4 · Classificadores estáticos (EMBER2024 + LightGBM)
 
-- [x] **H0** Documentar diagnóstico, pesquisa das camadas, modelos especializados, ADRs de ferramentas contidas, cobertura e roteamento, Gaming Benchmark e critérios novos. [Arquitetura híbrida](../03-Arquitetura/Arquitetura-Hibrida.md) · [Plano](../07-Planejamento/Plano-Arquitetura-Hibrida.md)
-- [x] **H1** Estrutura PE no relatório (entropia por seção, exports, overlay, .NET, Rich, recursos e anomalias) e estágios tipados `ml` e `signature`, contrato 0.9.0 e Inspetor. No corpus de mods, 3.157 casos sem nenhuma mudança de avaliação ou de leitura contra a versão anterior. [ADR-017](../08-ADRs/ADR-017-Risco-Confianca-Cobertura.md) · [Contratos](../03-Arquitetura/Contratos.md)
-- [x] **H2** Sandbox de ferramentas por perfil AppContainer, `cerberus tools install/list`, perfil `scan --profile completo` e DiE 4.0.0 em shadow. O DiE não inicia em LPAC e roda em AppContainer comum, com cerca de 1 s por arquivo; nos 30 executáveis medidos nenhuma avaliação mudou. [EXP-08](../09-Experimentos/Ferramentas-Contidas.md) · [ADR-016](../08-ADRs/ADR-016-Ferramentas-Externas-Contidas.md)
-- [x] **H3** Perfis rápido, inteligente, completo e personalizado na CLI, com roteador na política 0.6.0. Nos 60 executáveis do Windows medidos, o inteligente não aprofundou nenhum; nos downloads oficiais do EXP-09, aprofundou só os 5 *stubs* do Heroic que o G1 marca, e o DiE identificou PyInstaller em 3. Nenhuma avaliação mudou. O desktop segue no perfil rápido. [ADR-018](../08-ADRs/ADR-018-Roteamento-e-Fusao.md)
-- [x] **H4 · Win32** Modelo LightGBM para PE de 32 bits treinado no EMBER2024 Win32, um modelo por domínio no núcleo (`--model` repetido). No challenge Win32, 38% de recall no limiar; nos benignos de jogos, 5 FP em 18.526 PE32 nativos (AutoHotkey, desinstalador NSIS do Unity, proxy de injeção do Mod Organizer 2) e 0 em 20.390 .NET. Em shadow. [EXP-10](../09-Experimentos/Modelo-Win32.md)
-- [x] **H4 · calibração e faixa** Tabela isotônica e faixa de revisão nos manifestos do G1 e do Win32, sem retreinar (`cerberus-lab calibrate`). O núcleo mostra a probabilidade calibrada e a faixa, e a faixa virou gatilho do perfil inteligente. [ADR-015](../08-ADRs/ADR-015-Classificador-Estatico.md) · [EXP-10](../09-Experimentos/Modelo-Win32.md)
-- [x] **H4 · .NET** Modelo LightGBM para PE .NET treinado no EMBER2024 Dot_Net, calibrado, com domínio `dotnet` no núcleo: PE .NET de 32 ou 64 bits só vai para ele. No challenge .NET, 60% de recall no limiar, contra 0,1% do Win32; nos benignos, 1 FP em 23.861 .NET (processo auxiliar do launcher Hydra). Em shadow. [EXP-11](../09-Experimentos/Modelo-DotNet.md)
-- [x] **H4 · ML-01 e ML-03** Auditoria de similaridade e proveniência nos três subconjuntos (0 grupos proibidos), reprodução bit a bit da inferência, treino reproduzível, overhead de p95 de 8% depois de acelerar a extração e paralelizá-la no worker. [EXP-12](../09-Experimentos/Fechamento-ML.md)
-- [x] **H4 · ML-02** Protocolo pré-registrado e abertura única do teste selado: G1, Win32 e .NET aprovados (recall 87%, 89% e 79%; FPR 0,09%, 0,11% e 0,13%), com o braço sem ML como "nenhuma detecção". [EXP-13](../09-Experimentos/Protocolo-ML-02.md)
-- [x] **H4 · `GAME-01` rodada 2** 6.000 pacotes Thunderstore sorteados (binários apagados depois da extração) e avaliação por domínio. O modelo .NET passa em mods: 3.175 pacotes, 0 FP, limite de 0,094%. Mods somando os domínios falham por 1 FP do G1 numa DLL nativa de Debug vazia; categorias de jogos nativos seguem insuficientes. [EXP-09](../09-Experimentos/Gaming-Benchmark.md)
-- [ ] **H4 · resto** fonte de produtos de jogos nativos com volume para o `GAME-01` (o ML segue em shadow até lá), recalibrar o limiar do Win32 pela deriva, G2/G3 só com ganho pareado.
-- [ ] **H5 a H9** capa e FLOSS, Structure e fusão, emulação, LLM e relatórios de laboratório, cada um com seu gate no plano.
+- [x] **Paridade de features (`EXP-06`)**: extrator Rust (`src/parsers/pe_features.rs`, 2.568 colunas EMBER v3 com 174 `MISSING`) com 0 divergências nas 2.394 colunas reproduzidas contra o oráculo oficial (`T-FEAT-04`). [EXP-06](../09-Experimentos/Paridade-de-Features.md)
+- [x] **Modelos por domínio e calibração (`EXP-07`, `EXP-10`, `EXP-11`)**: splits temporais conferidos por SHA-256 para `Win64` (`splits_v1`), `Win32` (`splits_win32_v1`) e `Dot_Net` (`splits_dotnet_v1`); trava de interseção contra modelos externos (`EXP-07`); três boosters LightGBM exportados (`models/lgbm-ember2024-g1`, `win32-g1`, `dotnet-g1`) com tabela isotônica e faixa de revisão, roteados por `Domain` (`pe64`, `pe32`, `dotnet`) no núcleo.
+- [x] **Fechamento `ML-01` e `ML-03` (`EXP-12`)**: 0 grupos proibidos e 100% de proveniência em 2,88 milhões de linhas (`ML-01` PASS); inferência Rust idêntica bit a bit em 60.000 vetores, 0 divergências em 1.731 PEs e overhead p95 de +8% após otimização e paralelização no worker (`ML-03` PASS). [EXP-12](../09-Experimentos/Fechamento-ML.md)
+- [x] **Fechamento `ML-02` (`EXP-13`)**: protocolo pré-registrado e abertura única do teste selado — G1 (`87,2%` recall, `0,09%` FPR), Win32 (`88,6%`, `0,11%`) e .NET (`79,1%`, `0,13%`) aprovados com o braço sem ML definido como "nenhuma detecção" (`ML-02` PASS com essa limitação declarada). [EXP-13](../09-Experimentos/Protocolo-ML-02.md)
+- [x] **`GAME-01` rodadas 1 e 2 (`EXP-09`)**: em software ligado a jogos, as regras atuais fazem `0/1.886` PEs; na rodada 2 (6.000 pacotes Thunderstore), o modelo `.NET` passa em mods (`3.175` pacotes, `0` FP, limite `0,094%`) e `Windows` passa (`0,022%`), mas `Mods` somando os domínios falha por 1 FP do G1 (`BuyableShotgun0.dll`) e as categorias nativas de jogos continuam com volume insuficiente (`2` a `14` grupos). [EXP-09](../09-Experimentos/Gaming-Benchmark.md)
+- [ ] **Pendências para promover o ML fora de shadow (`H4 resto`)**: obter fonte com volume suficiente de produtos de jogos nativos para o `GAME-01`, recalibrar o limiar do Win32 pela deriva temporal mensal observada no `EXP-13`, avaliar Venn–Abers / rejeição conformal e rodar `G2`–`G6` em `lab/README.md` apenas quando houver ganho pareado.
 
-### P2 · Health e sensores — planejada
+### P5 · Fatias H0 a H9 ([Plano da arquitetura híbrida](../07-Planejamento/Plano-Arquitetura-Hibrida.md))
 
-- [ ] Mapear APIs e versões do Windows e validar leitura sem elevação, sensor ausente e perda simulada de eventos. `WIN-01` está `BLOCKED`, com `SEC-02` aplicável à privacidade. [Roadmap](../07-Planejamento/Roadmap.md) · [Critérios de aceite](../06-Qualidade/Criterios-de-Aceite.md)
+- [x] **H0** Documentação base, pesquisa de camadas e modelos, `ADR-016` a `ADR-018`, `EXP-09` e critérios novos (`COV-01`, `TOOL-01`, `GAME-01`, `FUS-01`, `EMU-01`, `LLM-01`).
+- [x] **H1** Estrutura PE estendida no relatório (entropia por seção, exports, overlay, `.NET`, Rich, recursos e anomalias) e `Subject.stages` tipado no contrato `0.9.0` e no Inspetor do frontend (`COV-01` parcial). [ADR-017](../08-ADRs/ADR-017-Risco-Confianca-Cobertura.md) · [Contratos](../03-Arquitetura/Contratos.md)
+- [x] **H2** Sandbox por ferramenta AppContainer, `cerberus tools install/list`, `scan --profile completo` e DiE 4.0.0 em AppContainer comum (`lpac: false`, shadow, `TOOL-01` PASS). [EXP-08](../09-Experimentos/Ferramentas-Contidas.md) · [ADR-016](../08-ADRs/ADR-016-Ferramentas-Externas-Contidas.md)
+- [x] **H3** Perfis `rapido`, `inteligente`, `completo` e `personalizado` na CLI com roteador determinístico na política `0.6.0`. *(Pendente: expor perfis no shell desktop, que ainda usa só o perfil rápido.)* [ADR-018](../08-ADRs/ADR-018-Roteamento-e-Fusao.md)
+- [x] **H4 (núcleo e avaliação)** Win32, .NET, calibração isotônica, `ML-01..03` e `GAME-01` rodada 2 entregues; pendências listadas em **P1 / H4** acima.
+- [ ] **H5 · Ferramentas capa, FLOSS e YARA `.NET`**: conter `capa` e `FLOSS` com cotas por filho e adicionar regras YARA-X com módulo `dotnet` (`TOOL-01`).
+- [ ] **H6 · Structure e Fusion**: experimento de anomalia estrutural e meta-modelo de fusão *out-of-fold* (`FUS-01`, hoje `BLOCKED`).
+- [ ] **H7 · Emulação experimental**: `Speakeasy` 2.0.x contido sem rede, reanalisando dumps na camada 1 (`EMU-01`, hoje `BLOCKED`).
+- [ ] **H8 · LLM explicativa**: integração no Knowledge (`K3`/`K6`, Ollama externo sem ferramentas) sujeita a `LLM-01` (`BLOCKED`).
+- [ ] **H9 · Relatórios dinâmicos CAPE**: importação de relatórios de laboratório dedicado após `P3`. *(Ghidra e ILSpy seguem em pesquisa e só entram com ADR próprio se H5 mostrar lacuna.)*
+
+---
+
+## Cerberus Sentinel · P2 (`S0` a `S6`)
+
+Plano em [Plano-Sentinel.md](../07-Planejamento/Plano-Sentinel.md) e fronteiras no [ADR-020](../08-ADRs/ADR-020-Sentinel-Telemetria-e-Fronteiras.md), executando em paralelo ao scanner estático sem alterar `historico.sqlite` nem `ScanReport`.
+
+- [x] **S0 · Auditoria e arquitetura**: auditoria de reúso/licenças (Sysinternals fora de redistribuição), [ADR-020](../08-ADRs/ADR-020-Sentinel-Telemetria-e-Fronteiras.md), [Plano Sentinel](../07-Planejamento/Plano-Sentinel.md) e ameaças no [modelo de ameaças](../04-Seguranca/Modelo-de-Ameacas.md).
+- [x] **S1 · Snapshots Win32, `sentinel.sqlite` e UI**: contratos em `src/domain/sentinel.rs`, identidade `ProcessKey` contra reúso de PID, coletores dinâmicos (`Toolhelp32`, serviços, TCP/UDP via `windows-sys`/`iphlpapi.dll`), persistência isolada `sentinel.sqlite` (`src/store/sentinel.rs`), ponte somente leitura com `cerberus::scan`/`signature`, CLI (`cerberus sentinel snapshot|inspect|scan`), comandos Tauri e tela `#/sentinel` (`SentinelPage.tsx` com `TauriSentinelPort` e `SentinelSimulator`). Coberto por `T-SENT-01` a `T-SENT-04`.
+- [x] **S2 · Postura e integridade somente leitura**: `src/sentinel/integrity.rs` distingue `Unavailable` de `Disabled`, expõe o estado do serviço `mpssvc` mantendo os perfis de firewall como `Unknown` até consulta efetiva, lista entradas de inicialização, faz diff de baseline FIM seletivo e aciona/interpreta `sfc /verifyonly` e `DISM /ScanHealth` em `pt-BR`/`en-US` (`Unknown` em saída irreconhecível) pela CLI e pelo desktop. Coberto por `T-SENT-05`.
+- [x] **S3 · Timeline e replay offline**: `src/sentinel/timeline.rs` processa exportações Sysmon em XML sob orçamento durante a leitura (`16 MiB` / `5.000` eventos), preserva origem e horário RFC 3339 do evento, redige argumentos sensíveis (`SEC-02`), detecta lacunas de `EventRecordID` e persiste eventos e bookmark por origem/canal em uma transação (`cerberus sentinel replay`, `T-SENT-06`). *(Faltam assinatura ao vivo de canais Event Log e suporte opcional a `.evtx` binário.)*
+- [x] **S4 · Correlação e projeção Oracle**: `src/sentinel/correlation.rs` constrói `InvestigationCase` a partir da captura real salva em `sentinel.sqlite` ou de replay XML, separando identidade confirmada por SHA-256 (`Observed`) de coincidência apenas por caminho (`TemporalAssociation`), e gera `OracleCaseView` neutralizando *prompt injection* (`T-SENT-07`).
+- [ ] **Fechar a matriz multi-build do `WIN-01`**: `WIN-01` está validado em caráter parcial na máquina de referência sem elevação (`T-SENT-02`, `T-SENT-05`, `T-SENT-06`); falta ensaiar em diferentes edições/builds do Windows 10/11 e revisar `SEC-02` em exportações.
+- [ ] **S5 · Laboratório comportamental**: `lab/sentinel/` isolado do treino estático, baselines temporais e perfil `Gaming Mode` no `GAME-01`.
+- [ ] **S6 · Extensões opcionais**: consumidor ETW (`FerrisETW`) e adaptador `osquery` sob orçamento após medir overhead.
+
+---
+
+## Cerberus Studio
+
+Dossiê de arquitetura e entrega em [docs/12-Studio/Studio.md](../12-Studio/Studio.md), [Entrega.md](../12-Studio/Entrega.md) e [Interface.md](../12-Studio/Interface.md), com proposta de persistência no [ADR-019](../08-ADRs/ADR-019-Catalogo-e-Snapshots-do-Studio.md).
+
+- [x] **Etapa R0 · Dossiê, schema e contratos**: 15 entregáveis documentados em `docs/12-Studio/`, `studio-v1.schema.json` validado com 11 exemplos positivos e 11 controles negativos, diagramas Mermaid verificados e `ADR-019` redigido para revisão. [Entrega](../12-Studio/Entrega.md)
+- [x] **Protótipo navegável (`#/studio`)**: 10 áreas implementadas no frontend (`Perfis`, `Modelos`, `Pipelines` em grafo SVG e lista, `Risco`, `Recursos`, `Benchmarks` com leitura local de G1/EXP-01/ledger, `Knowledge`, `Ferramentas`, `Relatórios` com exportação JSON/HTML/Markdown/CSV/impressão e `Aparência`), com suítes `studio.test.ts` e `studio.e2e.ts` validadas no Edge. [Interface e pendências](../12-Studio/Interface.md)
+- [ ] **Revisão do `ADR-019` e Etapa Fundação (leitura Rust)**: aprovar `ADR-019` e entregar porta Rust de leitura de cópias de manifestos e relatórios do Lab sem depender de Python nem alterar o perfil rápido.
+- [ ] **Etapa Curto prazo (catálogo e snapshots)**: persistir `studio.sqlite` separado do histórico (`DB-01`, `AR-01`), gravar snapshot imutável por análise no `ScanReport`, ativar revisão por controle otimista e validar backup/restauração.
+- [ ] **Etapas Curto prazo médio/alto e Avançado**: planejador/executor real de DAG em Rust com cache e cancelamento, adaptadores externos (`TOOL-01`), avaliação de canvas (`React Flow`) vs lista no WebView2, integração real com Knowledge, telemetria de recursos e fusão (`FUS-01`).
+
+---
+
+## Cerberus Knowledge (`P4 · K0–K8`) e Isolamento Avançado (`P3`)
+
+### P4 · Cerberus Knowledge — K0 documental entregue, implementação real congelada até consolidação do núcleo
+
+Os gates `KN-AC01` a `KN-AC10` seguem `NOT TESTED` no produto ([Roadmap Knowledge](../11-Knowledge/Roadmap.md), [Critérios Knowledge](../11-Knowledge/Criterios-de-Aceite.md)).
+
+- [x] **K0 · Pesquisa e contratos**: requisitos, arquitetura de dados, segurança, `ADR-005` a `ADR-007`, critérios `KN-AC01`–`KN-AC10` e validação documental (`DOC-01`/`DOC-02` PASS). [Validação documental](../11-Knowledge/Validacao-Documental.md)
+- [x] **Protótipo simulado na interface (`#/knowledge`)**: biblioteca offline pt-BR, chat com histórico local em IndexedDB, múltiplas conversas, opção de fonte ao digitar e contexto autorizado pelo Inspetor em memória durante a visita ([Plano do chat](../07-Planejamento/Plano-Chat-do-Prototipo.md)).
+- [ ] **K0 · Preparação do experimento**: definir corpus editorial, perfil de máquina, perguntas de referência e procedimento de benchmark.
+- [ ] **K1 · Base oficial**: curar a primeira coleção local em pt-BR com fontes, licenças e integridade. Depende de K0 e consolidação do núcleo.
+- [ ] **K2 · Busca offline**: pesquisa textual com filtro, trecho, licença e origem (`SQLite FTS5` vs `Tantivy`). Depende de K1.
+- [ ] **K3 · RAG local**: comparar recuperação textual, semântica e híbrida; geração local opcional só com ganho comprovado (`H8` / `LLM-01`).
+- [ ] **K4 · Personalização**: importar Markdown/TXT, desativar, excluir e exportar coleções.
+- [ ] **K5 · Atualizações**: pacotes assinados e recuperação em falha de ativação (depende de `SEC-03`).
+- [ ] **K6 · Integração com o scanner**: porta de leitura autorizada por sessão e objeto ligada ao store real da F3.
+- [ ] **K7 · Grafo de conhecimento** e **K8 · Ecossistema**: relações com proveniência e possível catálogo comunitário após governança de licenças e moderação.
 
 ### P3 · Isolamento avançado — planejada
 
-- [ ] Demonstrar a necessidade, revisar o modelo de ameaças e registrar um ADR próprio. Validar qualquer nova fronteira com fixtures benignas em ambiente autorizado. [Roadmap](../07-Planejamento/Roadmap.md) · [Modelo de ameaças](../04-Seguranca/Modelo-de-Ameacas.md)
+- [ ] Demonstrar a necessidade, revisar o [modelo de ameaças](../04-Seguranca/Modelo-de-Ameacas.md), registrar ADR próprio e validar nova fronteira com fixtures benignas em ambiente autorizado (pré-requisito para relatórios dinâmicos `H9`).
 
-### P4 · Cerberus Knowledge — K0 documental entregue, implementação congelada até F2
+---
 
-Os detalhes e os gates de cada fase estão no [roadmap do Knowledge](../11-Knowledge/Roadmap.md) e nos [critérios de aceite do Knowledge](../11-Knowledge/Criterios-de-Aceite.md). Os ensaios operacionais `KN-AC01` a `KN-AC10` estão `NOT TESTED` porque dependem das implementações futuras. [Validação documental](../11-Knowledge/Validacao-Documental.md)
+## Painel resumido dos gates ([Critérios de aceite](../06-Qualidade/Criterios-de-Aceite.md))
 
-- [x] **K0 · Pesquisa e contratos.** Documentar requisitos, dados, ameaças, ADRs provisórios e critérios de aceite. [Validação documental](../11-Knowledge/Validacao-Documental.md)
-- [ ] **K0 · Preparação do experimento.** Definir corpus editorial, perfil de máquina, perguntas de referência e procedimento de benchmark.
-- [ ] **K1 · Base oficial.** Curar a primeira coleção local em pt-BR com fontes, licenças e verificação de integridade. Depende de K0 e da consolidação do núcleo.
-- [ ] **K2 · Busca offline.** Entregar pesquisa textual com filtros, trecho, licença e origem. Depende de K1.
-- [ ] **K3 · RAG local.** Comparar recuperação textual, semântica e híbrida. Avaliar geração local se houver ganho comprovado. Depende de K2 e dos controles de consulta e saída.
-- [ ] **K4 · Personalização.** Importar Markdown/TXT e permitir desativar, excluir e exportar coleções. Depende de K2 e da validação do parser.
-- [ ] **K5 · Atualizações.** Instalar pacotes assinados e recuperar falhas de ativação. Depende de K1/K2 e do mecanismo de confiança validado em `SEC-03`.
-- [ ] **K6 · Integração com o scanner.** Consultar evidências autorizadas por sessão e objeto. Depende de K2, do contrato de evidência e dos controles aplicáveis de F3.
-- [ ] **K7 · Grafo de conhecimento.** Consultar relações com fonte e versão. Depende de K2 e de um caso de descoberta comprovado. Vínculos com varreduras dependem de K6 e F3.
-- [ ] **K8 · Ecossistema.** Avaliar compartilhamento de coleções e as condições de licenciamento e moderação para um catálogo. Depende de K4/K5 e da governança de distribuição.
+| Situação | Gates | Observação de alinhamento |
+| --- | --- | --- |
+| **PASS** | `AR-01`, `AR-04`, `DET-01`, `SEC-01`, `DOC-01`, `DOC-02`, `SK-01`, `TOOL-01`, `ML-01`, `ML-02`, `ML-03` | `AR-04` aprovado na F3 e S3/S4 (`T-HIST-03`, `T-CLI-05`, `T-SENT-06`, `EXP-02` e `desktop_smoke.cjs`). `ML-02` usa o braço sem ML como "nenhuma detecção" nos vetores (`EXP-13`); `TOOL-01` vale para DiE 4.0.0 (AppContainer comum) e ferramenta falsa (`EXP-08`). |
+| **PASS provisório / parcial** | `DET-02`, `DB-01`, `DB-02`, `COV-01`, `SEC-02`, `PERF-01`, `WIN-01`, `GAME-01` (parcial por estrato) | `GAME-01` passa em `Mods .NET` e `Windows`, falha na soma de mods e segue insuficiente em jogos nativos (`EXP-09` rodada 2). `DB-01` passou na F3 e no Sentinel (`T-HIST-01..03`, `T-SENT-03`); falta futuro catálogo Studio. `WIN-01` passa no build `26200.9974` sem elevação (`T-SENT-02`, `05`, `06` e `desktop_smoke.cjs`), pendente outras edições/builds. |
+| **BLOCKED / NOT TESTED** | `DET-03`, `FUS-01`, `EMU-01`, `LLM-01`, `SEC-03`, `REL-01`, `AR-02`, `SK-02`, `KN-AC01`–`10` | Dependem de corpus malicioso autorizado (`DET-03`), segundo detector calibrado (`FUS-01`), Speakeasy 2.0 (`EMU-01`), descongelamento do Knowledge (`LLM-01`, `KN-AC*`), canal de atualização (`SEC-03`) ou pacote candidato em Windows limpo (`REL-01`). |

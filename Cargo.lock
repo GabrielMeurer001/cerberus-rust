@@ -241,11 +241,13 @@ dependencies = [
  "crc32fast",
  "flate2",
  "goblin",
+ "quick-xml",
  "rusqlite",
  "serde",
  "serde_json",
  "sevenz-rust2",
  "sha2 0.10.9",
+ "time",
  "unrar",
  "windows-sys",
  "yara-x",
@@ -1576,6 +1578,16 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.119",
+]
+
+[[package]]
+name = "quick-xml"
+version = "0.42.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "41b1177fdf999d2321d3fb46ff47159d9c1fb9ad66a4879f8c50a0b504615e9b"
+dependencies = [
+ "memchr",
+ "serde",
 ]
 
 [[package]]

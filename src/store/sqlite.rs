@@ -11,7 +11,37 @@ use crate::domain::contract::{Assessment, ReadStatus, ScanReport};
 use crate::domain::history::{HistoryStore, ScanFacts, ScanRecord, Sighting, StoreError};
 
 /// Versão do esquema gravada em `PRAGMA user_version`.
-pub const SCHEMA: i64 = 1;
+pub const SCHEMA: i64 = 2;
+
+const GRAPH_CURSORS: &str = "CREATE TABLE graph_cursors (
+    scan_id TEXT NOT NULL PRIMARY KEY REFERENCES scans (scan_id),
+    watermark INTEGER NOT NULL
+) STRICT;";
+
+fn insert_cursor(conn: &Connection, report: &ScanReport) -> Result<(), StoreError> {
+    conn.execute(
+        "INSERT INTO graph_cursors (scan_id, watermark) VALUES (?1, ?2)",
+        params![
+            report.scan_id,
+            crate::domain::graph::watermark(report) as i64
+        ],
+    )
+    .map_err(backend)?;
+    Ok(())
+}
+
+fn migrate_graph(conn: &Connection) -> Result<(), StoreError> {
+    conn.execute_batch(GRAPH_CURSORS).map_err(backend)?;
+    let mut stmt = conn
+        .prepare("SELECT report_sha256, report_json FROM scans")
+        .map_err(backend)?;
+    let mut rows = stmt.query([]).map_err(backend)?;
+    while let Some(row) = rows.next().map_err(backend)? {
+        let record = decode(row.get(0).map_err(backend)?, row.get(1).map_err(backend)?)?;
+        insert_cursor(conn, &record.report)?;
+    }
+    Ok(())
+}
 
 const MIGRATION_1: &str = "
 CREATE TABLE scans (
@@ -86,6 +116,19 @@ pub(crate) fn open_versioned(
     marker: &str,
     kind: &str,
 ) -> Result<Connection, StoreError> {
+    open_migrating(path, migration, schema, marker, kind, None)
+}
+
+type Migration = fn(&Connection) -> Result<(), StoreError>;
+
+fn open_migrating(
+    path: &Path,
+    migration: &str,
+    schema: i64,
+    marker: &str,
+    kind: &str,
+    upgrade: Option<Migration>,
+) -> Result<Connection, StoreError> {
     let mut conn = Connection::open(path).map_err(backend)?;
     conn.execute_batch(
         "PRAGMA busy_timeout = 5000; PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL;",
@@ -103,37 +146,58 @@ pub(crate) fn open_versioned(
         .map(|n| n > 0)
         .map_err(backend)
     };
-    match version {
-        v if v == schema => {
-            if !has_table(&conn, marker)? {
-                return Err(backend(format!("o banco não é de {kind}; recusado")));
-            }
-            Ok(conn)
-        }
-        0 => {
-            let objects: i64 = conn
-                .query_row("SELECT count(*) FROM sqlite_schema", [], |r| r.get(0))
-                .map_err(backend)?;
-            if objects > 0 {
-                return Err(backend("banco SQLite sem versão do Cerberus; recusado"));
-            }
-            let tx = conn.transaction().map_err(backend)?;
-            tx.execute_batch(migration).map_err(backend)?;
-            tx.pragma_update(None, "user_version", schema)
-                .map_err(backend)?;
-            tx.commit().map_err(backend)?;
-            Ok(conn)
-        }
-        v => Err(backend(format!(
-            "banco de {kind} na versão {v}; esta versão lê até {schema}"
-        ))),
+    if version == schema && has_table(&conn, marker)? {
+        return Ok(conn);
     }
+    let tx = conn
+        .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+        .map_err(backend)?;
+    let version: i64 = tx
+        .pragma_query_value(None, "user_version", |r| r.get(0))
+        .map_err(backend)?;
+    if version == 0 {
+        let objects: i64 = tx
+            .query_row("SELECT count(*) FROM sqlite_schema", [], |r| r.get(0))
+            .map_err(backend)?;
+        if objects > 0 {
+            return Err(backend("banco SQLite sem versão do Cerberus; recusado"));
+        }
+        tx.execute_batch(migration).map_err(backend)?;
+        if let Some(migrate) = upgrade {
+            migrate(&tx)?;
+        }
+    } else {
+        if !has_table(&tx, marker)? {
+            return Err(backend(format!("o banco não é de {kind}; recusado")));
+        }
+        if version != schema {
+            match upgrade {
+                Some(migrate) if version == 1 => migrate(&tx)?,
+                _ => {
+                    return Err(backend(format!(
+                        "banco de {kind} na versão {version}; esta versão lê até {schema}"
+                    )));
+                }
+            }
+        }
+    }
+    tx.pragma_update(None, "user_version", schema)
+        .map_err(backend)?;
+    tx.commit().map_err(backend)?;
+    Ok(conn)
 }
 
 impl SqliteHistory {
     /// Abre ou cria o banco. Recusa versão futura e arquivo SQLite que não é do histórico.
     pub fn open(path: &Path) -> Result<Self, StoreError> {
-        let conn = open_versioned(path, MIGRATION_1, SCHEMA, "scans", "histórico de análises")?;
+        let conn = open_migrating(
+            path,
+            MIGRATION_1,
+            SCHEMA,
+            "scans",
+            "histórico de análises",
+            Some(migrate_graph),
+        )?;
         Ok(Self { conn })
     }
 
@@ -183,13 +247,26 @@ impl HistoryStore for SqliteHistory {
     fn get(&self, scan_id: &str) -> Result<Option<ScanRecord>, StoreError> {
         self.conn
             .query_row(
-                "SELECT report_sha256, report_json FROM scans WHERE scan_id = ?1",
+                "SELECT s.report_sha256, s.report_json, g.watermark FROM scans s
+                 LEFT JOIN graph_cursors g ON g.scan_id = s.scan_id WHERE s.scan_id = ?1",
                 [scan_id],
-                |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)),
+                |r| {
+                    Ok((
+                        r.get::<_, String>(0)?,
+                        r.get::<_, String>(1)?,
+                        r.get::<_, i64>(2)?,
+                    ))
+                },
             )
             .optional()
             .map_err(backend)?
-            .map(|(sha, json)| decode(sha, json))
+            .map(|(sha, json, watermark)| {
+                let record = decode(sha, json)?;
+                if crate::domain::graph::watermark(&record.report) as i64 != watermark {
+                    return Err(backend("cursor incompatível com o relatório gravado"));
+                }
+                Ok(record)
+            })
             .transpose()
     }
 
@@ -220,6 +297,7 @@ impl HistoryStore for SqliteHistory {
             }
             Err(e) => return Err(backend(e)),
         }
+        insert_cursor(&tx, r)?;
         for s in &r.subjects {
             tx.execute(
                 "INSERT INTO subjects (scan_id, subject_id, parent_id, locator, sha256, format,

@@ -317,7 +317,7 @@ export function App() {
       {section !== 'knowledge' && section !== 'configuracoes' && <footer className="tip-bar">
         <Lightbulb size={18} aria-hidden="true" />
         <p><strong>Dica do dia:</strong> {tipOfDay}</p>
-        <span className="tip-cat" aria-hidden="true"><DecorCat kind="walk" size={64} /></span>
+        {section !== 'studio' && <span className="tip-cat" aria-hidden="true"><DecorCat kind="walk" size={64} /></span>}
       </footer>}
     </div>
     {inspector && <Inspector value={inspector} close={closeInspector} askInKnowledge={askInKnowledge} key={inspector.selection.subjectId + ':' + inspector.selection.evidenceId} />}

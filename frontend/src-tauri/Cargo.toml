@@ -22,3 +22,10 @@ serde = { version = "1", features = ["derive"] }
 # Crate isolado do pacote principal: o CI do núcleo não compila o shell.
 [workspace]
 members = ["."]
+
+# Mesmo corte de debuginfo do núcleo: o target/debug do shell passava de 9 GB.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false

@@ -5,9 +5,70 @@
 }
 .studio-mark {
   display: grid;
-  place-items: center;
-  padding: 6px;
+  gap: 8px;
+  margin: 0;
+  padding: 12px 14px;
   border: 2px solid;
+  background: var(--raised);
+}
+.studio-mark figcaption {
+  color: var(--muted);
+  font-size: 12px;
+}
+.studio-mark-chip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.studio-mark-chip strong {
+  font: bold 13px var(--pixel);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  overflow-wrap: anywhere;
+}
+.studio-swatch {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  box-shadow: var(--pixel-shadow-sm);
+}
+.studio-chain {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  max-width: 560px;
+}
+.studio-chain h3 {
+  color: var(--muted);
+  font: 400 11px var(--pixel);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.studio-chain ol {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.studio-chain li {
+  padding: 6px 10px;
+  background: var(--raised);
+  border: 2px solid var(--line);
+  font-size: 13px;
+  font-weight: 700;
+}
+.studio-chain li .mono {
+  color: var(--muted);
+  font-weight: 400;
+}
+.studio-chain p {
+  color: var(--muted);
+  font-size: 13px;
+}
+.studio-chain p.studio-chain-issue {
+  color: var(--amber);
 }
 .studio .page-heading {
   margin-bottom: 0;

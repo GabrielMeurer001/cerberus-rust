@@ -9,11 +9,13 @@ use std::process::ExitCode;
 use cerberus::domain::budget::Budget;
 use cerberus::domain::contract::{Assessment, ReadStatus, ScanReport};
 use cerberus::domain::sentinel::{EndpointSnapshot, IntegrityReport, NetworkFlow, ProcessRecord};
+use cerberus::domain::sentinel::{InvestigationCase, OracleCaseView, ProcessKey, SentinelStore};
 use cerberus::engines::hash::HashIndex;
 use cerberus::engines::yara::RuleSet;
 use cerberus::history;
 use cerberus::scan::{Engines, Isolation, expand_selection, scan_paths_with};
 use cerberus::sentinel;
+use cerberus::store::sentinel::{SqliteSentinelStore, record_snapshot};
 use cerberus::store::sqlite::SqliteHistory;
 
 /// Pacote base embutido: a GUI aplica as mesmas regras que `cerberus scan --rules`.
@@ -133,8 +135,21 @@ fn record(db: &Path, report: &ScanReport) {
     }
 }
 
+#[derive(serde::Serialize)]
+struct DesktopAnalysis {
+    graph: cerberus::domain::graph::GraphPage,
+    report: ScanReport,
+}
+
+fn desktop_analysis(report: ScanReport) -> DesktopAnalysis {
+    DesktopAnalysis {
+        graph: cerberus::domain::graph::replay(&report, None),
+        report: strip_for_desktop(report),
+    }
+}
+
 #[tauri::command]
-async fn scan_files(paths: Vec<String>, scan_id: String) -> Result<ScanReport, String> {
+async fn scan_files(paths: Vec<String>, scan_id: String) -> Result<DesktopAnalysis, String> {
     let worker = std::env::current_exe().map_err(|e| format!("executável do worker: {e}"))?;
     // A análise bloqueia por arquivo: fica fora da thread da interface.
     tauri::async_runtime::spawn_blocking(move || {
@@ -142,7 +157,7 @@ async fn scan_files(paths: Vec<String>, scan_id: String) -> Result<ScanReport, S
         if let Ok(db) = history_path() {
             record(&db, &report);
         }
-        Ok(strip_for_desktop(report))
+        Ok(desktop_analysis(report))
     })
     .await
     .map_err(|e| format!("análise interrompida: {e}"))?
@@ -156,12 +171,27 @@ async fn history_list() -> Result<Vec<HistoryRow>, String> {
 }
 
 #[tauri::command]
-async fn history_show(scan_id: String) -> Result<Option<ScanReport>, String> {
+async fn history_show(scan_id: String) -> Result<Option<DesktopAnalysis>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let store = SqliteHistory::open(&history_path()?).map_err(|e| e.to_string())?;
         Ok(history::show(&store, &scan_id)
             .map_err(|e| e.to_string())?
-            .map(strip_for_desktop))
+            .map(desktop_analysis))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn history_graph(
+    scan_id: String,
+    after: usize,
+) -> Result<Option<cerberus::domain::graph::GraphPage>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let store = SqliteHistory::open(&history_path()?).map_err(|e| e.to_string())?;
+        Ok(history::show(&store, &scan_id)
+            .map_err(|e| e.to_string())?
+            .map(|r| cerberus::domain::graph::replay(&r, Some(after))))
     })
     .await
     .map_err(|e| e.to_string())?
@@ -181,15 +211,68 @@ struct ProcessScanPair {
 
 #[tauri::command]
 async fn sentinel_snapshot() -> Result<EndpointSnapshot, String> {
-    tauri::async_runtime::spawn_blocking(sentinel::capture_snapshot)
-        .await
+    tauri::async_runtime::spawn_blocking(|| {
+        let snapshot = sentinel::capture_snapshot();
+        record_snapshot(&mut sentinel_store()?, &snapshot).map_err(|e| e.to_string())?;
+        Ok(snapshot)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+fn sentinel_store() -> Result<SqliteSentinelStore, String> {
+    SqliteSentinelStore::open(&history_path()?.with_file_name("sentinel.sqlite"))
         .map_err(|e| e.to_string())
 }
 
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct CaseBundle {
+    case_data: InvestigationCase,
+    oracle_view: OracleCaseView,
+}
+
 #[tauri::command]
-async fn sentinel_inspect_pid(pid: u32) -> Result<ProcessInspection, String> {
+async fn sentinel_list() -> Result<Vec<String>, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        sentinel_store()?
+            .recent_snapshot_ids()
+            .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn sentinel_case(snapshot_id: String) -> Result<CaseBundle, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let (process, flows) = sentinel::inspect_pid(pid)?;
+        let record = sentinel_store()?
+            .get_snapshot(&snapshot_id)
+            .map_err(|e| e.to_string())?
+            .ok_or("captura não encontrada")?;
+        let mut case_data = sentinel::correlation::build_investigation_case(
+            &snapshot_id,
+            Some(&record.snapshot),
+            &[],
+            &[],
+        );
+        case_data
+            .limitations
+            .push("Timeline vazia: esta captura contém apenas observações do snapshot.".into());
+        let oracle_view = sentinel::correlation::project_case_for_oracle(&case_data);
+        Ok(CaseBundle {
+            case_data,
+            oracle_view,
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn sentinel_inspect_pid(key: ProcessKey) -> Result<ProcessInspection, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let (process, flows) = sentinel::inspect_instance(key.pid, Some(&key))?;
         Ok(ProcessInspection { process, flows })
     })
     .await
@@ -197,12 +280,12 @@ async fn sentinel_inspect_pid(pid: u32) -> Result<ProcessInspection, String> {
 }
 
 #[tauri::command]
-async fn sentinel_scan_pid(pid: u32) -> Result<ProcessScanPair, String> {
+async fn sentinel_scan_pid(key: ProcessKey) -> Result<ProcessScanPair, String> {
     let worker = std::env::current_exe().map_err(|e| format!("executável do worker: {e}"))?;
     tauri::async_runtime::spawn_blocking(move || {
         let engines = engines()?;
-        let (process, report) = sentinel::scan_pid_with(
-            pid,
+        let (process, report) = sentinel::scan_inspected(
+            sentinel::inspect_instance(key.pid, Some(&key))?.0,
             Budget::default(),
             &Isolation::Worker(worker),
             &engines,
@@ -227,17 +310,123 @@ async fn sentinel_integrity() -> Result<IntegrityReport, String> {
         .map_err(|e| e.to_string())
 }
 
+#[tauri::command]
+async fn sentinel_replay(app: tauri::AppHandle) -> Result<Option<CaseBundle>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    tauri::async_runtime::spawn_blocking(move || {
+        let Some(file) = app
+            .dialog()
+            .file()
+            .add_filter("Sysmon XML", &["xml"])
+            .blocking_pick_file()
+        else {
+            return Ok(None);
+        };
+        let path = file.into_path().map_err(|e| e.to_string())?;
+        let db = history_path()?.with_file_name("sentinel.sqlite");
+        let case_data = sentinel::replay_export(&path, Some(&db))?;
+        let oracle_view = sentinel::correlation::project_case_for_oracle(&case_data);
+        Ok(Some(CaseBundle {
+            case_data,
+            oracle_view,
+        }))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn sentinel_verify(
+    check: sentinel::integrity::Diagnostic,
+) -> Result<cerberus::domain::sentinel::ComponentCheck, String> {
+    tauri::async_runtime::spawn_blocking(move || sentinel::integrity::verify_component(check))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[derive(Default)]
+struct Baseline(std::sync::Mutex<Vec<cerberus::domain::sentinel::BaselineFileState>>);
+
+#[derive(serde::Serialize)]
+struct BaselineResult {
+    files: usize,
+    diffs: Vec<cerberus::domain::sentinel::BaselineDiffEntry>,
+    gaps: Vec<String>,
+}
+
+#[tauri::command]
+async fn sentinel_baseline(
+    app: tauri::AppHandle,
+    select: bool,
+) -> Result<Option<BaselineResult>, String> {
+    use tauri::Manager;
+    use tauri_plugin_dialog::DialogExt;
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<Baseline>();
+        let mut baseline = state.0.try_lock().map_err(|_| "baseline em uso")?;
+        let paths: Vec<PathBuf> = if select {
+            let Some(files) = app
+                .dialog()
+                .file()
+                .set_title("Selecionar arquivos para baseline")
+                .blocking_pick_files()
+            else {
+                return Ok(None);
+            };
+            if files.len() > 32 {
+                return Err("selecione até 32 arquivos".into());
+            }
+            files
+                .into_iter()
+                .map(|f| f.into_path().map_err(|e| e.to_string()))
+                .collect::<Result<_, _>>()?
+        } else {
+            baseline.iter().map(|f| PathBuf::from(&f.locator)).collect()
+        };
+        let refs: Vec<_> = paths.iter().map(PathBuf::as_path).collect();
+        let (current, gaps) = sentinel::integrity::compute_file_baseline(&refs);
+        let diffs = if select {
+            *baseline = current;
+            Vec::new()
+        } else {
+            // Uma leitura negada não prova remoção. Só NotFound permite essa conclusão.
+            sentinel::integrity::diff_file_baseline(&baseline, &current)
+                .into_iter()
+                .filter(|d| {
+                    d.change != cerberus::domain::sentinel::BaselineChangeKind::Removed
+                        || std::fs::metadata(&d.locator)
+                            .is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)
+                })
+                .collect()
+        };
+        Ok(Some(BaselineResult {
+            files: baseline.len(),
+            diffs,
+            gaps,
+        }))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 fn main() -> ExitCode {
     if std::env::args().nth(1).as_deref() == Some("worker") {
         return cerberus::worker::serve();
     }
     tauri::Builder::default()
+        .manage(Baseline::default())
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
             scan_files,
             history_list,
             history_show,
+            history_graph,
             sentinel_snapshot,
+            sentinel_case,
+            sentinel_list,
+            sentinel_replay,
+            sentinel_verify,
+            sentinel_baseline,
             sentinel_inspect_pid,
             sentinel_scan_pid,
             sentinel_integrity
@@ -310,6 +499,13 @@ mod tests {
         assert!(slim.subjects[0].scanned_by.is_empty());
         assert_eq!(slim.subjects[0].locator, report.subjects[0].locator);
         assert_eq!(slim.findings.len(), report.findings.len());
+        let reopened = SqliteHistory::open(&db).unwrap();
+        let stored = history::show(&reopened, "scan-1-1").unwrap().unwrap();
+        assert_eq!(
+            desktop_analysis(stored.clone()).graph,
+            cerberus::domain::graph::replay(&stored, None),
+            "T-GUI-01/paridade-grafo-cli-desktop"
+        );
         let _ = std::fs::remove_dir_all(dir);
     }
 }

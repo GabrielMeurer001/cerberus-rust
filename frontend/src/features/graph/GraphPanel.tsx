@@ -49,7 +49,7 @@ function edgePoints(
 const toPath = (points: Point[]) => 'M ' + points.map(point => point.join(' ')).join(' L ')
 
 /** Ancestrais e descendentes do nó, para acender a linhagem inteira. */
-export function lineage(id: string, edges: Pick<Relation, 'from' | 'to'>[]) {
+export function lineage(id: string, edges: (Pick<Relation, 'from' | 'to'> & Partial<Pick<Relation, 'label'>>)[]) {
   const lit = new Set([id])
   for (const forward of [true, false]) {
     const reached = new Set([id])
@@ -57,7 +57,8 @@ export function lineage(id: string, edges: Pick<Relation, 'from' | 'to'>[]) {
     while (grew) {
       grew = false
       for (const edge of edges) {
-        const [from, to] = forward ? [edge.from, edge.to] : [edge.to, edge.from]
+        const subjectToFinding = edge.label === 'observado em' ? !forward : forward
+        const [from, to] = subjectToFinding ? [edge.from, edge.to] : [edge.to, edge.from]
         if (reached.has(from) && !reached.has(to)) { reached.add(to); grew = true }
       }
     }
@@ -129,7 +130,8 @@ export function Graph({ nodes, relations, focusSubject, inspect, animate = false
   const zoom = manualZoom ?? defaultZoom
   const showViewport = mode === 'map' && nodes.length > 0
 
-  const pinnedNodeId = selection || (focusSubject && positions.has(focusSubject) ? focusSubject : '')
+  const focused = visible.find(node => node.subjectId === focusSubject && (node.kind === 'file' || node.kind === 'object'))
+  const pinnedNodeId = selection || focused?.id || ''
   const activeNodeId = pinnedNodeId || (positions.has(hovered) ? hovered : '')
   // shortcut: recalcula a cada render; barato até o teto de 80 nós visíveis.
   const activeNeighborhood = activeNodeId ? lineage(activeNodeId, edges) : null
@@ -324,7 +326,7 @@ export function Graph({ nodes, relations, focusSubject, inspect, animate = false
                 return <button type="button" key={node.id} className={'graph-node node-' + node.kind}
                   data-dimmed={!highlighted}
                   data-node-id={node.id}
-                  aria-pressed={selection === node.id || focusSubject === node.id}
+                  aria-pressed={selection === node.id || focused?.id === node.id}
                   title={nodeLabels[node.kind] + ' · ' + node.label}
                   onMouseEnter={() => setHovered(node.id)}
                   onMouseLeave={() => setHovered(current => current === node.id ? '' : current)}

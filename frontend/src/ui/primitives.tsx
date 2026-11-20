@@ -32,11 +32,11 @@ export function Loading({ label }: { label: string }) {
   return <div className="loading" role="status"><p>{label}</p><span /><span /><span /></div>
 }
 
-export function Metric({ icon, tone, label, value, detail, decor }: {
-  icon: ReactNode; tone: string; label: string; value: ReactNode; detail: string; decor?: ReactNode
+export function Metric({ icon, tone, label, value, detail, decor, children }: {
+  icon: ReactNode; tone: string; label: string; value: ReactNode; detail: string; decor?: ReactNode; children?: ReactNode
 }) {
   return <article className={'metric panel tone-' + tone}><div className="metric-head"><span className="icon-tile">{icon}</span><h2>{label}</h2></div>
-    <strong>{value}</strong><p>{detail}</p>{decor && <span className="metric-decor" aria-hidden="true">{decor}</span>}</article>
+    <strong>{value}</strong>{children}<p>{detail}</p>{decor && <span className="metric-decor" aria-hidden="true">{decor}</span>}</article>
 }
 
 export function Pager({ page, pages, change }: { page: number; pages: number; change: (page: number) => void }) {

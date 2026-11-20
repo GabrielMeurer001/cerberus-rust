@@ -317,31 +317,7 @@ impl SentinelStore for SqliteSentinelStore {
     }
 
     fn insert_event(&mut self, record: &EventRecord) -> Result<(), StoreError> {
-        let e = &record.event;
-        let inserted = self.conn.execute(
-            "INSERT INTO sentinel_events (event_id, schema_version, channel, record_id,
-                event_code, observed_at_unix_ms, event_sha256, event_json)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
-            params![
-                e.event_id,
-                e.schema_version,
-                e.channel,
-                int(e.record_id)?,
-                int(u64::from(e.event_code))?,
-                int(e.observed_at_unix_ms)?,
-                record.event_sha256,
-                record.canonical_json
-            ],
-        );
-        match inserted {
-            Ok(_) => Ok(()),
-            Err(rusqlite::Error::SqliteFailure(err, _))
-                if err.code == ErrorCode::ConstraintViolation =>
-            {
-                Err(StoreError::Duplicate(e.event_id.clone()))
-            }
-            Err(err) => Err(backend(err)),
-        }
+        insert_event_row(&self.conn, record)
     }
 
     fn list_events(&self, offset: usize, limit: usize) -> Result<Vec<EventRecord>, StoreError> {
@@ -391,21 +367,7 @@ impl SentinelStore for SqliteSentinelStore {
 
     fn put_bookmark(&mut self, bookmark: &TimelineBookmark) -> Result<(), StoreError> {
         let tx = self.conn.transaction().map_err(backend)?;
-        tx.execute(
-            "DELETE FROM sentinel_bookmarks WHERE channel = ?1",
-            [&bookmark.channel],
-        )
-        .map_err(backend)?;
-        tx.execute(
-            "INSERT INTO sentinel_bookmarks (channel, last_record_id, updated_at_unix_ms)
-             VALUES (?1, ?2, ?3)",
-            params![
-                bookmark.channel,
-                int(bookmark.last_record_id)?,
-                int(bookmark.updated_at_unix_ms)?
-            ],
-        )
-        .map_err(backend)?;
+        write_bookmark(&tx, bookmark)?;
         tx.commit().map_err(backend)
     }
 }
@@ -501,4 +463,135 @@ pub fn prune_snapshots(
         }
     }
     Ok(removed)
+}
+
+fn insert_event_row(conn: &Connection, record: &EventRecord) -> Result<(), StoreError> {
+    let e = &record.event;
+    let inserted = conn.execute(
+        "INSERT INTO sentinel_events (event_id, schema_version, channel, record_id,
+                event_code, observed_at_unix_ms, event_sha256, event_json)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+        params![
+            e.event_id,
+            e.schema_version,
+            e.channel,
+            int(e.record_id)?,
+            int(u64::from(e.event_code))?,
+            int(e.observed_at_unix_ms)?,
+            record.event_sha256,
+            record.canonical_json
+        ],
+    );
+    match inserted {
+        Ok(_) => Ok(()),
+        Err(rusqlite::Error::SqliteFailure(err, _))
+            if err.code == ErrorCode::ConstraintViolation =>
+        {
+            Err(StoreError::Duplicate(e.event_id.clone()))
+        }
+        Err(err) => Err(backend(err)),
+    }
+}
+
+fn write_bookmark(conn: &Connection, bookmark: &TimelineBookmark) -> Result<(), StoreError> {
+    conn.execute(
+        "DELETE FROM sentinel_bookmarks WHERE channel = ?1",
+        [&bookmark.channel],
+    )
+    .map_err(backend)?;
+    conn.execute(
+        "INSERT INTO sentinel_bookmarks (channel, last_record_id, updated_at_unix_ms)
+             VALUES (?1, ?2, ?3)",
+        params![
+            bookmark.channel,
+            int(bookmark.last_record_id)?,
+            int(bookmark.updated_at_unix_ms)?
+        ],
+    )
+    .map_err(backend)?;
+    Ok(())
+}
+
+impl SqliteSentinelStore {
+    pub fn recent_snapshot_ids(&self) -> Result<Vec<String>, StoreError> {
+        let mut stmt = self.conn.prepare("SELECT snapshot_id FROM sentinel_snapshots ORDER BY observed_at_unix_ms DESC, snapshot_id LIMIT 50").map_err(backend)?;
+        stmt.query_map([], |r| r.get(0))
+            .map_err(backend)?
+            .collect::<Result<_, _>>()
+            .map_err(backend)
+    }
+
+    /// Eventos e cursores do mesmo arquivo ficam visíveis em um só commit.
+    pub fn import_replay(&mut self, events: &[EventEnvelope]) -> Result<Vec<String>, StoreError> {
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(backend)?;
+        let mut gaps = Vec::new();
+        let mut first_seen = BTreeMap::new();
+        let mut bookmarks = BTreeMap::<String, TimelineBookmark>::new();
+        for event in events {
+            let stream = format!("{}:{}:{}", event.source.len(), event.source, event.channel);
+            first_seen.entry(stream.clone()).or_insert(event.record_id);
+            let stored: Option<(String, String)> = tx
+                .query_row(
+                    "SELECT event_sha256, event_json FROM sentinel_events WHERE event_id = ?1",
+                    [&event.event_id],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
+                )
+                .optional()
+                .map_err(backend)?;
+            if let Some((sha, json)) = stored {
+                let mut old = decode_event(sha, json)?.event;
+                old.ingested_at_unix_ms = event.ingested_at_unix_ms;
+                // Lacunas dependem do recorte da exportação.
+                old.quality = event.quality;
+                if old != *event {
+                    return Err(backend(format!(
+                        "observações conflitantes para {}",
+                        event.event_id
+                    )));
+                }
+                continue;
+            }
+            let canonical_json = serde_json::to_string_pretty(event).map_err(backend)?;
+            let record = EventRecord {
+                event: event.clone(),
+                event_sha256: format!("{:x}", Sha256::digest(canonical_json.as_bytes())),
+                canonical_json,
+            };
+            insert_event_row(&tx, &record)?;
+            let bookmark = bookmarks
+                .entry(stream.clone())
+                .or_insert_with(|| TimelineBookmark {
+                    channel: stream,
+                    last_record_id: 0,
+                    updated_at_unix_ms: event.ingested_at_unix_ms,
+                });
+            bookmark.last_record_id = bookmark.last_record_id.max(event.record_id);
+        }
+        for (stream, bookmark) in bookmarks {
+            let old: Option<i64> = tx
+                .query_row(
+                    "SELECT last_record_id FROM sentinel_bookmarks WHERE channel = ?1",
+                    [&bookmark.channel],
+                    |r| r.get(0),
+                )
+                .optional()
+                .map_err(backend)?;
+            if let Some(last) = old.and_then(|v| u64::try_from(v).ok())
+                && let Some(first) = first_seen.get(&stream)
+                && first.saturating_sub(last) > 1
+            {
+                gaps.push(format!(
+                    "lacuna entre o cursor salvo {last} e o registro {first}"
+                ));
+            }
+            if old.is_none_or(|id| bookmark.last_record_id > id as u64) {
+                write_bookmark(&tx, &bookmark)?;
+            }
+        }
+        tx.commit().map_err(backend)?;
+        Ok(gaps)
+    }
 }

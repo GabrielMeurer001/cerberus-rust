@@ -501,9 +501,9 @@ fn t_cli_05_historico_pela_cli() {
     let db = dir.join("historico.sqlite");
     let _ = std::fs::remove_file(&db);
     let zip = dir.join("mod.zip");
-    let bytes = b"PK\x05\x06\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0";
-    std::fs::write(&zip, bytes).unwrap();
-    let sha = format!("{:x}", Sha256::digest(bytes));
+    let bytes = common::zip_of(&[("interno.zip", b"MZ\0\0", common::STORED)]);
+    std::fs::write(&zip, &bytes).unwrap();
+    let sha = format!("{:x}", Sha256::digest(&bytes));
     let (db_s, zip_s) = (db.to_str().unwrap(), zip.to_str().unwrap());
 
     // scan-grava: relatório no stdout e no histórico.
@@ -511,6 +511,35 @@ fn t_cli_05_historico_pela_cli() {
     assert_eq!(code, Some(0), "T-CLI-05/scan-grava");
     let report = ScanReport::from_json(&scanned).unwrap();
 
+    for (args, snapshot, empty) in [
+        (vec![], true, false),
+        (vec!["--after", "0"], false, false),
+        (vec!["--after", "1"], false, true),
+        (vec!["--after", "99"], true, false),
+    ] {
+        let mut command = vec!["history", "graph", db_s, &report.scan_id];
+        command.extend(args);
+        let (code, json) = cerberus(&command);
+        assert_eq!(code, Some(0), "T-CLI-05/grafo-historico");
+        let page: serde_json::Value = serde_json::from_str(&json).unwrap();
+        assert_eq!(page["scan_id"], report.scan_id);
+        assert_eq!(page["snapshot"], snapshot);
+        assert_eq!(page["nodes"].as_array().unwrap().is_empty(), empty);
+        if snapshot && !empty {
+            let labels: Vec<&str> = page["relations"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter_map(|r| r["label"].as_str())
+                .collect();
+            for expected in ["contém", "observado em", "sustenta"] {
+                assert!(
+                    labels.contains(&expected),
+                    "T-CLI-05/relacao-{expected}-presente"
+                );
+            }
+        }
+    }
     // show-devolve-o-mesmo-relatorio
     let (code, shown) = cerberus(&["history", "show", db_s, &report.scan_id]);
     assert_eq!(code, Some(0), "T-CLI-05/show");

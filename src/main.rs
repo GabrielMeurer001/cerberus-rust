@@ -16,6 +16,7 @@ const USAGE: &str = "uso:
       (padrão: rapido. inteligente roda as ferramentas externas só onde a política vê um gatilho;
        completo roda todas; personalizado roda só as de --tools. Ferramentas ficam em shadow)
   cerberus history list <banco.sqlite> [--offset <n>] [--limit <n>]   (padrão: 0, 20)
+  cerberus history graph <banco.sqlite> <scan_id> [--after <seq>]
   cerberus history show <banco.sqlite> <scan_id>
   cerberus history hash <banco.sqlite> <sha256>
   cerberus eval <manifesto.json> [--out <pasta>] [--hashes <lista.json>]... [--rules <regras.yar>]... [--model <modelo.json>]   (padrão: runs/)
@@ -29,7 +30,7 @@ const USAGE: &str = "uso:
   cerberus sentinel inspect <pid>
   cerberus sentinel scan <pid> [--hashes <lista.json>]... [--rules <regras.yar>]... [--model <modelo.json>]
   cerberus sentinel integrity
-  cerberus sentinel replay <eventos-sysmon.xml>
+  cerberus sentinel replay <eventos-sysmon.xml> [--db <sentinel.sqlite>]
   cerberus sandbox-reset   (remove os perfis AppContainer do worker e das ferramentas)";
 
 fn fail(message: &str) -> ExitCode {
@@ -263,6 +264,18 @@ fn main() -> ExitCode {
                     let rows: Vec<_> = reports.iter().map(history::summarize).collect();
                     Ok(Some(pretty(&rows)))
                 })(),
+                ("graph", [scan_id, tail @ ..]) => (|| {
+                    let after = match tail {
+                        [] => None,
+                        ["--after", seq] => {
+                            Some(seq.parse::<usize>().map_err(|_| "cursor inválido")?)
+                        }
+                        _ => return Err(USAGE.into()),
+                    };
+                    history::show(&store, scan_id)
+                        .map(|r| r.map(|r| pretty(&cerberus::domain::graph::replay(&r, after))))
+                        .map_err(|e| e.to_string())
+                })(),
                 ("show", [scan_id]) => history::show(&store, scan_id)
                     .map(|r| r.map(|r| r.to_json()))
                     .map_err(|e| e.to_string()),
@@ -458,18 +471,14 @@ fn main() -> ExitCode {
             println!("{}", pretty(&report));
             ExitCode::SUCCESS
         }
-        ["sentinel", "replay", xml_path] => {
+        ["sentinel", "replay", xml_path, rest @ ..] => {
             let run = || -> Result<String, String> {
-                let xml = std::fs::read_to_string(Path::new(xml_path))
-                    .map_err(|e| format!("{xml_path}: {}", e.kind()))?;
-                let (host_id, boot_id) = sentinel::process::host_identity();
-                let batch = sentinel::timeline::replay_sysmon_xml(&xml, &host_id, boot_id, None)?;
-                let case = sentinel::correlation::build_investigation_case(
-                    "case-replay-1",
-                    None,
-                    &batch.events,
-                    &[],
-                );
+                let db = match rest {
+                    [] => None,
+                    ["--db", db] => Some(Path::new(db)),
+                    _ => return Err(USAGE.into()),
+                };
+                let case = sentinel::replay_export(Path::new(xml_path), db)?;
                 Ok(case.to_json())
             };
             match run() {

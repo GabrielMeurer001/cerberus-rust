@@ -78,7 +78,7 @@ function row(input: RowInput): Row {
   }] : []
   for (const item of evidence) {
     nodes.push({ id: item.evidence_id, subjectId: id, evidenceId: item.evidence_id, kind: 'evidence', label: item.origin })
-    relations.push({ id: id + ':' + item.evidence_id, from: id, to: item.evidence_id, label: 'observado em', origin: item.origin + ' · v' + item.origin_version })
+    relations.push({ id: id + ':' + item.evidence_id, from: item.evidence_id, to: id, label: 'observado em', origin: item.origin + ' · v' + item.origin_version })
     relations.push({ id: item.evidence_id + ':' + finding.finding_id, from: item.evidence_id, to: finding.finding_id, label: 'sustenta', origin: 'Política simulada · v' + policy })
   }
   if (evidence.length) nodes.push({ id: finding.finding_id, subjectId: id, kind: 'finding', label: assessment === 'suspicious' ? 'Suspeito' : 'Ameaça identificada' })

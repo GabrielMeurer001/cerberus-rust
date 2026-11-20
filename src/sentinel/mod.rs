@@ -33,6 +33,12 @@ pub fn capture_snapshot() -> EndpointSnapshot {
     let (mut services, svc_stage, svc_gaps) = collect_services();
     let (mut flows, net_stage, net_gaps) = collect_network_flows(observed_at_unix_ms);
 
+    if !services
+        .iter()
+        .any(|s| s.name.eq_ignore_ascii_case("Sysmon") || s.name.eq_ignore_ascii_case("Sysmon64"))
+    {
+        gaps.push("Sysmon não identificado no inventário de serviços; canal de eventos sem cobertura nesta captura".into());
+    }
     gaps.extend(svc_gaps);
     gaps.extend(net_gaps);
 
@@ -55,6 +61,13 @@ pub fn capture_snapshot() -> EndpointSnapshot {
 /// Inspeciona sob demanda um processo específico pelo PID: anexa `ArtifactRef` (SHA-256, tamanho,
 /// assinatura Authenticode via `WinVerifyTrust` e flag `disk_modified_after_start`) e suas conexões.
 pub fn inspect_pid(pid: u32) -> Result<(ProcessRecord, Vec<NetworkFlow>), String> {
+    inspect_instance(pid, None)
+}
+
+pub fn inspect_instance(
+    pid: u32,
+    expected: Option<&crate::domain::sentinel::ProcessKey>,
+) -> Result<(ProcessRecord, Vec<NetworkFlow>), String> {
     let snapshot = capture_snapshot();
     let mut proc = snapshot
         .processes
@@ -62,6 +75,11 @@ pub fn inspect_pid(pid: u32) -> Result<(ProcessRecord, Vec<NetworkFlow>), String
         .find(|p| p.key.pid == pid)
         .ok_or_else(|| format!("processo PID {pid} não encontrado no snapshot atual"))?;
 
+    if expected.is_some_and(|key| key != &proc.key || key.created_at_unix_ms == 0) {
+        return Err(format!(
+            "instância do PID {pid} mudou ou não pôde ser confirmada"
+        ));
+    }
     if proc.image_path.is_some() {
         match inspect_process_artifact(&proc) {
             Ok(artifact) => proc.artifact = Some(artifact),
@@ -86,7 +104,18 @@ pub fn scan_pid_with(
     engines: &Engines,
     tools: Option<&ToolSet>,
 ) -> Result<(ProcessRecord, ScanReport), String> {
-    let (mut proc, _) = inspect_pid(pid)?;
+    let (proc, _) = inspect_pid(pid)?;
+    scan_inspected(proc, budget, isolation, engines, tools)
+}
+
+pub fn scan_inspected(
+    mut proc: ProcessRecord,
+    budget: Budget,
+    isolation: &Isolation,
+    engines: &Engines,
+    tools: Option<&ToolSet>,
+) -> Result<(ProcessRecord, ScanReport), String> {
+    let pid = proc.key.pid;
     let locator = proc.image_path.clone().ok_or_else(|| {
         format!(
             "PID {pid} ({}) não expõe caminho de executável legível para análise",
@@ -114,4 +143,27 @@ pub fn scan_pid_with(
         }
     }
     Ok((proc, report))
+}
+
+/// Reconstitui o caso do arquivo escolhido. O host que importa nunca vira a origem.
+pub fn replay_export(
+    path: &Path,
+    db: Option<&Path>,
+) -> Result<crate::domain::sentinel::InvestigationCase, String> {
+    use sha2::{Digest, Sha256};
+    let xml = timeline::read_export(path)?;
+    let digest = format!("{:x}", Sha256::digest(xml.as_bytes()));
+    let source = format!("origem-desconhecida-{digest}");
+    let mut batch = timeline::replay_sysmon_xml(&xml, &source, 0, None)?;
+    if let Some(db) = db {
+        let gaps = crate::store::sentinel::SqliteSentinelStore::open(db)
+            .map_err(|e| e.to_string())?
+            .import_replay(&batch.events)
+            .map_err(|e| e.to_string())?;
+        batch.gaps.extend(gaps);
+    }
+    let mut case =
+        correlation::build_investigation_case(&format!("case-{digest}"), None, &batch.events, &[]);
+    case.limitations.extend(batch.gaps);
+    Ok(case)
 }

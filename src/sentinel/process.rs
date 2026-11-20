@@ -757,12 +757,17 @@ pub fn inspect_file_artifact(
     let sha256 = if size <= MAX_ARTIFACT_HASH_BYTES {
         let mut hasher = Sha256::new();
         let mut buf = [0u8; 64 * 1024];
+        let mut total = 0u64;
         loop {
             let n = file
                 .read(&mut buf)
                 .map_err(|e| format!("erro de leitura em {}: {}", path.display(), e.kind()))?;
             if n == 0 {
                 break;
+            }
+            total += n as u64;
+            if total > MAX_ARTIFACT_HASH_BYTES {
+                return Err("arquivo cresceu além do orçamento de hash".into());
             }
             hasher.update(&buf[..n]);
         }

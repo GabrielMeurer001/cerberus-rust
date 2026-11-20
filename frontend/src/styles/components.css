@@ -79,7 +79,7 @@ dl div { display: grid; grid-template-columns: 115px minmax(0, 1fr); gap: 10px; 
 dt { color: var(--dim); }
 dd { overflow-wrap: anywhere; }
 
-.tabs { display: flex; gap: 6px; border-bottom: 2px solid var(--line); }
+.tabs { display: flex; flex-wrap: wrap; gap: 6px; border-bottom: 2px solid var(--line); }
 .tabs button { background: transparent; color: var(--muted); border: 2px solid transparent; border-bottom: 0; padding: 9px 14px; font-family: var(--pixel); font-size: 12px; }
 .tabs button[aria-selected="true"] { color: var(--purple); border-color: var(--line); background: #2f1e29; position: relative; top: 2px; border-bottom: 2px solid #2f1e29; }
 

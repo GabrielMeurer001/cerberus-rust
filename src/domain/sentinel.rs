@@ -223,6 +223,8 @@ pub struct IntegrityReport {
     pub schema_version: String,
     pub report_id: String,
     pub observed_at_unix_ms: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub firewall_service: Option<ProtectionState>,
     pub firewall_domain: ProtectionState,
     pub firewall_private: ProtectionState,
     pub firewall_public: ProtectionState,
@@ -485,9 +487,13 @@ pub fn link_process_tree(processes: &mut [ProcessRecord]) {
         let Some(parent) = by_pid.get(&ppid) else {
             continue;
         };
-        let parent_after_child = parent.created_at_unix_ms > 0
-            && proc.key.created_at_unix_ms > 0
-            && parent.created_at_unix_ms > proc.key.created_at_unix_ms;
+        if parent.created_at_unix_ms == 0 || proc.key.created_at_unix_ms == 0 {
+            proc.gaps.push(format!(
+                "parent_pid {ppid}: horário de criação indisponível para confirmar a instância"
+            ));
+            continue;
+        }
+        let parent_after_child = parent.created_at_unix_ms > proc.key.created_at_unix_ms;
         if !parent_after_child {
             proc.parent_key = Some(parent.clone());
         } else {
@@ -506,6 +512,7 @@ pub fn link_flows_and_services(
 ) {
     let by_pid: HashMap<u32, ProcessKey> = processes
         .iter()
+        .filter(|p| p.key.created_at_unix_ms > 0)
         .map(|p| (p.key.pid, p.key.clone()))
         .collect();
     for flow in flows.iter_mut() {

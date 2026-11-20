@@ -232,6 +232,7 @@ export class SentinelSimulator implements SentinelPort {
       schema_version: SENTINEL_VERSION,
       report_id: 'integrity-sim-01',
       observed_at_unix_ms: SEED_TS,
+      firewall_service: 'active',
       firewall_domain: 'active',
       firewall_private: 'active',
       firewall_public: 'active',
@@ -277,7 +278,7 @@ export class SentinelSimulator implements SentinelPort {
     }
   }
 
-  async sampleCase(): Promise<{ caseData: InvestigationCase; oracleView: OracleCaseView }> {
+  async loadCase(): Promise<{ caseData: InvestigationCase; oracleView: OracleCaseView }> {
     const caseData: InvestigationCase = {
       schema_version: SENTINEL_VERSION,
       case_id: 'case-sim-1432',

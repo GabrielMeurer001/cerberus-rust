@@ -192,15 +192,93 @@ fn main() {
         let deep_page = time(&mut |rng| {
             history::list(&store, rng.below(n_b) as usize, 20).unwrap();
         });
+        let graph_open = time(&mut |rng| {
+            let id = format!("scan-{:08}", rng.below(n_b));
+            let r = history::show(&store, &id).unwrap().unwrap();
+            let page = cerberus::domain::graph::replay(&r, None);
+            assert!(!page.graph.nodes.is_empty());
+        });
+        // Relatório grande (500 objetos, evidências e achados): abertura, projeção e vizinhança 1-hop.
+        let mut big_rng = Rng(SEED ^ 0xB16);
+        let mut big = report(&mut big_rng, 999_999);
+        while big.subjects.len() < 500 {
+            let k = big.subjects.len();
+            let mut s = Subject::new(
+                format!("s{k}"),
+                Some("s0".to_string()),
+                format!("C:\\Jogos\\mods\\grande\\arquivo-{k}.dll"),
+            );
+            s.sha256 = Some(sha(k as u64));
+            s.size = Some(4096);
+            s.format = Format::Pe;
+            s.read_status = ReadStatus::Complete;
+            s.bytes_read = 4096;
+            big.subjects.push(s);
+            big.evidence.push(Evidence {
+                evidence_id: format!("e{k}"),
+                subject_id: format!("s{k}"),
+                origin: "yara-x:regras@bench".into(),
+                origin_version: "bench".into(),
+                category: EvidenceCategory::Observation,
+                description: "sintética".into(),
+                indicator: Some(Indicator::SuspiciousPattern),
+            });
+            big.findings.push(Finding {
+                finding_id: format!("f{k}"),
+                subject_id: format!("s{k}"),
+                policy_version: "0.3.0".into(),
+                assessment: Assessment::Suspicious,
+                engines_applied: vec!["yara-x:regras@bench".into()],
+                evidence_refs: vec![format!("e{k}")],
+                reason: "sintético".into(),
+            });
+        }
+        let big_graph = cerberus::domain::graph::project(&big);
+        let big_project = time(&mut |_| {
+            let g = cerberus::domain::graph::replay(&big, None);
+            assert_eq!(g.graph.nodes.len(), big_graph.nodes.len());
+        });
+        let big_neighborhood = time(&mut |rng| {
+            let target = format!("s{}", rng.below(500));
+            let ids: std::collections::HashSet<&str> = big_graph
+                .nodes
+                .iter()
+                .filter(|n| n.subject_id == target)
+                .map(|n| n.id.as_str())
+                .collect();
+            let mut neighbors = ids.clone();
+            for edge in &big_graph.relations {
+                if ids.contains(edge.from.as_str()) || ids.contains(edge.to.as_str()) {
+                    neighbors.insert(edge.from.as_str());
+                    neighbors.insert(edge.to.as_str());
+                }
+            }
+            let count = big_graph
+                .nodes
+                .iter()
+                .filter(|n| neighbors.contains(n.id.as_str()))
+                .count();
+            assert!(count >= 1);
+        });
         drop(store);
         rounds.push(json!({"round": round, "reopen_ms": reopen_ms,
             "show": quantiles(show), "find_by_sha256": quantiles(by_hash),
             "sightings_per_query": hits as f64 / QUERIES as f64,
-            "list_first_page": quantiles(first_page), "list_random_offset": quantiles(deep_page)}));
+            "list_first_page": quantiles(first_page), "list_random_offset": quantiles(deep_page),
+            "graph_open": quantiles(graph_open), "big_graph_project_500": quantiles(big_project),
+            "big_graph_neighborhood_500": quantiles(big_neighborhood)}));
     }
     // Sanidade: a porta devolve o mesmo que foi gravado.
     let check = SqliteHistory::open(&path).unwrap();
     assert_eq!(check.page(0, 1).unwrap().len(), 1);
+
+    let my_pid = std::process::id();
+    let working_set_bytes = cerberus::sentinel::capture_snapshot()
+        .processes
+        .into_iter()
+        .find(|p| p.key.pid == my_pid)
+        .and_then(|p| p.working_set_bytes)
+        .unwrap_or(0);
 
     let out = json!({
         "experiment": "EXP-02",
@@ -208,6 +286,7 @@ fn main() {
         "engine": format!("SQLite {}", rusqlite::version()),
         "seed": SEED,
         "host": {"os": std::env::consts::OS, "arch": std::env::consts::ARCH},
+        "working_set_bytes": working_set_bytes,
         "scenario_a": a,
         "scenario_b": {"reports": n_b, "objects": objects, "load_total_s": secs,
             "record_scan": quantiles(lat), "disk_bytes": size,

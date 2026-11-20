@@ -154,6 +154,37 @@ Os outros 12 FP são os da rodada 1: os seis PE64 do Heroic e do RivaTuner (tabe
 
 **Risco de superajuste.** Nenhum limiar, regra ou exceção foi ajustado depois de ver estes FPs. Qualquer tratamento futuro dessas classes (PyInstaller, *stubs*, builds de Debug) precisa ser validado numa coleta nova, não nesta.
 
+## Rodada 3 · winget · adiada
+
+**Estado: pulada por decisão do dono em 20/11/2026, para quando ele estiver com internet boa.** Nada foi baixado. Esta seção guarda o plano e a estimativa para retomar sem refazer a medição.
+
+**Para que serve.** Medir os falsos positivos do G1 (PE64 nativo) e do Win32 (PE32 nativo) em cerca de 3.000 aplicativos legítimos e independentes. Hoje esses dois modelos só observam (shadow), porque fora do Windows nenhuma categoria de PE nativo tem volume para o limite de 0,1%. Os binários servem só para avaliar, nunca para treinar.
+
+**O que ela não resolve.** O winget enche a categoria "aplicativos", não a de jogos. Só cerca de 600 dos ~16.400 pacotes têm tag de jogo (`game`, `games`, `gaming`, `emulator`, `launcher`, `modding`, `steam`, `minecraft`, `mod`). Jogos instalados e anticheats continuam sem fonte autorizada com volume. Se passar, a rodada permite uma promoção recortada dos modelos nativos, como a do .NET em DLL, e não uma promoção geral.
+
+**Estimativa de peso.** Medida em 20/11/2026 só com `HEAD` nos URLs dos manifestos (`winget show`), sem baixar instaladores. A amostra foi de ~190 pacotes sorteados do índice local de ~16.400.
+
+| Escopo | Pacotes | Peso estimado |
+| --- | ---: | ---: |
+| Todos | ~16.400 | ~1,3 TB |
+| Instalador até 200 MB | 93% | ~730 GB |
+| Instalador até 100 MB | 78% | ~360 GB |
+| Instalador até 50 MB | 57% (~9.400) | ~115 GB |
+| **Proposta: sorteio de 3.500 até 50 MB, mais os ~600 de jogos** | ~4.100 | **~45 GB mais os de jogos (não medidos)** |
+
+Instalador mediano de 31 MB e médio de 82 MB; 90% têm até 174 MB. Com 100 Mbit/s, a rodada leva de 3 a 5 horas, contando a extração.
+
+**Protocolo, quando for retomada:**
+- sorteio com semente fixa entre os pacotes do índice do winget, só a última versão e só instaladores de até 50 MB;
+- conferir o `InstallerSha256` do manifesto antes de abrir;
+- processar em lotes: baixar, abrir com o 7-Zip numa pasta própria, coletar as features e apagar, para o disco nunca guardar mais que alguns GB;
+- manifesto com ID do pacote, versão, URL, SHA-256 e licença declarada;
+- produto = ID do pacote, autor = publicador;
+- o script segue o modelo de `tools/ml/baixar_amostra_thunderstore.py`;
+- a avaliação é `cerberus-lab eval-game` com as três rodadas juntas.
+
+**Gatilho para retomar:** o dono autoriza o download com internet boa.
+
 ## Conclusões
 
 - **G1 em PE64 nativo fora de jogos está dentro de 0,1%** por arquivo (Windows 0,019%, aplicativos 0,076%). No agregado de 23.470 arquivos, o limite é 0,050%.

@@ -19,6 +19,10 @@ rusqlite = { version = "0.43", default-features = false, features = ["bundled"] 
 # Serialização do contrato (ScanReport). MIT/Apache-2.0. Sem equivalente na std.
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# XML Sysmon com limites e entidades XML padrão (MIT; sem parser XML na std).
+quick-xml = { version = "0.42", features = ["serialize"] }
+# Parser RFC 3339 para horários exportados do Windows (MIT/Apache-2.0; já transitivo).
+time = { version = "0.3", features = ["parsing"] }
 # Leitura de 7z em memória (ADR-013). Apache-2.0, Rust puro; só descompressão (sem `compress`).
 sevenz-rust2 = { version = "0.25", default-features = false, features = ["bzip2", "ppmd"] }
 # SHA-256 de identidade do conteúdo. MIT/Apache-2.0. Sem equivalente na std.
@@ -36,5 +40,13 @@ sevenz-rust2 = { version = "0.25", default-features = false, features = ["compre
 # Só para montar ZIPs sintéticos nos testes; a leitura usa parser próprio (src/parsers/zip.rs).
 zip = { version = "9.7", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 
+# Cada um dos testes de integração vira um binário que liga o yara-x inteiro. Com debuginfo
+# completa, target/debug passava de 40 GB. Backtraces continuam com arquivo e linha do nosso código.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
 [target."cfg(windows)".dependencies]
-windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_Security_Cryptography", "Win32_Security_Cryptography_Catalog", "Win32_Security_Cryptography_Sip", "Win32_Security_Isolation", "Win32_Security_WinTrust", "Win32_System_Com", "Win32_System_JobObjects", "Win32_System_Pipes", "Win32_System_Threading"] }
+windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_Security_Cryptography", "Win32_Security_Cryptography_Catalog", "Win32_Security_Cryptography_Sip", "Win32_Security_Isolation", "Win32_Security_WinTrust", "Win32_System_Com", "Win32_System_JobObjects", "Win32_System_Pipes", "Win32_System_SystemInformation", "Win32_System_Threading"] }

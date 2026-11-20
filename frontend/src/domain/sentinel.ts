@@ -43,6 +43,29 @@ export const confidenceLabels = {
 } as const
 export type RelationConfidence = keyof typeof confidenceLabels
 
+export const relationLabels = {
+  started: 'iniciou',
+  created_file: 'criou arquivo',
+  loaded_image: 'carregou imagem',
+  connected_to: 'conectou a',
+  queried_dns: 'consultou DNS',
+  modified_registry: 'alterou registro',
+  analyzed_by: 'analisado por',
+} as const
+
+export const sentinelStageLabels: Record<string, string> = {
+  process_snapshot: 'Processos',
+  service_inventory: 'Serviços críticos',
+  network_snapshot: 'Rede',
+  sysmon_timeline: 'Timeline Sysmon',
+}
+
+export const baselineChangeLabels = {
+  added: 'Adicionado desde a baseline',
+  modified: 'Modificado desde a baseline',
+  removed: 'Removido desde a baseline',
+} as const
+
 export interface ProcessKey {
   host_id: string
   boot_id: number
@@ -143,6 +166,7 @@ export interface IntegrityReport {
   schema_version: string
   report_id: string
   observed_at_unix_ms: number
+  firewall_service?: ProtectionState
   firewall_domain: ProtectionState
   firewall_private: ProtectionState
   firewall_public: ProtectionState
@@ -208,10 +232,14 @@ export interface OracleCaseView {
 
 export interface SentinelPort {
   captureSnapshot(): Promise<EndpointSnapshot>
-  inspectPid(pid: number): Promise<{ process: ProcessRecord; flows: NetworkFlow[] }>
-  scanPid(pid: number): Promise<{ process: ProcessRecord; report: ScanReport }>
+  inspectPid(pid: number, key: ProcessKey): Promise<{ process: ProcessRecord; flows: NetworkFlow[] }>
+  scanPid(pid: number, key: ProcessKey): Promise<{ process: ProcessRecord; report: ScanReport }>
   collectIntegrity(): Promise<IntegrityReport>
-  sampleCase(): Promise<{ caseData: InvestigationCase; oracleView: OracleCaseView }>
+  verifyComponent?(check: 'sfc' | 'dism'): Promise<ComponentCheck>
+  baseline?(select: boolean): Promise<{ files: number; diffs: BaselineDiffEntry[]; gaps: string[] } | null>
+  listSnapshots?(): Promise<string[]>
+  replay?(): Promise<{ caseData: InvestigationCase; oracleView: OracleCaseView } | null>
+  loadCase(snapshotId: string): Promise<{ caseData: InvestigationCase; oracleView: OracleCaseView }>
 }
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
@@ -265,6 +293,58 @@ export function buildProcessHierarchy(processes: ProcessRecord[]): { record: Pro
   }
 
   return processes.map(record => ({ record, depth: depthOf(record) }))
+}
+
+export type ReviewFact =
+  | { kind: 'signature'; status: string }
+  | { kind: 'disk_modified' }
+  | { kind: 'flow'; flow: NetworkFlow }
+  | { kind: 'startup' }
+  | { kind: 'baseline'; change: BaselineDiffEntry['change'] }
+
+export interface ReviewItem {
+  subject: string
+  context: string
+  pid?: number
+  parentName?: string
+  facts: ReviewFact[]
+}
+
+/** Reúne fatos que o núcleo já observou, na ordem recebida; não pontua nem classifica (ADR-001). */
+export function reviewItems(snapshot: EndpointSnapshot, integrity?: IntegrityReport): ReviewItem[] {
+  const byPid = new Map(snapshot.processes.map(p => [p.key.pid, p]))
+  const items: ReviewItem[] = []
+  for (const proc of snapshot.processes) {
+    const art = proc.artifact
+    if (!art) continue
+    const facts: ReviewFact[] = []
+    if (art.disk_modified_after_start) facts.push({ kind: 'disk_modified' })
+    if (art.signature_status !== 'valid') facts.push({ kind: 'signature', status: art.signature_status ?? 'desconhecida' })
+    if (facts.length === 0) continue
+    for (const flow of snapshot.flows) if (flow.pid === proc.key.pid) facts.push({ kind: 'flow', flow })
+    const parent = proc.parent_key && byPid.get(proc.parent_key.pid)
+    // Só nomeia o pai se for a mesma instância (PID pode ter sido reutilizado).
+    const sameParent = parent && parent.key.created_at_unix_ms === proc.parent_key?.created_at_unix_ms
+    items.push({
+      subject: proc.name,
+      context: art.locator,
+      pid: proc.key.pid,
+      parentName: sameParent ? parent.name : undefined,
+      facts,
+    })
+  }
+  for (const entry of integrity?.startup_entries ?? []) {
+    if (entry.signature_status === 'valid') continue
+    items.push({
+      subject: entry.name,
+      context: entry.location,
+      facts: [{ kind: 'signature', status: entry.signature_status ?? 'desconhecida' }, { kind: 'startup' }],
+    })
+  }
+  for (const diff of integrity?.baseline_diffs ?? []) {
+    items.push({ subject: diff.locator.split(/[\\/]/).pop() || diff.locator, context: diff.locator, facts: [{ kind: 'baseline', change: diff.change }] })
+  }
+  return items
 }
 
 export function filterProcesses(

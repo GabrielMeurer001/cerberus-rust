@@ -31,6 +31,7 @@ pub fn parse_sfc_verify_output(
 
     let (verdict, summary) = if lower.contains("must be an administrator")
         || lower.contains("deve ser um administrador")
+        || lower.contains("precisa ser um administrador")
     {
         (
             IntegrityVerdict::ElevationRequired,
@@ -310,18 +311,85 @@ pub fn collect_integrity_posture() -> IntegrityReport {
     let defender = service_protection_state(&services, "WinDefend", inv_ok);
     let (startup_entries, startup_gaps) = collect_startup_entries();
     gaps.extend(startup_gaps);
+    gaps.push("configuração efetiva dos perfis de firewall não consultada".into());
 
     IntegrityReport {
         schema_version: SENTINEL_SCHEMA_VERSION.to_string(),
         report_id: format!("integrity-{observed_at_unix_ms}"),
         observed_at_unix_ms,
-        firewall_domain: firewall,
-        firewall_private: firewall,
-        firewall_public: firewall,
+        firewall_service: Some(firewall),
+        firewall_domain: ProtectionState::Unknown,
+        firewall_private: ProtectionState::Unknown,
+        firewall_public: ProtectionState::Unknown,
         defender_status: defender,
         components: Vec::new(),
         startup_entries,
         baseline_diffs: Vec::new(),
         gaps,
     }
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Diagnostic {
+    Sfc,
+    Dism,
+}
+
+/// Somente executáveis do diretório de sistema, com argumentos fixos e o token atual.
+#[cfg(windows)]
+pub fn verify_component(check: Diagnostic) -> Result<ComponentCheck, String> {
+    use std::os::windows::process::CommandExt;
+    use std::process::Command;
+    use windows_sys::Win32::System::SystemInformation::GetSystemDirectoryW;
+    static RUNNING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _guard = RUNNING
+        .try_lock()
+        .map_err(|_| "já existe uma verificação em andamento")?;
+    let mut buf = [0u16; 512];
+    // SAFETY: buffer gravável e capacidade em unidades UTF-16, conferida antes da leitura.
+    let len = unsafe { GetSystemDirectoryW(buf.as_mut_ptr(), buf.len() as u32) } as usize;
+    if len == 0 || len >= buf.len() {
+        return Err("diretório do sistema indisponível".into());
+    }
+    let system = std::path::PathBuf::from(String::from_utf16_lossy(&buf[..len]));
+    let (name, args): (_, &[&str]) = match check {
+        Diagnostic::Sfc => ("sfc.exe", &["/verifyonly"]),
+        Diagnostic::Dism => (
+            "dism.exe",
+            &["/English", "/Online", "/Cleanup-Image", "/ScanHealth"],
+        ),
+    };
+    let started = std::time::Instant::now();
+    let out = Command::new(system.join(name))
+        .current_dir(system)
+        .args(args)
+        .creation_flags(0x08000000)
+        .output()
+        .map_err(|e| e.to_string())?;
+    fn decode(bytes: &[u8]) -> String {
+        let (pairs, _) = bytes.as_chunks::<2>();
+        if bytes.starts_with(&[0xff, 0xfe]) || pairs.iter().take(64).any(|c| c[1] == 0) {
+            let words: Vec<_> = pairs.iter().copied().map(u16::from_le_bytes).collect();
+            String::from_utf16_lossy(&words)
+        } else {
+            String::from_utf8_lossy(bytes).into_owned()
+        }
+    }
+    let output = format!("{} {}", decode(&out.stdout), decode(&out.stderr));
+    let duration = started.elapsed().as_millis() as u64;
+    let mut result = match check {
+        Diagnostic::Sfc => parse_sfc_verify_output(out.status.code(), &output, duration),
+        Diagnostic::Dism => parse_dism_scanhealth_output(out.status.code(), &output, duration),
+    };
+    if !out.status.success() && result.verdict == IntegrityVerdict::Intact {
+        result.verdict = IntegrityVerdict::Failed;
+        result.summary = "a verificação terminou com erro".into();
+    }
+    Ok(result)
+}
+
+#[cfg(not(windows))]
+pub fn verify_component(_: Diagnostic) -> Result<ComponentCheck, String> {
+    Err("verificação disponível apenas no Windows".into())
 }

@@ -10,7 +10,7 @@ const { spawn } = require('child_process')
 const { chromium } = require(path.join(__dirname, '..', 'frontend', 'node_modules', '@playwright', 'test'))
 
 const folder = process.argv[2]
-const exe = path.join(__dirname, '..', 'frontend', 'src-tauri', 'target', 'release', 'cerberus-desktop.exe')
+const exe = process.env.CERBERUS_SMOKE_EXE || path.join(__dirname, '..', 'frontend', 'src-tauri', 'target', 'release', 'cerberus-desktop.exe')
 const port = 9333
 const results = []
 const check = (name, ok, detail = '') => { results.push(ok); console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${detail ? ' — ' + detail : ''}`) }
@@ -55,6 +55,49 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
     const call = (cmd, args) => page.evaluate(([c, a]) => window.__TAURI_INTERNALS__.invoke(c, a)
       .then(() => 'ok', e => String(e)), [cmd, args])
     check('history_list liberado', (await call('history_list')) === 'ok')
+    const history = await page.evaluate(async () => {
+      const invoke = window.__TAURI_INTERNALS__.invoke
+      const [row] = await invoke('history_list')
+      const { graph } = await invoke('history_show', { scanId: row.scan_id })
+      const rebuilt = { nodes: [], relations: [] }
+      for (let after = 0; after < graph.watermark; after++) {
+        const delta = await invoke('history_graph', { scanId: row.scan_id, after })
+        if (delta.seq !== after + 1 || delta.snapshot) return false
+        rebuilt.nodes.push(...delta.nodes)
+        rebuilt.relations.push(...delta.relations)
+      }
+      return JSON.stringify(rebuilt.nodes) === JSON.stringify(graph.nodes) &&
+        JSON.stringify(rebuilt.relations) === JSON.stringify(graph.relations)
+    })
+    check('grafo do histórico reconstruído por cursor', history)
+    await page.evaluate(() => { window.location.hash = '/sentinel' })
+    await page.getByRole('button', { name: 'Capturar e salvar snapshot' }).click()
+    await page.getByRole('tab', { name: /Timeline/i }).click({ timeout: 60000 })
+    await page.getByText(/Timeline vazia/).first().waitFor({ timeout: 60000 })
+    const caseHeading = await page.getByRole('heading', { name: /snap-/ }).first().textContent()
+    const snapshotId = caseHeading.match(/(snap-[^\s)]+)/)?.[1]
+    if (!snapshotId) throw new Error('identificador de captura real ausente')
+    await page.reload()
+    await page.getByRole('tab', { name: /Timeline/i }).click()
+    await page.getByLabel(/Reabrir caso/).selectOption(snapshotId)
+    await page.getByRole('heading', { name: new RegExp(snapshotId) }).first().waitFor()
+    check('caso Sentinel reaberto pela captura salva', true)
+    const win01 = await page.evaluate(async () => {
+      const invoke = window.__TAURI_INTERNALS__.invoke
+      const posture = await invoke('sentinel_integrity')
+      const sfc = await invoke('sentinel_verify', { check: 'sfc' })
+      const dism = await invoke('sentinel_verify', { check: 'dism' })
+      const stale = await invoke('sentinel_inspect_pid', {
+        key: { host_id: 'local', boot_id: 1, pid: 999999, created_at_unix_ms: 1 },
+      }).then(() => 'aceitou', e => String(e))
+      return Boolean(posture.firewall_service) &&
+        posture.firewall_domain === 'unknown' &&
+        sfc.verdict === 'elevation_required' &&
+        dism.verdict === 'elevation_required' &&
+        /não encontrado|mudou/.test(stale)
+    })
+    check('postura do firewall, sfc/dism sem elevação e recusa de processo encerrado (WIN-01)', win01)
+
     for (const cmd of ['plugin:dialog|save', 'plugin:dialog|message', 'plugin:fs|read_file']) {
       const answer = await call(cmd, {})
       check(`${cmd} recusado`, /not allowed/.test(answer), answer)

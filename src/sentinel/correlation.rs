@@ -14,11 +14,15 @@ use crate::domain::sentinel::{
 
 fn process_node_id(key: &ProcessKey) -> String {
     if let Some(guid) = &key.process_guid {
-        format!("proc-guid-{guid}")
+        format!("proc-guid-{}:{}-{guid}", key.host_id.len(), key.host_id)
     } else {
         format!(
-            "proc-{}-{}-{}",
-            key.boot_id, key.pid, key.created_at_unix_ms
+            "proc-{}:{}-{}-{}-{}",
+            key.host_id.len(),
+            key.host_id,
+            key.boot_id,
+            key.pid,
+            key.created_at_unix_ms
         )
     }
 }
@@ -393,7 +397,10 @@ pub fn build_investigation_case(
 
                     // Se o IP apareceu numa consulta DNS prévia, vincula com TemporalAssociation
                     // (nunca como causalidade direta, pois CDN/cache pode compartilhar IP).
-                    if let Some((dom_id, dns_ev_id, _)) = dns_ip_associations.get(r_addr) {
+                    if let Some((dom_id, dns_ev_id, ts)) = dns_ip_associations.get(r_addr)
+                        && *ts > 0
+                        && *ts <= evt.observed_at_unix_ms
+                    {
                         edges.push(InvestigationEdge {
                             edge_id: format!("edge-dns-ip-{}-{conn_id}", evt.record_id),
                             from_node: conn_id,
@@ -483,17 +490,39 @@ pub fn build_investigation_case(
                 .or_else(|| {
                     let exe_loc = format!("exe-{}", subj.locator);
                     nodes.contains_key(&exe_loc).then_some(exe_loc)
+                })
+                .or_else(|| {
+                    nodes
+                        .values()
+                        .find(|n| {
+                            n.kind == InvestigationNodeKind::Executable
+                                && n.subject_ref == subj.locator
+                        })
+                        .map(|n| n.node_id.clone())
                 });
 
             if let Some(target_id) = target_node {
+                let hash_match = subj
+                    .sha256
+                    .as_ref()
+                    .is_some_and(|sha| target_id == format!("exe-{sha}"));
+                let basis = if hash_match {
+                    "conteúdo confirmado por SHA-256"
+                } else {
+                    "associação por caminho; identidade do conteúdo desconhecida"
+                };
                 let ev_id = format!("ev-scan-{}-{}", report.scan_id, subj.subject_id);
                 evidence.push(SentinelEvidence {
                     evidence_id: ev_id.clone(),
                     subject_ref: finding_node_id.clone(),
                     kind: "binary_inspector_report".into(),
-                    observed: true,
+                    observed: hash_match,
                     rule_or_model_version: format!("policy:{}", report.policy_version),
-                    confidence: "alta".into(),
+                    confidence: if hash_match {
+                        "alta".into()
+                    } else {
+                        "limitada".into()
+                    },
                     description: finding
                         .map(|f| f.reason.clone())
                         .unwrap_or_else(|| "análise estática concluída".into()),
@@ -504,10 +533,14 @@ pub fn build_investigation_case(
                     from_node: target_id,
                     to_node: finding_node_id,
                     relation: RelationKind::AnalyzedBy,
-                    confidence: RelationConfidence::Observed,
+                    confidence: if hash_match {
+                        RelationConfidence::Observed
+                    } else {
+                        RelationConfidence::TemporalAssociation
+                    },
                     evidence_id: ev_id,
                     observed_at_unix_ms: report.started_unix_ms,
-                    note: "análise estática sob demanda pelo Binary Inspector".into(),
+                    note: basis.into(),
                 });
             }
         }
@@ -552,11 +585,15 @@ pub fn build_investigation_case(
 /// Todos os rótulos oriundos do ambiente passam por `sanitize_for_oracle` e apenas IDs verificáveis
 /// são expostos para citação obrigatória.
 pub fn project_case_for_oracle(case: &InvestigationCase) -> OracleCaseView {
-    let verified_entity_ids = case.nodes.iter().map(|n| n.node_id.clone()).collect();
+    fn oracle_ref(value: &str) -> String {
+        use sha2::{Digest, Sha256};
+        format!("ref-{:x}", Sha256::digest(value.as_bytes()))
+    }
+    let verified_entity_ids = case.nodes.iter().map(|n| oracle_ref(&n.node_id)).collect();
     let verified_evidence_ids = case
         .evidence
         .iter()
-        .map(|e| e.evidence_id.clone())
+        .map(|e| oracle_ref(&e.evidence_id))
         .collect();
     let uncollected_scope = case
         .limitations
@@ -567,18 +604,18 @@ pub fn project_case_for_oracle(case: &InvestigationCase) -> OracleCaseView {
     for edge in &case.edges {
         inert_facts.push(format!(
             "[ref={}] {} --({:?}, {:?})--> {}: {}",
-            edge.evidence_id,
-            edge.from_node,
+            oracle_ref(&edge.evidence_id),
+            oracle_ref(&edge.from_node),
             edge.relation,
             edge.confidence,
-            edge.to_node,
+            oracle_ref(&edge.to_node),
             sanitize_for_oracle(&edge.note)
         ));
     }
     for node in &case.nodes {
         inert_facts.push(format!(
             "[entity={}] ({:?}) label=\"{}\"",
-            node.node_id,
+            oracle_ref(&node.node_id),
             node.kind,
             sanitize_for_oracle(&node.label)
         ));

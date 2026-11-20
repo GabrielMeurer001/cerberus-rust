@@ -200,6 +200,24 @@ fn t_sent_02_coleta_win32_processos_servicos_e_rede() {
         "T-SENT-02/caminho-executavel-preenchido"
     );
 
+    let mut stale_key = me.key.clone();
+    stale_key.created_at_unix_ms -= 1;
+    assert!(
+        cerberus::sentinel::inspect_instance(my_pid, Some(&stale_key)).is_err(),
+        "T-SENT-02/instancia-trocada"
+    );
+    let mut child = std::process::Command::new(std::env::current_exe().unwrap())
+        .arg("--list")
+        .stdout(std::process::Stdio::null())
+        .spawn()
+        .unwrap();
+    let gone = child.id();
+    child.wait().unwrap();
+    assert!(
+        cerberus::sentinel::inspect_instance(gone, Some(&sample_key(gone, 1))).is_err(),
+        "T-SENT-02/instancia-encerrada"
+    );
+
     // Processos protegidos/kernel (PID 0 ou 4) aparecem com estado explícito, nunca omitidos silenciosamente.
     assert!(
         snap.processes.iter().any(|p| matches!(
@@ -645,6 +663,35 @@ fn t_sent_05_integridade_sfc_dism_postura_e_baseline_fim() {
         service_protection_state(&svcs, "mpssvc", false),
         ProtectionState::Unavailable
     );
+    let posture = cerberus::sentinel::integrity::collect_integrity_posture();
+    assert!(posture.firewall_service.is_some());
+    assert_eq!(
+        (
+            posture.firewall_domain,
+            posture.firewall_private,
+            posture.firewall_public
+        ),
+        (
+            ProtectionState::Unknown,
+            ProtectionState::Unknown,
+            ProtectionState::Unknown
+        ),
+        "T-SENT-05/perfis-firewall-desconhecidos-sem-consulta-efetiva"
+    );
+    if std::env::var_os("CI").is_none() {
+        for check in [
+            cerberus::sentinel::integrity::Diagnostic::Sfc,
+            cerberus::sentinel::integrity::Diagnostic::Dism,
+        ] {
+            let res = cerberus::sentinel::integrity::verify_component(check).unwrap();
+            assert_eq!(
+                res.verdict,
+                IntegrityVerdict::ElevationRequired,
+                "T-SENT-05/execucao-real-sem-elevacao: {:?}",
+                res.raw_excerpt
+            );
+        }
+    }
 
     // 4. Baseline seletivo FIM: Added, Modified, Removed.
     let dir = temp_dir("t-sent-05");
@@ -780,6 +827,68 @@ fn t_sent_06_timeline_replay_sysmon_lacunas_e_bookmark() {
     assert_eq!(resumed.events[0].record_id, 105);
     assert_eq!(resumed.events[1].record_id, 106);
 
+    // XML exportado pelo Windows com hora ISO, origem remota, lacuna e retomada idempotente.
+    let xml_first = r#"<Events><Event><System><Provider Name="Microsoft-Windows-Sysmon"/><EventID>1</EventID>
+      <EventRecordID>50</EventRecordID><Computer>remoto</Computer><TimeCreated SystemTime="2023-11-14T22:13:20.1234567Z"/></System>
+      <EventData><Data Name="ProcessId">42</Data><Data Name="Image">A&amp;B.exe</Data></EventData></Event></Events>"#;
+    let xml = r#"<Events><Event><System><Provider Name="Microsoft-Windows-Sysmon"/><EventID>1</EventID>
+      <EventRecordID>50</EventRecordID><Computer>remoto</Computer><TimeCreated SystemTime="2023-11-14T22:13:20.1234567Z"/></System>
+      <EventData><Data Name="ProcessId">42</Data><Data Name="Image">A&amp;B.exe</Data></EventData></Event>
+      <Event><System><Provider Name="Microsoft-Windows-Sysmon"/><EventID>11</EventID>
+      <EventRecordID>53</EventRecordID><Computer>remoto</Computer><TimeCreated SystemTime="2023-11-14T22:13:25.0000000Z"/></System>
+      <EventData><Data Name="ProcessGuid">{R1}</Data><Data Name="ProcessId">42</Data><Data Name="TargetFilename">C:\Temp\mod.dll</Data></EventData></Event></Events>"#;
+    let real = replay_sysmon_xml(xml, "local", 0, None).unwrap();
+    assert_eq!(real.events[0].observed_at_unix_ms, 1_700_000_000_123);
+    assert_eq!(
+        real.events[0].process_key.as_ref().unwrap().host_id,
+        "remoto"
+    );
+    assert_eq!(real.events[0].image_path.as_deref(), Some("A&B.exe"));
+    let dir = temp_dir("t-sent-06-import");
+    let part_xml_path = dir.join("parcial.xml");
+    let full_xml_path = dir.join("completo.xml");
+    std::fs::write(&part_xml_path, xml_first).unwrap();
+    std::fs::write(&full_xml_path, xml).unwrap();
+    let db_resumed = dir.join("replay.sqlite");
+    let db_clean = dir.join("clean.sqlite");
+    // Simula importação interrompida após o primeiro evento e depois repetida com o arquivo completo.
+    cerberus::sentinel::replay_export(&part_xml_path, Some(&db_resumed)).unwrap();
+    let resumed_case =
+        cerberus::sentinel::replay_export(&full_xml_path, Some(&db_resumed)).unwrap();
+    let repeated_case =
+        cerberus::sentinel::replay_export(&full_xml_path, Some(&db_resumed)).unwrap();
+    let clean_case = cerberus::sentinel::replay_export(&full_xml_path, Some(&db_clean)).unwrap();
+    assert_eq!(
+        resumed_case, repeated_case,
+        "T-SENT-06/replay-repetido-igual"
+    );
+    assert_eq!(
+        resumed_case, clean_case,
+        "T-SENT-06/retomada-igual-ao-limpo"
+    );
+    assert!(
+        resumed_case
+            .limitations
+            .iter()
+            .any(|g| g.contains("2 registros ausentes entre EventRecordID 50 e 53")),
+        "T-SENT-06/lacunas-visiveis"
+    );
+    let mut store = SqliteSentinelStore::open(&db_resumed).unwrap();
+    assert_eq!(store.list_events(0, 10).unwrap().len(), 2);
+    let mut conflicting = real.events[0].clone();
+    conflicting.image_path = Some("diferente".into());
+    let mut next = conflicting.clone();
+    next.event_id.push_str("-next");
+    next.record_id += 10;
+    assert!(store.import_replay(&[next, conflicting]).is_err());
+    assert_eq!(
+        store.list_events(0, 10).unwrap().len(),
+        2,
+        "rollback do lote conflitante"
+    );
+    drop(store);
+    std::fs::remove_dir_all(dir).unwrap();
+
     // Entrada truncada não entra em pânico e registra lacuna.
     let truncated = "<Event><System><EventRecordID>200</EventRecordID>";
     let trunc_batch = replay_sysmon_xml(truncated, "host-1", 77, None).unwrap();
@@ -791,16 +900,45 @@ fn t_sent_06_timeline_replay_sysmon_lacunas_e_bookmark() {
 fn t_sent_07_correlacao_grafo_causalidade_e_protecao_oracle() {
     let batch = replay_sysmon_xml(SAMPLE_SYSMON_XML, "host-1", 77, None).unwrap();
 
-    // Relatório do Binary Inspector para o arquivo criado `C:\Games\mod_loader.dll`.
+    // Relatório do Binary Inspector para o arquivo criado `C:\Games\mod_loader.dll` (por caminho)
+    // e para um executável de snapshot com SHA-256 confirmado.
+    let sha_confirmed = "2222222222222222222222222222222222222222222222222222222222222222";
+    let mut proc_with_hash = sample_process(4200, Some(1200), 1_700_000_001_000, "Installer.exe");
+    proc_with_hash.artifact = Some(cerberus::domain::sentinel::ArtifactRef {
+        locator: "C:\\Games\\Installer.exe".into(),
+        observed_at_unix_ms: 1_700_000_001_500,
+        size: Some(1024),
+        sha256: Some(sha_confirmed.into()),
+        signature_status: Some("valid".into()),
+        signer: None,
+        disk_modified_after_start: false,
+        scanner_result_id: Some("scan-mod-1".into()),
+    });
+    let snap = EndpointSnapshot {
+        schema_version: SENTINEL_SCHEMA_VERSION.into(),
+        snapshot_id: "snap-corr-1".into(),
+        observed_at_unix_ms: 1_700_000_001_500,
+        duration_ms: 5,
+        processes: vec![proc_with_hash],
+        services: Vec::new(),
+        flows: Vec::new(),
+        stages: Vec::new(),
+        gaps: Vec::new(),
+    };
+
     let report = cerberus::scan::scan_paths(&[], Budget::default());
     let mut custom_report = report;
     custom_report.scan_id = "scan-mod-1".into();
     let mut subj =
         cerberus::domain::contract::Subject::new("s0", None, "C:\\Games\\mod_loader.dll");
     subj.sha256 = Some("1111111111111111111111111111111111111111111111111111111111111111".into());
+    let mut subj_confirmed =
+        cerberus::domain::contract::Subject::new("s1", None, "C:\\Games\\Installer.exe");
+    subj_confirmed.sha256 = Some(sha_confirmed.into());
     custom_report.subjects.push(subj);
+    custom_report.subjects.push(subj_confirmed);
 
-    let case = build_investigation_case("case-01", None, &batch.events, &[custom_report]);
+    let case = build_investigation_case("case-01", Some(&snap), &batch.events, &[custom_report]);
     assert!(!case.nodes.is_empty());
     assert!(!case.edges.is_empty());
 
@@ -822,12 +960,22 @@ fn t_sent_07_correlacao_grafo_causalidade_e_protecao_oracle() {
         "T-SENT-07/associacao-temporal-dns-ip"
     );
 
-    // O vínculo com o relatório do Binary Inspector está presente.
+    // Coincidência apenas por caminho é TemporalAssociation; SHA-256 confirmado é Observed.
     assert!(
-        case.edges
-            .iter()
-            .any(|e| e.relation == RelationKind::AnalyzedBy),
-        "T-SENT-07/vinculo-com-binary-inspector"
+        case.edges.iter().any(|e| {
+            e.relation == RelationKind::AnalyzedBy
+                && e.confidence == RelationConfidence::TemporalAssociation
+                && e.note.contains("associação por caminho")
+        }),
+        "T-SENT-07/vinculo-por-caminho-associacao-temporal"
+    );
+    assert!(
+        case.edges.iter().any(|e| {
+            e.relation == RelationKind::AnalyzedBy
+                && e.confidence == RelationConfidence::Observed
+                && e.note.contains("confirmado por SHA-256")
+        }),
+        "T-SENT-07/vinculo-por-hash-confirmado"
     );
 
     // Teste de resistência a Prompt Injection no OracleCaseView (LLM-01).

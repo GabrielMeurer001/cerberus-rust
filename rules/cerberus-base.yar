@@ -11,6 +11,7 @@
 
 import "pe"
 import "math"
+import "dotnet"
 
 // Regras de script só valem fora de executáveis: binários de sistema e ferramentas de
 // administração citam essas APIs legitimamente.
@@ -175,4 +176,96 @@ rule CRB_0009_pe_cifrado_com_poucos_imports
             and s.raw_data_size > 16384
             and math.entropy(s.raw_data_offset, s.raw_data_size) >= 7.5
         )
+}
+
+// Mods .NET (H5): assembly que referencia um carregador de mods. Os nomes de tipos e métodos
+// usados ficam no heap #Strings em ASCII; textos do programa ficam no #US em UTF-16 (`wide`).
+// Mod não tem motivo para baixar executável, se instalar no logon, ler credenciais de outros
+// programas ou abrir shell escondido; o resto do assembly .NET comum não é alvo destas regras.
+private rule cerberus_mod_dotnet
+{
+    condition:
+        dotnet.is_dotnet
+        and for any r in dotnet.assembly_refs : (
+            r.name == "BepInEx" or r.name == "BepInEx.Core" or r.name == "BepInEx.Unity.Mono"
+            or r.name == "BepInEx.Unity.IL2CPP" or r.name == "BepInEx.Preloader"
+            or r.name == "MelonLoader" or r.name == "0Harmony"
+        )
+}
+
+rule CRB_0010_mod_baixa_e_executa
+{
+    meta:
+        id = "CRB-0010"
+        description = "mod .NET baixa arquivo da internet, cita executável e inicia processo"
+        false_positives = "gerenciadores de mods que atualizam ferramentas externas"
+    strings:
+        $d1 = "DownloadFile" ascii
+        $d2 = "DownloadData" ascii
+        $d3 = "GetByteArrayAsync" ascii
+        $p1 = "ProcessStartInfo" ascii
+        $p2 = "Process" ascii fullword
+        $exe = ".exe" nocase wide
+    condition:
+        // Baixar texto (DownloadString) e abrir a página do mod no navegador é comum: só conta
+        // download para arquivo ou bytes, junto de processo e de um nome de executável.
+        cerberus_mod_dotnet and any of ($d*) and any of ($p*) and $exe
+}
+
+rule CRB_0011_mod_persistencia
+{
+    meta:
+        id = "CRB-0011"
+        description = "mod .NET grava inicialização automática no logon (Run, tarefa agendada ou pasta Inicializar)"
+        false_positives = "utilitários que se oferecem para iniciar com o Windows"
+    strings:
+        $run = "\\CurrentVersion\\Run" nocase wide
+        $set = "SetValue" ascii
+        $task = "schtasks" nocase wide
+        $startup = "\\Start Menu\\Programs\\Startup" nocase wide
+    condition:
+        cerberus_mod_dotnet and (($run and $set) or $task or $startup)
+}
+
+rule CRB_0012_mod_credenciais_e_envio
+{
+    meta:
+        id = "CRB-0012"
+        description = "mod .NET cita arquivo de credenciais de outro programa e envia dados pela rede"
+        false_positives = "ferramentas de backup de contas, raras em mods"
+    strings:
+        $s1 = "Local Storage\\leveldb" nocase wide
+        $s2 = "Login Data" nocase wide
+        $s3 = "loginusers.vdf" nocase wide
+        $s4 = "Telegram Desktop" nocase wide
+        $s5 = "Electrum\\wallets" nocase wide
+        $s6 = "nkbihfbeogaeaoehlefnkodbefgpgknn" nocase wide
+        $s7 = "\\Exodus\\" nocase wide
+        $n1 = "UploadFile" ascii
+        $n2 = "UploadData" ascii
+        $n3 = "UploadString" ascii
+        $n4 = "UploadValues" ascii
+        $n5 = "PostAsync" ascii
+        $hook = /(discord(app)?\.com\/api\/webhooks\/|api\.telegram\.org\/bot)/ nocase wide
+    condition:
+        cerberus_mod_dotnet and any of ($s*) and (any of ($n*) or $hook)
+}
+
+rule CRB_0013_mod_shell_oculto
+{
+    meta:
+        id = "CRB-0013"
+        description = "mod .NET abre PowerShell ou cmd escondido, codificado ou mexendo no Defender"
+        false_positives = "mods que chamam scripts de manutenção sem janela"
+    strings:
+        $ps = "powershell" nocase wide
+        $cmd = "cmd.exe" nocase wide
+        $h1 = "-WindowStyle Hidden" nocase wide
+        $h2 = "-w hidden" nocase wide
+        $h3 = "-EncodedCommand" nocase wide
+        $h4 = "Add-MpPreference" nocase wide
+        $h5 = "Set-MpPreference" nocase wide
+        $nowin = "set_CreateNoWindow" ascii
+    condition:
+        cerberus_mod_dotnet and (($ps and (any of ($h*) or $nowin)) or ($cmd and any of ($h*)))
 }

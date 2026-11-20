@@ -3,7 +3,7 @@ id: EXP-02
 title: Benchmark de persistência operacional
 status: vigente
 owner: arquitetura
-updated: 2026-11-18
+updated: 2026-11-20
 ---
 
 # Benchmark de persistência operacional
@@ -53,6 +53,19 @@ Outras observações:
 - **Custo do `--history`.** No caso típico, o histórico acrescenta cerca de 1,4 ms ao `scan`, que custa 42 ms por arquivo (3%). No p95 acrescenta de 12 a 19 ms.
 - **A busca por hash estourava o orçamento por desenho, não por engine.** A primeira versão devolvia o relatório inteiro de cada análise onde o hash aparece e decodificava e conferia o JSON de cada uma, a cerca de 0,8 ms por análise. A porta passou a devolver ocorrências (`sightings`), lidas num JOIN estrutural sobre `subjects` e `findings` (permitido pelo ADR-001); a avaliação volta como foi gravada. O caso de uso passou a recusar dois achados para o mesmo objeto, para o JOIN não ser ambíguo. A paridade com a memória continua no T-HIST-01. A nova rodada, só com o cenário B, está em [history-sqlite-f35-busca-estrutural.json](baselines/EXP-02/history-sqlite-f35-busca-estrutural.json). A carga também exagera: com 50 mil hashes para 2,1 milhões de objetos, cada hash aparece 42 vezes, bem mais que num histórico real.
 - **Nenhuma métrica aponta para trocar o SQLite.** Com a correção, todo o orçamento é cumprido. redb e Fjall continuam fora.
+
+## Projeção e vizinhança do grafo sobre o JSON canônico (2026-11-20)
+
+Medição adicionada ao `examples/history_bench.rs` (`5` rodadas × `1.000` consultas em `--release`, Windows build `26200.9974`, SQLite `3.54.1`) para decidir se vale materializar tabelas de nós e arestas ([ADR-003](../08-ADRs/ADR-003-Persistencia-e-Grafo.md)):
+
+| Métrica | Orçamento | Medido (5 rodadas × 1.000) | Status |
+| --- | --- | --- | --- |
+| Abrir análise do SQLite + projetar grafo (`graph_open`), p50 / p95 | ≤ 5 ms (p95) | p50 de **0,018 a 0,022 ms**; p95 de **0,091 a 0,143 ms** | dentro |
+| Projetar relatório grande (`500` objetos, `1.500` nós, `1.499` arestas), p50 / p95 | ≤ 5 ms (p95) | p50 de **0,610 a 0,631 ms**; p95 de **0,707 a 1,165 ms** | dentro |
+| Consulta de vizinhança 1-hop em relatório grande (`1.500` nós, `1.499` arestas), p50 / p95 | ≤ 5 ms (p95) | p50 de **0,058 a 0,059 ms**; p95 de **0,064 a 0,096 ms** | dentro |
+| Working Set do processo durante o benchmark | — | **9,20 MiB** (`9.650.176` B) | dentro |
+
+**Conclusão.** A projeção em memória a partir do `report_json` canônico mais a tabela `graph_cursors` (esquema v2) fica mais de `4×` abaixo do teto interativo de `5 ms` mesmo em relatórios de `500` objetos (`1.500` nós), dispensando tabelas materializadas de nós e arestas nesta fase.
 
 **Não medido.** Cache frio (exige administrador), CPU e I/O por cenário, 1 milhão de análises, `scan --history` ponta a ponta no ledger, queda de energia, disco cheio, restore e migração. O `DB-02` segue parcial.
 

@@ -173,9 +173,9 @@ fn t_yara_02_regras_invalidas_recusadas_e_casamentos_limitados() {
 }
 
 const BASE_RULES: &str = include_str!("../rules/cerberus-base.yar");
-const BASE_IDS: [&str; 9] = [
+const BASE_IDS: [&str; 13] = [
     "CRB_0001", "CRB_0002", "CRB_0003", "CRB_0004", "CRB_0005", "CRB_0006", "CRB_0007", "CRB_0008",
-    "CRB_0009",
+    "CRB_0009", "CRB_0010", "CRB_0011", "CRB_0012", "CRB_0013",
 ];
 
 /// PE mínimo com a seção `.text` renomeada e `raw` bytes de dados a partir de 0x200.
@@ -272,5 +272,68 @@ fn t_yara_03_pacote_base_casa_so_onde_deve() {
                 "T-YARA-03/{name}: descrição da regra"
             );
         }
+    }
+}
+
+/// Regras do pacote base que casaram, na ordem de `BASE_IDS`.
+fn base_hits(set: &RuleSet, bytes: &[u8]) -> Vec<&'static str> {
+    let out = analyze_with(set, bytes);
+    BASE_IDS
+        .iter()
+        .copied()
+        .filter(|id| out.evidence.iter().any(|e| e.description.contains(id)))
+        .collect()
+}
+
+#[test]
+fn t_yara_04_regras_de_mods_dotnet_exigem_loader_e_combinacao() {
+    let set = rules(&[BASE_RULES]).expect("pacote base compila");
+    // Assemblies compilados por tools/gerar_fixtures_dotnet.ps1: sem ponto de entrada, nunca
+    // executados, com domínios .invalid e caminhos inexistentes.
+    macro_rules! fixture {
+        ($name:literal) => {
+            include_bytes!(concat!("fixtures/dotnet/", $name, ".dll")).as_slice()
+        };
+    }
+    // (caso, assembly, regras esperadas)
+    let cases: [(&str, &[u8], Vec<&str>); 8] = [
+        (
+            "crb-0010-baixa-e-executa",
+            fixture!("mod_baixa_executa"),
+            vec!["CRB_0010"],
+        ),
+        (
+            "crb-0011-persistencia-run",
+            fixture!("mod_persistencia"),
+            vec!["CRB_0011"],
+        ),
+        (
+            "crb-0012-credenciais-e-envio",
+            fixture!("mod_credenciais"),
+            vec!["CRB_0012"],
+        ),
+        (
+            "crb-0013-powershell-oculto",
+            fixture!("mod_shell_oculto"),
+            vec!["CRB_0013"],
+        ),
+        // Negativos: mod que consulta versão, abre a página e grava configuração.
+        ("mod-comum", fixture!("mod_benigno"), vec![]),
+        // Mesmo código do CRB-0010 sem referência a carregador de mods.
+        (
+            "dotnet-sem-loader",
+            fixture!("ferramenta_sem_loader"),
+            vec![],
+        ),
+        ("stub-do-loader", fixture!("BepInEx"), vec![]),
+        // Os mesmos traços como texto solto, fora de um assembly .NET.
+        (
+            "texto-com-os-tracos",
+            b"BepInEx DownloadFile ProcessStartInfo atualizacao.exe".as_slice(),
+            vec![],
+        ),
+    ];
+    for (name, bytes, expected) in cases {
+        assert_eq!(base_hits(&set, bytes), expected, "T-YARA-04/{name}");
     }
 }

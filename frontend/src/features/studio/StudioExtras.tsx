@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { Cat, Cpu, Shield, Star } from 'lucide-react'
 import type { StudioDocument } from '../../domain/studio'
-import { CAT_PROFILES, PixelMascot, getCatProfile } from '../../ui/PixelMascot'
 
 const icons = new Map([
   ['cat', Cat],
@@ -21,24 +20,18 @@ export function Identity({
   const Icon = icons.get(p.icon ?? 'cat') ?? Cat
   return (
     <div className="studio-identity">
-      <div className="studio-mark" style={{ borderColor: p.color ?? 'var(--accent)' }}>
-        <PixelMascot catId={getCatProfile(p.mascot).id} size={72} decorative />
-        <Icon size={16} aria-hidden="true" />
-      </div>
+      <figure className="studio-mark" style={{ borderColor: p.color ?? 'var(--accent)' }}>
+        <figcaption>Como aparece em Nova análise</figcaption>
+        <span className="studio-mark-chip">
+          <span className="studio-swatch" style={{ background: p.color ?? 'var(--accent)' }} aria-hidden="true" />
+          <Icon size={18} aria-hidden="true" />
+          <strong>{p.name || 'Sem nome'}</strong>
+        </span>
+      </figure>
       <div className="studio-fields">
         <label>
           Nome de exibição
           <input value={p.name} maxLength={120} onChange={(e) => change({ ...p, name: e.target.value })} />
-        </label>
-        <label>
-          Mascote
-          <select value={p.mascot ?? 'momo'} onChange={(e) => change({ ...p, mascot: e.target.value })}>
-            {CAT_PROFILES.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
         </label>
         <label>
           Descrição

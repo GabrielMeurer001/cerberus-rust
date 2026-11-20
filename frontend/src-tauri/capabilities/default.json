@@ -9,7 +9,13 @@
     "allow-scan-files",
     "allow-history-list",
     "allow-history-show",
+    "allow-history-graph",
     "allow-sentinel-snapshot",
+    "allow-sentinel-case",
+    "allow-sentinel-list",
+    "allow-sentinel-replay",
+    "allow-sentinel-verify",
+    "allow-sentinel-baseline",
     "allow-sentinel-inspect-pid",
     "allow-sentinel-scan-pid",
     "allow-sentinel-integrity"

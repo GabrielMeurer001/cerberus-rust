@@ -36,7 +36,6 @@ import {
   type StudioDocument,
 } from '../../domain/studio'
 import { Badge, Banner, Loading, Modal, PageHeading } from '../../ui/primitives'
-import { PixelMascot } from '../../ui/PixelMascot'
 import { ConfigFields } from './ConfigFields'
 import { PipelineEditor } from './PipelineEditor'
 import { ScientificPanel } from './ScientificPanel'
@@ -157,6 +156,7 @@ export function StudioPage({ section, source }: { section?: string; source: Repo
   }, [])
   const area = areas.find((a) => a.kind === section)
   const active = workspace?.items.find((r) => keyOf(r.doc) === workspace.active)
+  const activePreview = workspace && active ? profilePreview(workspace.items, active.doc) : null
   return (
     <div className="studio">
       <PageHeading
@@ -195,7 +195,27 @@ export function StudioPage({ section, source }: { section?: string; source: Repo
                     Gerenciar perfis <ArrowUpRight size={16} />
                   </a>
                 </div>
-                <PixelMascot catId="nori" size={120} decorative />
+                {activePreview && (
+                  <div className="studio-chain">
+                    <h3>Composição do perfil</h3>
+                    <ol>
+                      {activePreview.selected.map((r, i) => (
+                        <li key={i}>
+                          {r.doc.presentation.name} <span className="mono">r{r.doc.revision}</span>
+                        </li>
+                      ))}
+                    </ol>
+                    <p>
+                      Orçamento:{' '}
+                      <strong className="mono">
+                        {String(activePreview.selected.find((r) => r.doc.kind === 'resources')?.doc.spec.ram_mib ?? '—')} MiB
+                      </strong>
+                    </p>
+                    {activePreview.issues.map((s, i) => (
+                      <p key={i} className="studio-chain-issue">{s}</p>
+                    ))}
+                  </div>
+                )}
               </section>
               <div className="studio-grid">
                 {areas.map((a) => (
@@ -387,7 +407,7 @@ function Editor({
           <fieldset disabled>
             <legend>Medição registrada</legend>
             <p>
-              Para mudar a população, a configuração ou os resultados, importe uma nova medição. O nome e o mascote
+              Para mudar a população, a configuração ou os resultados, importe uma nova medição. O nome e a aparência
               podem ser editados.
             </p>
             <ConfigFields doc={draft} items={workspace.items} change={setSpec} />

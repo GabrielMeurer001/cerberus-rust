@@ -324,7 +324,7 @@ fn t_hist_02_esquema_sqlite_so_estrutural_e_abertura_recusa_banco_alheio() {
     tables.sort_unstable();
     assert_eq!(
         tables,
-        ["evidence", "findings", "scans", "subjects"],
+        ["evidence", "findings", "graph_cursors", "scans", "subjects"],
         "T-HIST-02/objetos-instalados"
     );
     for (kind, name, _) in &objects {
@@ -507,6 +507,11 @@ fn t_hist_03_queda_do_processo_deixa_lote_inteiro_ou_nada() {
         };
         let expected_scans = i64::from(wait_commit);
         assert_eq!(
+            count(&conn, "graph_cursors"),
+            expected_scans,
+            "T-HIST-03/cursor-atomico"
+        );
+        assert_eq!(
             count(&conn, "scans"),
             expected_scans,
             "T-HIST-03/{name}: análises"
@@ -528,6 +533,11 @@ fn t_hist_03_queda_do_processo_deixa_lote_inteiro_ou_nada() {
         );
 
         if wait_commit {
+            // Recria a forma v1 apenas na fixture e verifica a migração com dados.
+            drop(store);
+            conn.execute_batch("DROP TABLE graph_cursors; PRAGMA user_version = 1")
+                .unwrap();
+            store = SqliteHistory::open(&path).unwrap();
             // projecao-confere-com-json: as colunas são cópia fiel dos campos do JSON gravado.
             let stored = store
                 .get("scan-grande")
