@@ -21,7 +21,7 @@ const USAGE: &str = "uso:
   cerberus history show <banco.sqlite> <scan_id>
   cerberus history hash <banco.sqlite> <sha256>
   cerberus history clear <banco.sqlite> --yes   (apaga todas as análises e regrava o arquivo)
-  cerberus eval <manifesto.json> [--out <pasta>] [--hashes <lista.json>]... [--rules <regras.yar>]... [--model <modelo.json>]   (padrão: runs/)
+  cerberus eval <manifesto.json> [--out <pasta>] [--hashes <lista.json>]... [--rules <regras.yar>]... [--model <modelo.json>] [--history <banco.sqlite>]   (padrão: runs/; --history mede a gravação no histórico junto)
   cerberus eval compare <rodada-antes.json> <rodada-depois.json>
   cerberus eval import <banco-de-engenharia.sqlite> <rodada.json>...   (separado do histórico)
   cerberus corpus init <pasta> [--label benign|malicious|synthetic] [--origin <texto>] [--out <manifesto.json>] [--depth <n>]
@@ -431,17 +431,26 @@ fn main() -> ExitCode {
         }
         ["eval", rest @ ..] => {
             let run = || -> Result<(eval::RunRecord, std::path::PathBuf), String> {
-                let (positional, options) =
-                    split_options(rest, &["--out", "--hashes", "--rules", "--model"])?;
+                let (positional, options) = split_options(
+                    rest,
+                    &["--out", "--hashes", "--rules", "--model", "--history"],
+                )?;
                 let [manifest] = positional.as_slice() else {
                     return Err(USAGE.to_string());
                 };
                 let out = values(&options, "--out").last().copied().unwrap_or("runs");
+                let mut store = match values(&options, "--history").last() {
+                    Some(db) => {
+                        Some(SqliteHistory::open(Path::new(db)).map_err(|e| e.to_string())?)
+                    }
+                    None => None,
+                };
                 let record = eval::run(
                     Path::new(manifest),
                     Budget::default(),
                     &isolation()?,
                     &engines(&options)?,
+                    store.as_mut(),
                 )?;
                 let path = eval::save(&record, Path::new(out))?;
                 Ok((record, path))

@@ -37,6 +37,10 @@ jobs:
         shell: pwsh
         run: ./tools/package_release.ps1 -Out dist
 
+      - name: Conferir o pacote (arquivos, somas, SBOMs, CLI)
+        shell: pwsh
+        run: ./tools/verificar_pacote.ps1 -Pacote dist
+
       # O GitHub só grava atestação em repositório público (ou de organização). Enquanto o
       # repositório for privado, o passo é pulado e o resumo registra o motivo.
       - name: Atestação indisponível (repositório privado)

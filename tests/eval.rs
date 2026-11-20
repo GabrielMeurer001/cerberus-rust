@@ -134,6 +134,7 @@ fn t_eval_01_compare_aponta_exatamente_os_casos_que_mudaram() {
             Budget::default(),
             &Isolation::InProcess,
             &Engines::default(),
+            None,
         )
         .unwrap_or_else(|e| panic!("T-EVAL-01/{name}: {e}"));
         let b = eval::run(
@@ -141,6 +142,7 @@ fn t_eval_01_compare_aponta_exatamente_os_casos_que_mudaram() {
             Budget::default(),
             &Isolation::InProcess,
             &Engines::default(),
+            None,
         )
         .unwrap_or_else(|e| panic!("T-EVAL-01/{name}: {e}"));
         let cmp = eval::compare(&a, &b);
@@ -180,6 +182,7 @@ fn t_eval_01_compare_aponta_exatamente_os_casos_que_mudaram() {
         Budget::default(),
         &Isolation::InProcess,
         &Engines::default(),
+        None,
     )
     .unwrap();
     let mut memory_only = base.clone();
@@ -319,6 +322,7 @@ fn t_eval_03_rodadas_no_banco_de_engenharia_espelham_o_json() {
             Budget::default(),
             &Isolation::InProcess,
             &Engines::default(),
+            None,
         )
         .unwrap()
     };
@@ -471,5 +475,40 @@ fn t_eval_03_rodadas_no_banco_de_engenharia_espelham_o_json() {
     assert!(
         eval::stored_runs(&LedgerDb::open(&db_path).unwrap()).is_err(),
         "T-EVAL-03/rodada-corrompida"
+    );
+}
+
+#[test]
+fn t_eval_04_history_grava_cada_caso_dentro_do_tempo_medido() {
+    let dir = std::env::temp_dir().join(format!("cerberus-t-eval-04-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let db = dir.join("historico.sqlite");
+    let mut store = cerberus::store::sqlite::SqliteHistory::open(&db).unwrap();
+    let record = eval::run(
+        &write_manifest(&dir, "casos.json", base_cases()),
+        Budget::default(),
+        &Isolation::InProcess,
+        &Engines::default(),
+        Some(&mut store),
+    )
+    .unwrap();
+    // um-por-caso: cada caso vira uma análise no histórico, sem colidir id no mesmo milissegundo.
+    let saved = cerberus::history::list(&store, 0, 100).unwrap();
+    assert_eq!(saved.len(), record.cases.len(), "T-EVAL-04/um-por-caso");
+    // sem-history-nada-gravado: o modo padrão continua sem tocar em banco.
+    let before = std::fs::metadata(&db).unwrap().len();
+    eval::run(
+        &write_manifest(&dir, "casos2.json", base_cases()),
+        Budget::default(),
+        &Isolation::InProcess,
+        &Engines::default(),
+        None,
+    )
+    .unwrap();
+    assert_eq!(
+        std::fs::metadata(&db).unwrap().len(),
+        before,
+        "T-EVAL-04/sem-history"
     );
 }

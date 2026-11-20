@@ -70,3 +70,17 @@ Medição adicionada ao `examples/history_bench.rs` (`5` rodadas × `1.000` cons
 **Não medido.** Cache frio (exige administrador), CPU e I/O por cenário, 1 milhão de análises, `scan --history` ponta a ponta no ledger, queda de energia, disco cheio, restore e migração. O `DB-02` segue parcial.
 
 Antes do benchmark, fixe orçamento de recursos e tempo a partir da fatia F1/F3. Use SQLite como referência. A regra provisória para migrar exige ganho ≥ 20% na métrica de gargalo previamente eleita, com intervalo de confiança do ganho excluindo zero, sem violar orçamento ou gates de integridade. Inclua esforço de migração, manutenção de índices, restore, compactação, licença e distribuição no parecer. Se nenhum mecanismo cumprir o orçamento, reavalie lote, índices, volume e escopo antes de introduzir múltiplos stores. **Baseline e resultados pendentes.**
+
+## `scan --history` de ponta a ponta (PERF-01, 2026-11-20)
+
+`cerberus eval --history` grava cada caso no histórico dentro do tempo medido, como faz `scan --history`. A rodada usou o corpus do EXP-09 (1.886 PEs de jogos), build release, regras base com lista de hashes vazia (a configuração do desktop) e rodadas alternadas, com a máquina sem outras cargas.
+
+| Rodada | p50 | p95 | máximo | total |
+| --- | --- | --- | --- | --- |
+| sem histórico (fria, descartada) | 44,7 ms | 181,2 ms | 710 ms | 125,9 s |
+| sem histórico | 36,1 ms | 95,7 ms | 456 ms | 85,3 s |
+| com histórico 1 | 37,2 ms | 103,6 ms | 522 ms | 91,0 s |
+| com histórico 2 | 37,2 ms | 102,3 ms | 534 ms | 90,5 s |
+
+O histórico custa de 7% a 8% no p95 e 6% no total, dentro dos 15% do PERF-01. O banco ficou com 38,5 MiB para 1.886 relatórios. Só houve uma rodada quente sem histórico, e o pico de RAM com histórico não foi medido.
+
