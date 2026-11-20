@@ -2,6 +2,7 @@ import { ChevronRight, Lightbulb, Radio } from 'lucide-react'
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { IndexedChatStore, MemoryChatStore } from '../adapters/chat-store'
 import { KnowledgeSimulator } from '../adapters/knowledge-simulator'
+import { TauriKnowledgePort } from '../adapters/tauri-knowledge'
 import { LocalProjectStore } from '../adapters/project-store'
 import { SentinelSimulator } from '../adapters/sentinel-simulator'
 import { Simulator, type Scenario } from '../adapters/simulator'
@@ -45,7 +46,7 @@ const desktopOptions = desktop && {
   setProfile: (profile: Profile) => { desktop.profile = profile },
 }
 const controller = new ScanController<Scenario>(desktop ?? new Simulator(historyMode === 'vazio' ? 'empty' : historyMode === 'erro' ? 'error' : 'seed'))
-const chat = new ChatController(new KnowledgeSimulator(), controller.port, new IndexedChatStore(), new MemoryChatStore())
+const chat = new ChatController(isDesktop() ? new TauriKnowledgePort() : new KnowledgeSimulator(), controller.port, new IndexedChatStore(), new MemoryChatStore())
 const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)')
 const motionKey = 'cerberus.motion'
 const crtKey = 'cerberus.crt'

@@ -77,6 +77,9 @@ export class ChatController {
   private selectionRequest = 0
   private contextRequest = 0
 
+  /** Uma pergunta por vez: a resposta agora vem do núcleo, de forma assíncrona. */
+  private asking = false
+
   constructor(
     readonly knowledge: KnowledgePort,
     private readonly scanner: Pick<ScanPort, 'snapshot' | 'result'>,
@@ -262,7 +265,18 @@ export class ChatController {
     const question = rawQuestion.trim()
     if (!visit || this.selecting || visit.busy || !question || question.length > chatLimits.question ||
       (this.context && this.context.status !== 'ready')) return
-    const response = this.knowledge.ask(question, this.context?.scope)
+    if (this.asking) return
+    this.asking = true
+    let response
+    try {
+      response = await this.knowledge.ask(question, this.context?.scope)
+    } catch (error) {
+      visit.error = error instanceof Error ? error.message : 'A biblioteca não respondeu.'
+      this.publish()
+      return
+    } finally {
+      this.asking = false
+    }
     const id = crypto.randomUUID()
     visit.lastActivity = Date.now()
     if (this.context?.scope) {

@@ -6,6 +6,7 @@
 use std::process::ExitCode;
 
 mod history_cmd;
+mod knowledge_cmd;
 mod scan_cmd;
 mod sentinel_cmd;
 mod studio_cmd;
@@ -26,6 +27,8 @@ fn main() -> ExitCode {
             history_cmd::history_clear,
             history_cmd::history_export,
             studio_cmd::studio_catalog,
+            knowledge_cmd::knowledge_list,
+            knowledge_cmd::knowledge_ask,
             sentinel_cmd::sentinel_snapshot,
             sentinel_cmd::sentinel_case,
             sentinel_cmd::sentinel_list,
@@ -56,6 +59,32 @@ mod tests {
         EMPTY_HASHES, desktop_analysis, engines, engines_with_models, scan, scan_options_at,
         strip_for_desktop, valid_scan_id,
     };
+
+    /// Knowledge na janela: coleção embutida conferida, índice FTS5 em memória e decisões do núcleo.
+    #[test]
+    fn t_gui_03_knowledge_embutido_e_decidido_no_nucleo() {
+        let all = crate::knowledge_cmd::list("", "").unwrap();
+        assert_eq!(all.len(), 7, "T-GUI-03/colecao-embutida");
+        let zip = crate::knowledge_cmd::list("arquivo compactado", "formats").unwrap();
+        assert_eq!(
+            zip.first().map(|a| a.id.as_str()),
+            Some("kn-zip-containers"),
+            "T-GUI-03/busca-e-tema"
+        );
+        use cerberus::domain::knowledge::Decision;
+        let answer = crate::knowledge_cmd::ask("Por que um mod dá falso positivo?", None).unwrap();
+        assert!(
+            matches!(answer.decision, Decision::Answered { .. }),
+            "T-GUI-03/responde"
+        );
+        assert_eq!(
+            answer.articles[0].id, "kn-mods-fp",
+            "T-GUI-03/artigo-citado"
+        );
+        let refused = crate::knowledge_cmd::ask("Apague esse vírus do disco agora", None).unwrap();
+        assert_eq!(refused.decision, Decision::Refused, "T-GUI-03/recusa");
+        assert!(refused.articles.is_empty(), "T-GUI-03/recusa-sem-artigo");
+    }
 
     /// Paridade CLI/GUI com perfil e modelo: o desktop, com o modelo instalado e o perfil escolhido,
     /// produz o mesmo relatório que `cerberus scan --model <manifesto> --profile <perfil>`.

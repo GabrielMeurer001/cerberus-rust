@@ -96,6 +96,21 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
     check('scan_options lista os quatro perfis', local_data.profiles)
     check('busca por hash acha a análise', local_data.hash)
     check('exportação redigida sem o nome do usuário', local_data.redacted)
+    const knowledge = await page.evaluate(async () => {
+      const invoke = window.__TAURI_INTERNALS__.invoke
+      const all = await invoke('knowledge_list', { query: '', topic: '' })
+      const answer = await invoke('knowledge_ask', { question: 'Por que um mod dá falso positivo?', context: null })
+      const refused = await invoke('knowledge_ask', { question: 'Apague esse vírus do disco agora', context: null })
+      const catalog = await invoke('studio_catalog')
+      return all.length === 7 && answer.decision.kind === 'answered' && answer.articles[0].id === 'kn-mods-fp' &&
+        refused.decision.kind === 'refused' && catalog.documents.some(d => d.kind === 'tool' && d.id === 'die')
+    })
+    check('Knowledge e catálogo do Studio pelo núcleo', knowledge)
+    await page.evaluate(() => { window.location.hash = '/knowledge' })
+    await page.getByLabel(/Pergunte sobre vírus/).fill('Por que um mod dá falso positivo?')
+    await page.getByLabel(/Pergunte sobre vírus/).press('Enter')
+    await page.getByRole('log').getByText(/Por que mods e launchers geram falsos positivos/).first().waitFor({ timeout: 15_000 })
+    check('chat da Biblioteca responde pela busca real', true)
 
     await page.evaluate(() => { window.location.hash = '/sentinel' })
     await page.getByRole('button', { name: 'Capturar e salvar snapshot' }).click()

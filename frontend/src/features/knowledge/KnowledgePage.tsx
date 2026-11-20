@@ -2,7 +2,7 @@ import { BookOpen, History, PanelRightClose, PanelRightOpen, Plus, Search, Send 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { chatLimits, type ChatFont } from '../../domain/chat'
 import { fileName, type HistoryEntry, type Packet } from '../../domain/contracts'
-import { layerLabels, topicLabels, type Citation, type KnowledgeTopic } from '../../domain/knowledge'
+import { layerLabels, topicLabels, type Citation, type KnowledgeArticle, type KnowledgeTopic } from '../../domain/knowledge'
 import type { ChatController } from '../../state/chat-controller'
 import { Empty, PageHeading, PanelTitle, Tabs, Badge } from '../../ui/primitives'
 import { getCatProfile, PixelMascot, type CatId } from '../../ui/PixelMascot'
@@ -29,7 +29,14 @@ export function KnowledgePage({ history, currentPacket, chat, font, catId = 'mom
   const [historyOpen, setHistoryOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [topic, setTopic] = useState<KnowledgeTopic | ''>('')
-  const articles = useMemo(() => chat.knowledge.listArticles(query, topic), [chat, query, topic])
+  const [articles, setArticles] = useState<KnowledgeArticle[]>([])
+  const [library, setLibrary] = useState<KnowledgeArticle[]>([])
+  useEffect(() => {
+    let live = true
+    void chat.knowledge.listArticles(query, topic).then(found => { if (live) setArticles(found) }).catch(() => { if (live) setArticles([]) })
+    return () => { live = false }
+  }, [chat, query, topic])
+  useEffect(() => { void chat.knowledge.listArticles().then(setLibrary).catch(() => setLibrary([])) }, [chat])
   const [selectedArticle, setSelectedArticle] = useState<{ id: string; version: string }>()
   const activeArticle = articles.find(article => article.id === selectedArticle?.id && article.version === selectedArticle.version) ?? articles[0]
   const inputRef = useRef<HTMLInputElement>(null)
@@ -70,7 +77,7 @@ export function KnowledgePage({ history, currentPacket, chat, font, catId = 'mom
 
   return <>
     <PageHeading title="Biblioteca & Chat" action={<>
-      <Badge tone="purple">Prévia: busca por palavras-chave, sem IA</Badge>
+      <Badge tone="purple">Prévia: busca local na coleção oficial, sem IA</Badge>
       <button type="button" className="button secondary compact knowledge-library-toggle"
         onClick={() => { setLibraryOpen(!libraryOpen); if (libraryOpen) setMobileTab('kn-chat') }}
         aria-expanded={libraryOpen}>
@@ -137,7 +144,7 @@ export function KnowledgePage({ history, currentPacket, chat, font, catId = 'mom
           {view.loading
             ? <p className="muted">Carregando conversa…</p>
             : <ChatMessages exchanges={view.exchanges} catName={cat.name} catId={cat.id}
-                articles={chat.knowledge.listArticles()} onCitation={openCitation} />}
+                articles={library} onCitation={openCitation} />}
         </div>
         <form className="chat-composer" onSubmit={event => { event.preventDefault(); void chat.send(view.draft) }}>
           <label className="sr-only" htmlFor="knowledge-chat-input">Pergunte sobre vírus, arquivos ou resultados</label>

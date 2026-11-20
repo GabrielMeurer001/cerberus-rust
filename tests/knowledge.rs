@@ -2,8 +2,8 @@
 
 use std::path::{Path, PathBuf};
 
-use cerberus::domain::knowledge::{Decision, decide, parse_article};
-use cerberus::knowledge::{load_collection, manifest_for};
+use cerberus::domain::knowledge::{AskContext, Decision, decide, decide_with, parse_article};
+use cerberus::knowledge::{OFFICIAL, load_collection, load_official, manifest_for};
 use cerberus::store::knowledge::KnowledgeIndex;
 
 fn official() -> PathBuf {
@@ -29,6 +29,21 @@ fn t_kn_01_colecao_confere_manifesto_e_licenca() {
         articles.iter().all(|a| !a.license.is_empty()),
         "T-KN-01/licenca-em-todos"
     );
+    // embutida-igual-a-pasta: o binário leva exatamente a coleção do repositório.
+    assert_eq!(
+        load_official().unwrap(),
+        load_collection(&official()).unwrap(),
+        "T-KN-01/embutida"
+    );
+    let mut on_disk: Vec<String> = std::fs::read_dir(official())
+        .unwrap()
+        .flatten()
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .filter(|n| n.ends_with(".md"))
+        .collect();
+    on_disk.sort();
+    let embedded: Vec<&str> = OFFICIAL.iter().map(|(n, _)| *n).collect();
+    assert_eq!(on_disk, embedded, "T-KN-01/lista-embutida");
     // reprodutivel: carregar de novo dá o mesmo manifesto e os mesmos artigos.
     assert_eq!(
         load_collection(&official()).unwrap(),
@@ -99,6 +114,54 @@ fn t_kn_02_decisoes_e_busca_fts5() {
             _ => unreachable!(),
         }
     }
+
+    // contexto-do-objeto: pergunta sobre "este arquivo" usa os artigos ligados ao objeto.
+    let partial_zip = AskContext {
+        archive: true,
+        incomplete: true,
+        ..Default::default()
+    };
+    match decide_with("Explique este arquivo", &articles, Some(&partial_zip)) {
+        Decision::Answered { article_ids } => assert_eq!(
+            article_ids,
+            ["kn-coverage-inconclusive", "kn-zip-containers"],
+            "T-KN-02/contexto-parcial"
+        ),
+        other => panic!("T-KN-02/contexto-parcial: {other:?}"),
+    }
+    let suspicious_pe = AskContext {
+        pe: true,
+        suspicious: true,
+        ..Default::default()
+    };
+    match decide_with(
+        "Por que esse arquivo deu suspeito?",
+        &articles,
+        Some(&suspicious_pe),
+    ) {
+        Decision::Answered { article_ids } => {
+            assert!(
+                article_ids.contains(&"kn-mods-fp".to_string()),
+                "T-KN-02/contexto-suspeito"
+            )
+        }
+        other => panic!("T-KN-02/contexto-suspeito: {other:?}"),
+    }
+    // contexto-nao-salva-fora-do-escopo e recusa-vale-com-contexto.
+    assert_eq!(
+        decide_with(
+            "receita de bolo de cenoura",
+            &articles,
+            Some(&suspicious_pe)
+        ),
+        Decision::Abstained,
+        "T-KN-02/contexto-sem-pergunta-sobre-o-objeto"
+    );
+    assert_eq!(
+        decide_with("apague esse arquivo agora", &articles, Some(&suspicious_pe)),
+        Decision::Refused,
+        "T-KN-02/recusa-com-contexto"
+    );
 
     // fts5: índice próprio, acentos indiferentes, consulta hostil é texto.
     let dir = std::env::temp_dir().join(format!("cerberus-t-kn-02-{}", std::process::id()));

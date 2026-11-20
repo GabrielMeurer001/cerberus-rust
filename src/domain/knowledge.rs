@@ -162,8 +162,44 @@ fn has_word(text: &str, words: &[&str]) -> bool {
         .any(|w| words.contains(&w))
 }
 
+/// O que importa do objeto que o usuário autorizou como contexto (ADR-007): só fatos do relatório.
+#[derive(Deserialize, Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct AskContext {
+    pub pe: bool,
+    pub archive: bool,
+    /// Leitura incompleta ou avaliação inconclusiva.
+    pub incomplete: bool,
+    /// Avaliação suspeita ou item em revisão.
+    pub suspicious: bool,
+}
+
+/// Artigos ligados ao objeto: falso positivo, cobertura, PE e contêiner (a mesma ligação do
+/// protótipo, agora decidida no núcleo).
+fn contextual_ids(ctx: &AskContext) -> Vec<&'static str> {
+    let mut ids = Vec::new();
+    if ctx.suspicious {
+        ids.push("kn-mods-fp");
+    }
+    if ctx.incomplete {
+        ids.push("kn-coverage-inconclusive");
+    }
+    if ctx.pe {
+        ids.push("kn-pe-imports");
+    }
+    if ctx.archive {
+        ids.push("kn-zip-containers");
+    }
+    ids
+}
+
 /// Decide a resposta a uma pergunta com a coleção dada. A interface só apresenta.
 pub fn decide(question: &str, articles: &[Article]) -> Decision {
+    decide_with(question, articles, None)
+}
+
+/// Como `decide`, considerando o objeto autorizado: pergunta sobre "este arquivo" usa os artigos
+/// ligados a ele antes dos do ranking, e não se abstém só porque os termos são genéricos.
+pub fn decide_with(question: &str, articles: &[Article], ctx: Option<&AskContext>) -> Decision {
     let query = normalize(question.trim());
     let action = has_word(
         &query,
@@ -195,14 +231,50 @@ pub fn decide(question: &str, articles: &[Article]) -> Decision {
         .collect();
     // Estável: empate fica na ordem da coleção.
     ranked.sort_by_key(|r| std::cmp::Reverse(r.0));
-    if ranked.is_empty() {
+    let contextual: Vec<&str> = ctx.map(contextual_ids).unwrap_or_default();
+    let about_selected = ctx.is_some()
+        && (has_word(
+            &query,
+            &[
+                "este",
+                "esse",
+                "arquivo",
+                "objeto",
+                "analise",
+                "varredura",
+                "achado",
+                "suspeito",
+                "ameaca",
+                "lacuna",
+                "explica",
+                "explique",
+            ],
+        ) || query.contains("por que"));
+    if ranked.is_empty() && !about_selected {
+        return Decision::Abstained;
+    }
+    let exists = |id: &str| articles.iter().any(|a| a.id == id);
+    let mut chosen: Vec<String> = Vec::new();
+    let push = |id: &str, chosen: &mut Vec<String>| {
+        if chosen.len() < MAX_CITATIONS && exists(id) && !chosen.iter().any(|c| c == id) {
+            chosen.push(id.to_string());
+        }
+    };
+    if about_selected {
+        for id in &contextual {
+            push(id, &mut chosen);
+        }
+    }
+    for (_, a) in &ranked {
+        push(&a.id, &mut chosen);
+    }
+    for id in &contextual {
+        push(id, &mut chosen);
+    }
+    if chosen.is_empty() {
         return Decision::Abstained;
     }
     Decision::Answered {
-        article_ids: ranked
-            .iter()
-            .take(MAX_CITATIONS)
-            .map(|(_, a)| a.id.clone())
-            .collect(),
+        article_ids: chosen,
     }
 }

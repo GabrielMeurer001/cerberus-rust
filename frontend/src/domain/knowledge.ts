@@ -64,7 +64,18 @@ export interface AskResponse {
   suggestions: string[]
 }
 
+/** Decisão sobre uma pergunta. No desktop vem do núcleo Rust (ADR-001). */
+export type Decision = { kind: 'refused' } | { kind: 'abstained' } | { kind: 'answered'; article_ids: string[] }
+
+/** Fatos do objeto autorizado que a decisão usa (ADR-007). */
+export interface AskContext {
+  pe: boolean
+  archive: boolean
+  incomplete: boolean
+  suspicious: boolean
+}
+
 export interface KnowledgePort {
-  listArticles(query?: string, topic?: KnowledgeTopic | ''): KnowledgeArticle[]
-  ask(question: string, scope?: AskScope): AskResponse
+  listArticles(query?: string, topic?: KnowledgeTopic | ''): Promise<KnowledgeArticle[]>
+  ask(question: string, scope?: AskScope): Promise<AskResponse>
 }

@@ -10,6 +10,8 @@ fn main() {
         "history_clear",
         "history_export",
         "studio_catalog",
+        "knowledge_list",
+        "knowledge_ask",
         "scan_options",
         "sentinel_snapshot",
         "sentinel_case",
