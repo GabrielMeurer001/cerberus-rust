@@ -9,7 +9,22 @@ use super::contract::{
 
 /// 0.5.0: `ml_score` do classificador estático é registrado e nunca decide (shadow, ADR-015).
 /// 0.6.0: roteador do perfil inteligente (ADR-018); escolhe etapas, nunca muda a avaliação.
-pub const POLICY_VERSION: &str = "0.6.0";
+/// 0.7.0: o modelo .NET validado no `GAME-01` decide até suspeito em DLL .NET (ADR-015).
+pub const POLICY_VERSION: &str = "0.7.0";
+
+/// Boosters que podem decidir, cada um travado pelo SHA-256 que passou no `GAME-01` (EXP-09,
+/// rodada 2). Retreino muda o hash e volta ao shadow até nova validação.
+pub const VALIDATED_ML: [&str; 1] = ["lightgbm:ember2024-dotnet-lgbm@023ec91b8a42"];
+
+/// O score deste booster decide para este objeto? Só em DLL .NET: mods são DLLs .NET, e o
+/// recorte teve 0 FP em 26.487 DLLs (3.173 pacotes de mods); o único FP .NET foi um executável.
+pub fn ml_decides(subject: &Subject, origin: &str) -> bool {
+    VALIDATED_ML.contains(&origin)
+        && subject
+            .pe
+            .as_ref()
+            .is_some_and(|pe| pe.is_dotnet && pe.is_dll)
+}
 
 /// Total de funções importadas até o qual um PE nativo conta como "poucos imports": típico de
 /// executável empacotado, que resolve o resto em tempo de execução.
@@ -112,55 +127,59 @@ pub fn assess(subject: &Subject, engines_applied: &[String], evidence: &[Evidenc
     // vira contexto. Padrão malicioso e suspeito comum nunca são rebaixados (ADR-012).
     let signed = with(&[Indicator::ValidSignature]).is_some();
     let packing = with(&[Indicator::PackingPattern]);
-    let (assessment, reason) = if let Some(bad) =
-        with(&[Indicator::KnownMalicious, Indicator::MaliciousPattern])
-    {
-        (
-            Assessment::ThreatIdentified,
-            format!("{}{coverage}", bad.description),
-        )
-    } else if let Some(odd) = with(&[Indicator::SuspiciousPattern]).or(packing.filter(|_| !signed))
-    {
-        (
-            Assessment::Suspicious,
-            format!("{}{coverage}", odd.description),
-        )
-    } else if subject.read_status != ReadStatus::Complete {
-        (
-            Assessment::Inconclusive,
-            format!(
-                "leitura {:?}: cobertura incompleta e nenhuma evidência forte",
-                subject.read_status
-            ),
-        )
-    } else if engines_applied.is_empty() {
-        (
-            Assessment::Inconclusive,
-            "nenhum motor de detecção aplicado ao objeto".to_string(),
-        )
-    } else if !missing.is_empty() {
-        (
-            Assessment::Inconclusive,
-            format!(
-                "plano mínimo incompleto: falta {}; aplicado: {}",
-                missing.join(", "),
-                engines_applied.join(", ")
-            ),
-        )
-    } else {
-        let note = if packing.is_some() {
-            "; empacotamento tratado como contexto: assinatura válida"
+    let ml = own.iter().find(|e| {
+        e.indicator == Some(Indicator::MlAboveThreshold) && ml_decides(subject, &e.origin)
+    });
+    let (assessment, reason) =
+        if let Some(bad) = with(&[Indicator::KnownMalicious, Indicator::MaliciousPattern]) {
+            (
+                Assessment::ThreatIdentified,
+                format!("{}{coverage}", bad.description),
+            )
+        } else if let Some(odd) = with(&[Indicator::SuspiciousPattern])
+            .or(packing.filter(|_| !signed))
+            .or(ml)
+        {
+            (
+                Assessment::Suspicious,
+                format!("{}{coverage}", odd.description),
+            )
+        } else if subject.read_status != ReadStatus::Complete {
+            (
+                Assessment::Inconclusive,
+                format!(
+                    "leitura {:?}: cobertura incompleta e nenhuma evidência forte",
+                    subject.read_status
+                ),
+            )
+        } else if engines_applied.is_empty() {
+            (
+                Assessment::Inconclusive,
+                "nenhum motor de detecção aplicado ao objeto".to_string(),
+            )
+        } else if !missing.is_empty() {
+            (
+                Assessment::Inconclusive,
+                format!(
+                    "plano mínimo incompleto: falta {}; aplicado: {}",
+                    missing.join(", "),
+                    engines_applied.join(", ")
+                ),
+            )
         } else {
-            ""
+            let note = if packing.is_some() {
+                "; empacotamento tratado como contexto: assinatura válida"
+            } else {
+                ""
+            };
+            (
+                Assessment::NoEvidenceDetected,
+                format!(
+                    "plano mínimo satisfeito com motores: {}{note}",
+                    engines_applied.join(", ")
+                ),
+            )
         };
-        (
-            Assessment::NoEvidenceDetected,
-            format!(
-                "plano mínimo satisfeito com motores: {}{note}",
-                engines_applied.join(", ")
-            ),
-        )
-    };
 
     Finding {
         finding_id: format!("finding-{}", subject.subject_id),

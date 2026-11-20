@@ -1,6 +1,6 @@
-//! Classificador estático LightGBM em modo shadow (ADR-015). Avalia, no núcleo, o vetor EMBER v3
-//! que o worker extraiu de cada PE. O score vira evidência de inferência que a política registra e
-//! não usa para decidir. Puro: quem lê os arquivos do modelo é `scan::load_model`.
+//! Classificador estático LightGBM (ADR-015). Avalia, no núcleo, o vetor EMBER v3 que o worker
+//! extraiu de cada PE. O score vira evidência de inferência; a política decide se ela pesa
+//! (`policy::ml_decides`) e, fora do recorte validado, só a registra (shadow). Puro: quem lê os arquivos do modelo é `scan::load_model`.
 //!
 //! O modelo é o formato texto do LightGBM (`booster.save_model`) mais um manifesto JSON com nome,
 //! limiar, versão do esquema de features e SHA-256 do arquivo do modelo.
@@ -11,6 +11,7 @@ use sha2::{Digest, Sha256};
 use crate::TOOL_VERSION;
 use crate::domain::budget::FeatureVector;
 use crate::domain::contract::{Evidence, EvidenceCategory, Format, Indicator, Subject};
+use crate::domain::policy::ml_decides;
 use crate::parsers::pe_features::{DIM, FEATURE_SCHEMA_VERSION, MISSING};
 
 pub const ENGINE: &str = "lightgbm";
@@ -333,20 +334,32 @@ impl Model {
                         b.id.clone(),
                         EvidenceCategory::Inference,
                         format!(
-                            "classificador estático (shadow): score {p:.3}{}, {}; não entra na avaliação",
+                            "classificador estático{}: score {p:.3}{}, {}{}",
+                            if ml_decides(s, &b.id) {
+                                ""
+                            } else {
+                                " (shadow)"
+                            },
                             b.calibrated(p)
                                 .map(|c| format!(" (probabilidade calibrada {c:.3})"))
                                 .unwrap_or_default(),
                             match (b.band(p), b.review_threshold) {
                                 (Band::Above, _) => format!("acima do limiar {:.3}", b.threshold),
-                                (Band::Review, Some(r)) => format!(
-                                    "na faixa de revisão ({r:.3} a {:.3})",
-                                    b.threshold
-                                ),
+                                (Band::Review, Some(r)) =>
+                                    format!("na faixa de revisão ({r:.3} a {:.3})", b.threshold),
                                 _ => format!("abaixo do limiar {:.3}", b.threshold),
+                            },
+                            if ml_decides(s, &b.id) {
+                                "; modelo validado para DLL .NET (GAME-01)"
+                            } else {
+                                "; não entra na avaliação"
                             }
                         ),
-                        Some(Indicator::MlScore),
+                        Some(if b.band(p) == Band::Above {
+                            Indicator::MlAboveThreshold
+                        } else {
+                            Indicator::MlScore
+                        }),
                     ),
                 };
                 Evidence {

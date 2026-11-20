@@ -2,7 +2,7 @@
 
 use cerberus::domain::contract::*;
 use cerberus::domain::policy::{
-    FEW_IMPORTS, MlSignal, assess, deep_analysis_trigger, propagate_to_containers,
+    FEW_IMPORTS, MlSignal, VALIDATED_ML, assess, deep_analysis_trigger, propagate_to_containers,
 };
 
 fn subject_with(id: &str, parent: Option<&str>, status: ReadStatus) -> Subject {
@@ -317,6 +317,81 @@ fn t_pol_03_score_do_classificador_nao_decide_em_shadow() {
         assert!(
             finding.evidence_refs.contains(&"e-ml".to_string()),
             "T-POL-03: {name}: score fora das referências"
+        );
+    }
+}
+
+#[test]
+fn t_pol_05_modelo_validado_decide_ate_suspeito_so_em_dll_dotnet() {
+    let plan = vec!["hash-list:l@1".to_string(), "yara-x:regras@1".to_string()];
+    let pe = |dotnet: bool, dll: bool| {
+        let mut s = subject(ReadStatus::Complete);
+        s.pe = Some(PeInfo {
+            is_dotnet: dotnet,
+            is_dll: dll,
+            ..PeInfo::default()
+        });
+        s
+    };
+    let ml = |indicator: Indicator, origin: &str| Evidence {
+        origin: origin.into(),
+        category: EvidenceCategory::Inference,
+        ..evidence("e-ml", "s0", Some(indicator))
+    };
+    let validated = VALIDATED_ML[0];
+    let retrained = "lightgbm:ember2024-dotnet-lgbm@000000000000";
+    let bad = evidence("e-bad", "s0", Some(Indicator::MaliciousPattern));
+    // (caso, objeto, evidências, avaliação esperada)
+    let cases: [(&str, Subject, Vec<Evidence>, Assessment); 7] = [
+        (
+            "DLL .NET acima do limiar no booster validado",
+            pe(true, true),
+            vec![ml(Indicator::MlAboveThreshold, validated)],
+            Assessment::Suspicious,
+        ),
+        (
+            "DLL .NET abaixo do limiar",
+            pe(true, true),
+            vec![ml(Indicator::MlScore, validated)],
+            Assessment::NoEvidenceDetected,
+        ),
+        (
+            "executável .NET fica em shadow",
+            pe(true, false),
+            vec![ml(Indicator::MlAboveThreshold, validated)],
+            Assessment::NoEvidenceDetected,
+        ),
+        (
+            "DLL nativa fica em shadow",
+            pe(false, true),
+            vec![ml(Indicator::MlAboveThreshold, validated)],
+            Assessment::NoEvidenceDetected,
+        ),
+        (
+            "booster com outro SHA-256 fica em shadow",
+            pe(true, true),
+            vec![ml(Indicator::MlAboveThreshold, retrained)],
+            Assessment::NoEvidenceDetected,
+        ),
+        (
+            "PE não lido fica em shadow",
+            subject(ReadStatus::Complete),
+            vec![ml(Indicator::MlAboveThreshold, validated)],
+            Assessment::NoEvidenceDetected,
+        ),
+        (
+            "nunca passa de suspeito nem rebaixa regra maliciosa",
+            pe(true, true),
+            vec![ml(Indicator::MlAboveThreshold, validated), bad],
+            Assessment::ThreatIdentified,
+        ),
+    ];
+    for (name, s, ev, want) in cases {
+        let finding = assess(&s, &plan, &ev);
+        assert_eq!(finding.assessment, want, "T-POL-05: {name}");
+        assert!(
+            finding.evidence_refs.contains(&"e-ml".to_string()),
+            "T-POL-05: {name}: score fora das referências"
         );
     }
 }

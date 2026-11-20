@@ -150,6 +150,8 @@ As regras não sinalizam os PyInstaller do Heroic que o G1 sinaliza. Os 13 incon
 
 Os outros 12 FP são os da rodada 1: os seis PE64 do Heroic e do RivaTuner (tabela acima), três do AutoHotkey (PE32, um deles assinado), o desinstalador NSIS do Unity, o `usvfs_proxy_x86.exe` do MO2 e o `hydra-epic-process.exe` do EXP-11.
 
+**Decisão do dono (20/11/2026).** O booster .NET passa a decidir até suspeito em DLL .NET, o recorte que o núcleo consegue reconhecer e que cobre os mods. Nas duas rodadas, DLLs .NET tiveram 0 FP em 26.487 arquivos (4.113 grupos); o único FP .NET é um executável. Executáveis .NET e PEs nativos continuam em shadow. As regras estão no [ADR-015](../08-ADRs/ADR-015-Classificador-Estatico.md). Com a política 0.7.0, a regressão do `cerberus eval` não mudou nenhuma avaliação nos corpora do EXP-05 (3.157 arquivos) e do EXP-09 (1.886 PEs).
+
 **Risco de superajuste.** Nenhum limiar, regra ou exceção foi ajustado depois de ver estes FPs. Qualquer tratamento futuro dessas classes (PyInstaller, *stubs*, builds de Debug) precisa ser validado numa coleta nova, não nesta.
 
 ## Conclusões
@@ -159,7 +161,7 @@ Os outros 12 FP são os da rodada 1: os seis PE64 do Heroic e do RivaTuner (tabe
 - **PyInstaller sem assinatura é a classe de FP a tratar** antes de o ML sair do shadow. Os caminhos são o roteador da H3, que reconhece o empacotador pelo DiE e trata o score do PE externo como pouco confiável, e a análise do conteúdo empacotado. Baixar o limiar não resolve: os scores passam de 0,99.
 - **Rodada 2: o modelo .NET passa o `GAME-01` em mods.** São 3.175 pacotes independentes, 0 FP e limite de 0,094%. É o único domínio de software de jogos com volume suficiente. Mods nativos são raros (25 de 3.184 pacotes), e um deles é FP do G1; a categoria inteira, somando os domínios, falha por esse caso (0,149%).
 - **Categorias de jogos nativos continuam insuficientes.** Launchers, jogos, anticheats, emuladores e engines têm de 2 a 14 grupos. Uma máquina e as releases oficiais não chegam a cerca de 3.000 produtos; isso pede outra fonte, não mais arquivos.
-- **O ML continua em shadow**, sem efeito em veredito. O resultado não muda nenhuma avaliação entregue ao usuário.
+- **Fora das DLLs .NET, o ML continua em shadow**, sem efeito em veredito. O resultado não muda nenhuma avaliação entregue ao usuário.
 - **As regras de produção ficam em 0 de 1.886.** O número sustenta o `DET-02` em software de jogos, mas com poucos grupos: 33 grupos dão limite de 8,7%.
 - **Achado de cobertura, já corrigido:** diretórios de exceções e TLS inválidos derrubavam a estrutura de PEs legítimos de launchers. Como o leitor ignora essas tabelas, que não usa, os 6 casos foram recuperados. Os 7 parciais restantes passam do orçamento de parsing de 64 MiB, que é um limite deliberado.
 

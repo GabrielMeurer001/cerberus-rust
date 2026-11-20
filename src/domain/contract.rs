@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 /// Versão do esquema do relatório. Mudança de major exige suporte explícito ou erro recuperável.
-pub const SCHEMA_VERSION: &str = "0.9.0";
+pub const SCHEMA_VERSION: &str = "0.10.0";
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -63,8 +63,12 @@ pub enum Indicator {
     PackingPattern,
     /// Assinatura Authenticode válida verificada no núcleo; contexto, nunca veredito (desde 0.6.0).
     ValidSignature,
-    /// Score do classificador estático (ADR-015). Em shadow: registrado, nunca decide (desde 0.8.0).
+    /// Score do classificador estático abaixo do limiar operacional, ou de qualquer score até
+    /// 0.9.0 (ADR-015). Registrado, nunca decide (desde 0.8.0).
     MlScore,
+    /// Score do classificador no limiar operacional ou acima (desde 0.10.0). Decide até
+    /// `Suspicious` só no recorte que a política validou (`policy::ml_decides`); fora dele, shadow.
+    MlAboveThreshold,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]

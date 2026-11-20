@@ -368,7 +368,12 @@ fn t_inf_06_score_no_worker_nao_muda_a_avaliacao() {
     let scored: Vec<&str> = after
         .evidence
         .iter()
-        .filter(|e| e.indicator == Some(Indicator::MlScore))
+        .filter(|e| {
+            matches!(
+                e.indicator,
+                Some(Indicator::MlScore | Indicator::MlAboveThreshold)
+            )
+        })
         .map(|e| e.subject_id.as_str())
         .collect();
     assert_eq!(
