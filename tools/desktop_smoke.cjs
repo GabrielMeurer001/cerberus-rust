@@ -192,10 +192,10 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
     await sampler
     check('rede por processo: o Cerberus só fala com loopback (SEC-02)', net.samples >= 3 && net.own.size === 0,
       `${net.samples} amostras, ${net.flows} conexões da árvore${net.own.size ? '; fora: ' + [...net.own].join(', ') : ''}`)
-    // shortcut: o runtime WebView2 abre conexão com a Microsoft ~2,5 s após abrir, sem ação do usuário e apesar
-    // dos argumentos de desligar rede; fica FAIL até o mantenedor decidir (ADR-014, SEC-02).
-    check('rede por processo: o runtime WebView2 só fala com loopback (SEC-02)', net.webview.size === 0,
-      net.webview.size ? 'fora: ' + [...net.webview].join(', ') : '')
+    // Informativo: o runtime WebView2 abre conexão com a Microsoft logo ao abrir, sem ação do usuário. O
+    // mantenedor decidiu declarar isso nas notas da release (NOTAS-DE-RELEASE.md, ADR-014); continua relatado
+    // a cada rodada para que uma mudança de comportamento apareça.
+    console.log(`INFO rede do runtime WebView2 — ${net.webview.size ? 'fora do loopback: ' + [...net.webview].join(', ') : 'só loopback nesta rodada'}`)
     check('sem erro de página', errors.length === 0, errors.join(' | '))
   } finally {
     net.running = false

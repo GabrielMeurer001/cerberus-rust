@@ -61,7 +61,7 @@ jobs:
         run: |
           gh release create "$env:GITHUB_REF_NAME" dist/* --draft --verify-tag `
             --title "Cerberus $env:GITHUB_REF_NAME" `
-            --notes "Binários para Windows (CLI e app desktop), regras base, SBOMs CycloneDX, SHA256SUMS e avisos de terceiros (THIRD_PARTY_NOTICES.md, inclui a licença do UnRAR). Atestação de proveniência: gh attestation verify <arquivo> --repo $env:GITHUB_REPOSITORY. O app desktop precisa do WebView2, que já vem no Windows 11."
+            --notes-file NOTAS-DE-RELEASE.md
 
       - name: Pacote como artefato (execução manual)
         if: ${{ !startsWith(github.ref, 'refs/tags/v') }}

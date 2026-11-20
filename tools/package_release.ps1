@@ -26,7 +26,7 @@ if (-not $SkipBuild) {
 if (Test-Path $Out) { Remove-Item -Recurse -Force $Out }
 New-Item -ItemType Directory -Force $Out | Out-Null
 Copy-Item target/release/cerberus.exe, frontend/src-tauri/target/release/cerberus-desktop.exe, `
-    rules/cerberus-base.yar, THIRD_PARTY_NOTICES.md $Out
+    rules/cerberus-base.yar, THIRD_PARTY_NOTICES.md, NOTAS-DE-RELEASE.md $Out
 foreach ($license in Get-ChildItem -File -Filter "LICENSE*" -ErrorAction SilentlyContinue) {
     Copy-Item $license.FullName $Out
 }

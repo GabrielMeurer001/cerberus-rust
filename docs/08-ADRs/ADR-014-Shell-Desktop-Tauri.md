@@ -35,20 +35,18 @@ updated: 2026-11-18
   - O banco guarda caminhos de arquivo. Ele fica só neste computador e nunca é transmitido. Na CLI o histórico continua opcional (`--history`).
   - O ADR-011 pede revisão de `SEC-02` antes de o histórico virar padrão: fica para o mantenedor confirmar.
   - Desde 20/11/2026, Configurações › Dados locais apaga o histórico inteiro com confirmação (`history_clear`: filhos antes dos pais, `secure_delete` e `VACUUM`, `T-HIST-05`).
-- **Rede do runtime WebView2 (achado de 20/11/2026, pendente de decisão).**
+- **Rede do runtime WebView2 (achado de 20/11/2026, risco aceito e declarado).**
   - **O que foi visto:** o smoke amostrou as conexões da árvore de processos do app. O próprio Cerberus fica só no loopback, mas o `msedgewebview2.exe` abre uma conexão TLS com a Microsoft (`52.97.26.x:443`) cerca de 2,5 s depois de abrir. Isso acontece sem ação do usuário e antes de qualquer análise.
   - **O que foi tentado:** argumentos de linha de comando para desligar a rede de fundo não impediram a conexão. A CSP e o rastreio da página não a veem, porque ela é do runtime, não do conteúdo.
   - **O que se sabe do conteúdo:** nenhum dado de análise existe nesse momento; o que o runtime envia não foi inspecionado (TLS).
-  - **Opções:**
-    - aceitar e declarar nas notas de release;
-    - investigar as políticas do WebView2, o que exige mexer em configuração do sistema;
-    - reabrir a escolha do shell.
+  - **Decisão do mantenedor (20/11/2026):** declarar nas [notas da release](../../NOTAS-DE-RELEASE.md), que dizem também que a linha de comando não usa o WebView2. O smoke continua relatando a conexão a cada rodada, como informação, para que uma mudança de comportamento apareça; a verificação do processo do Cerberus segue obrigatória.
+  - **Ficaram de fora:** investigar as políticas do WebView2, o que exigiria mexer em configuração do sistema, e reabrir a escolha do shell.
 - **WebView2 em Windows 10 antigo.** O executável sem instalador não instala o WebView2, que já vem no Windows 11.
 
 **Verificação.**
 - `T-GUI-01`: os motores da GUI são iguais aos da CLI (mesmo identificador de regras e mesma lista) e seleção vazia é recusada.
 - `tauri-scan.test.ts`: o grafo sai só do relatório; a porta entrega o relatório sem alterar, a sequência de pacotes nunca inverte e o cancelamento falha com mensagem clara.
-- `tools/desktop_smoke.cjs` (21 verificações em 20/11/2026; a do runtime WebView2 falha, ver o risco acima), no executável de release com depuração do WebView2 só no loopback, `LOCALAPPDATA` numa pasta temporária (o histórico real nunca é lido nem apagado) e o diálogo nativo trocado pela pasta de teste:
+- `tools/desktop_smoke.cjs` (20 verificações e um relato informativo da rede do runtime WebView2, em 20/11/2026), no executável de release com depuração do WebView2 só no loopback, `LOCALAPPDATA` numa pasta temporária (o histórico real nunca é lido nem apagado) e o diálogo nativo trocado pela pasta de teste:
   - a análise de pasta termina e o relatório abre;
   - o seletor de perfil aparece, `scan_options` lista os quatro perfis, a busca por hash acha a análise, a exportação sai sem o nome do usuário e apagar o histórico esvazia a lista;
   - a Biblioteca responde pela busca real (comando e chat digitado na tela) e o catálogo do Studio chega do núcleo;
