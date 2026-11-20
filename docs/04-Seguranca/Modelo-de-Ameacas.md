@@ -3,7 +3,7 @@ id: AMEACAS
 title: Modelo de ameaças do Cerberus
 status: provisorio
 owner: seguranca
-updated: 2026-11-17
+updated: 2026-11-20
 ---
 
 # Modelo de ameaças do Cerberus
@@ -22,7 +22,7 @@ Ativos são o host e seus arquivos, o escopo autorizado, a integridade e disponi
 | Logs, relatórios, grafo ou exportação expõem dados pessoais | I | Redigir dados sensíveis, minimizar campos e limitar exportação por consentimento. Testar dados sentinela inertes e operação offline. | SEC-02 |
 | Sensores desligados ou lacunas passam por cobertura completa | T, D | Health e ingestão devolvem suporte, versão e perda observada. Testar sensor ausente e atraso por sequência sintética. | WIN-01 |
 | Resposta automática ou restauração incorreta modifica arquivos | E, T, D | Excluir resposta destrutiva da fase inicial. Futuro requer autorização, rechecagem de identidade, reconciliação e restauração testada. | SEC-01, REL-01 |
-| Detonação em contexto inadequado afeta host | E, I | Análise inerte. AppContainer serve ao confinamento do parser e Job Object às quotas. Pesquisa futura de virtualização exige avaliação própria com fixtures benignas. | SEC-01 |
+| Detonação em contexto inadequado afeta host | E, I | Análise inerte. AppContainer serve ao confinamento do parser e Job Object às quotas. Execução real só em laboratório offline em VM, nunca no host, com validação da fronteira por sondas benignas ([ADR-021](../08-ADRs/ADR-021-Isolamento-Avancado-em-Laboratorio.md), proposto). | SEC-01, P3 |
 
 A [arquitetura híbrida](../03-Arquitetura/Arquitetura-Hibrida.md) acrescenta estas ameaças:
 
@@ -35,6 +35,8 @@ A [arquitetura híbrida](../03-Arquitetura/Arquitetura-Hibrida.md) acrescenta es
 | Texto do binário manipula a LLM | T, E | LLM sem ferramentas, evidência citada como dado, saída sem efeito no veredito ou no relatório. | LLM-01 |
 | Reutilização de PID ou mudança de binário em disco no Sentinel vincula evento ou análise ao processo errado | S, T | Chave `ProcessKey` com `boot_id`, `pid` e `created_at_unix_ms`; validação `parent.created_at <= child.created_at`; flag `disk_modified_after_start` quando o executável em disco mudou ([ADR-020](../08-ADRs/ADR-020-Sentinel-Telemetria-e-Fronteiras.md)). | WIN-01, AR-04 |
 | Linha de comando, log de evento ou domínio DNS no Sentinel expõe segredo ou injeta instruções no Oracle | I, T, E | Redação de argumentos sensíveis na ingestão (`redact_command_line`), sanitização de strings não confiáveis no `OracleCaseView` e consulta somente leitura. | SEC-02, LLM-01 |
+| Relatório importado do laboratório (P3) forjado, truncado ou com conteúdo hostil | T, S, E | Importação num sentido só, esquema versionado validado em Rust com limites, relatório adulterado recusado, sem importar binários na primeira fatia e sem efeito de rebaixar achado estático ([ADR-021](../08-ADRs/ADR-021-Isolamento-Avancado-em-Laboratorio.md)). | SEC-01, P3 |
+| Amostra escapa da VM do laboratório para o host ou para a rede | E, I | VM dedicada sem LAN, pastas compartilhadas, área de transferência ou credenciais, restaurada por snapshot. Sondas `le`, `rede`, `escreve` e `filho` da ferramenta falsa precisam falhar dentro da fronteira antes de qualquer amostra real (D9). | P3 |
 
 O aplicativo não pode atestar integridade de um Windows cujo kernel ou administrador já foi comprometido. Diagnóstico preserva estado `unknown` e ausência de sensor. O controle de integridade dos arquivos locais é complemento à autoridade da política assinada. [Microsoft Application Isolation](https://learn.microsoft.com/en-us/windows/security/book/application-security-application-isolation) · [Job Objects](https://learn.microsoft.com/en-us/windows/win32/procthread/job-objects) · [TUF](https://theupdateframework.github.io/specification/latest/).
 

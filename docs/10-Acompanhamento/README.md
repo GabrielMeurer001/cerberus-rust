@@ -28,10 +28,10 @@ Caixas marcadas indicam entregas ou verificações com evidência registrada, de
 | **F4 · Desktop** ([Plano F4](../07-Planejamento/Plano-F4.md) · [Plano Chat](../07-Planejamento/Plano-Chat-do-Prototipo.md)) | App funcional e redesenhado | Shell Tauri 2 + React (`frontend/`), paridade de relatório (0.7.0 a 0.11.0) e de grafo com a CLI, perfis/modelos instalados e busca por hash/limpeza na UI (`T-GUI-02`), histórico local, ACL de 17 comandos e CSP, `package_release.ps1`, `abrir-cerberus.bat` e novas telas (`Projetos`, `Companheiros`, `Inspetor 0.9.0`, `Sentinel`, `Studio`). | Teste do pacote em Windows limpo, primeira tag `v*`, `SEC-02` completo e acessibilidade manual (`UX-DESKTOP-01`). |
 | **F5 · Distribuição** ([Roadmap](../07-Planejamento/Roadmap.md)) | Aguardando F4 | Scripts de empacotamento, `THIRD_PARTY_NOTICES.md`, SBOMs (`LicenseRef-UnRAR`) e workflow rascunho prontos. | Fechar `SEC-01`, `SEC-02` e `REL-01` (`BLOCKED`), validar atestação (exige repo público) e publicar release no GitHub. |
 | **P1 & P5 · ML + Arquitetura híbrida** ([Plano híbrido](../07-Planejamento/Plano-Arquitetura-Hibrida.md)) | H0–H3 entregues; H4 com `ML-01..03` fechados | `PeInfo` + `stages` (`0.9.0`), DiE 4.0.0 em AppContainer (`EXP-08`), roteador e 4 perfis na CLI (`0.6.0`), modelos Win64/Win32/.NET calibrados (`EXP-10`, `EXP-11`), `ML-01..03` PASS (`EXP-12`, `EXP-13`), `GAME-01` rodada 2 PASS em `.NET` mods (`EXP-09`). | Volume de jogos nativos no `GAME-01`, recalibrar limiar Win32, perfis no desktop e fatias `H5`–`H9` (`capa`, `FLOSS`, `Structure`/`Fusion`, `Speakeasy`, LLM e CAPE). |
-| **P2 · Cerberus Sentinel** ([Plano Sentinel](../07-Planejamento/Plano-Sentinel.md)) | S0–S4 ampliados em Rust nativo (sem dependências externas) | Domínio `ProcessKey`, coletores Win32/COM próprios (`Toolhelp32` processos e módulos, `VirtualQueryEx`, SCM serviços e drivers, TCP/UDP, cache DNS, Registro `Run`/`Winlogon`/`IFEO`, `INetFwPolicy2`, `Schedule.Service`, WMI `root\subscription`), `sentinel.sqlite`, `SFC`/`DISM`/`FIM`, `.evtx`/Event Log via `wevtapi.dll`, correlação e explorador `#/sentinel` (`T-SENT-01..07`). | Matriz multi-build Windows 10/11 para fechar `WIN-01` integralmente, assinatura contínua opcional e iniciar `S5` (`lab/sentinel/`) / `FerrisETW` da `S6`. |
+| **P2 · Cerberus Sentinel** ([Plano Sentinel](../07-Planejamento/Plano-Sentinel.md)) | S0–S4 ampliados em Rust nativo (sem dependências externas) | Domínio `ProcessKey`, coletores Win32/COM próprios (`Toolhelp32` processos e módulos, `VirtualQueryEx`, SCM serviços e drivers, TCP/UDP, cache DNS, Registro `Run`/`Winlogon`/`IFEO`, `INetFwPolicy2`, `Schedule.Service`, WMI `root\subscription`), `sentinel.sqlite`, `SFC`/`DISM`/`FIM`, `.evtx`/Event Log via `wevtapi.dll`, correlação e explorador `#/sentinel` (`T-SENT-01..07`). | Matriz multi-build Windows 10/11 para fechar `WIN-01` integralmente, assinatura contínua opcional e executar `S5` (`lab/sentinel/`) e `S6` (`ETW` adiado até medir custo; `osquery` avaliado e descartado no [Plano Sentinel](../07-Planejamento/Plano-Sentinel.md)). |
 | **Cerberus Studio** ([Dossiê Studio](../12-Studio/Studio.md) · [Entrega](../12-Studio/Entrega.md)) | R0 documental + protótipo UI entregues | Dossiê completo (`15` entregáveis, `studio-v1.schema.json` validado com 11 exemplos/11 rejeições), `ADR-019` proposto e `#/studio` com 10 módulos navegáveis e testados (`studio.test.ts`, `studio.e2e.ts`). | Aprovar `ADR-019`, construir catálogo em leitura Rust (etapa Fundação), persistência `studio.sqlite` e snapshots (Curto prazo), executor real de DAG e integrações pendentes ([Interface](../12-Studio/Interface.md)). |
-| **P4 · Cerberus Knowledge** ([Roadmap K0–K8](../11-Knowledge/Roadmap.md)) | K0 documental entregue; produto congelado até F2 | Visão, arquitetura, segurança, `ADR-005` a `007`, critérios `KN-AC01..10`, validação documental K0 e protótipo simulado em `#/knowledge` (conversas, IndexedDB, fonte). | Preparação do experimento K0 (corpus editorial, máquina e benchmark); `K1`–`K8` aguardam consolidação da F2 e núcleo. |
-| **P3 · Isolamento avançado** ([Roadmap](../07-Planejamento/Roadmap.md)) | Planejada | Fronteiras e ameaças iniciais registradas no [modelo de ameaças](../04-Seguranca/Modelo-de-Ameacas.md). | Demonstrar necessidade, registrar ADR próprio e validar fronteira com fixtures benignas (pré-requisito de `H9`/CAPE). |
+| **P4 · Cerberus Knowledge** ([Roadmap K0–K8](../11-Knowledge/Roadmap.md)) | K0–K2 descongelados em 20/11/2026, sem modelos; K3–K8 congelados | Visão, arquitetura, segurança, `ADR-005` a `007`, critérios `KN-AC01..10`, validação documental K0 e protótipo simulado em `#/knowledge` (conversas, IndexedDB, fonte). | [Experimento K0](../11-Knowledge/Experimento-K0.md) registrado; próximo é o `K1` (coleção oficial) e o `K2` (busca FTS5). `K3`–`K8` seguem congelados. |
+| **P3 · Isolamento avançado** ([Roadmap](../07-Planejamento/Roadmap.md)) | ADR proposto | Fronteiras e ameaças registradas no [modelo de ameaças](../04-Seguranca/Modelo-de-Ameacas.md) e [ADR-021](../08-ADRs/ADR-021-Isolamento-Avancado-em-Laboratorio.md) proposto, com protocolo de sondas benignas. | Aprovação do ADR-021 (D4) e validação da fronteira na VM (D9), pré-requisito de `H9`/CAPE e `DET-03`. A v1 não depende do P3. |
 
 ---
 
@@ -111,7 +111,7 @@ O classificador estático (**P1**, [ADR-015](../08-ADRs/ADR-015-Classificador-Es
 - [x] **H4 (núcleo e avaliação)** Win32, .NET, calibração isotônica, `ML-01..03` e `GAME-01` rodada 2 entregues; pendências listadas em **P1 / H4** acima.
 - [ ] **H5 · Ferramentas capa, FLOSS e YARA `.NET`**: conter `capa` e `FLOSS` com cotas por filho e adicionar regras YARA-X com módulo `dotnet` (`TOOL-01`).
 - [ ] **H6 · Structure e Fusion**: experimento de anomalia estrutural e meta-modelo de fusão *out-of-fold* (`FUS-01`, hoje `BLOCKED`).
-- [ ] **H7 · Emulação experimental**: `Speakeasy` 2.0.x contido sem rede, reanalisando dumps na camada 1 (`EMU-01`, hoje `BLOCKED`).
+- [ ] **H7 · Emulação experimental**: `Speakeasy` 2.x contido sem rede, reanalisando dumps na camada 1 (`EMU-01`, hoje `BLOCKED`). A 2.0.0 e a 2.1.0 já saíram (17 e 19/11/2026). Decidido esperar até 15/12/2026 por uma versão sem correções há quatro semanas; pré-requisitos em [Camadas de detecção](../02-Pesquisa/Camadas-de-Deteccao.md).
 - [ ] **H8 · LLM explicativa**: integração no Knowledge (`K3`/`K6`, Ollama externo sem ferramentas) sujeita a `LLM-01` (`BLOCKED`).
 - [ ] **H9 · Relatórios dinâmicos CAPE**: importação de relatórios de laboratório dedicado após `P3`. *(Ghidra e ILSpy seguem em pesquisa e só entram com ADR próprio se H5 mostrar lacuna.)*
 
@@ -147,14 +147,16 @@ Dossiê de arquitetura e entrega em [docs/12-Studio/Studio.md](../12-Studio/Stud
 
 ## Cerberus Knowledge (`P4 · K0–K8`) e Isolamento Avançado (`P3`)
 
-### P4 · Cerberus Knowledge — K0 documental entregue, implementação real congelada até consolidação do núcleo
+### P4 · Cerberus Knowledge — K0–K2 descongelados em 20/11/2026, sem modelos
+
+O mantenedor descongelou só K0–K2. A frase anterior, "congelado até a F2 entregue", deixa de valer para essas fases: a F2 entregou o plano mínimo, e o `DET-03` em `BLOCKED` não bloqueia o Knowledge. K3 a K8 continuam congelados.
 
 Os gates `KN-AC01` a `KN-AC10` seguem `NOT TESTED` no produto ([Roadmap Knowledge](../11-Knowledge/Roadmap.md), [Critérios Knowledge](../11-Knowledge/Criterios-de-Aceite.md)).
 
 - [x] **K0 · Pesquisa e contratos**: requisitos, arquitetura de dados, segurança, `ADR-005` a `ADR-007`, critérios `KN-AC01`–`KN-AC10` e validação documental (`DOC-01`/`DOC-02` PASS). [Validação documental](../11-Knowledge/Validacao-Documental.md)
 - [x] **Protótipo simulado na interface (`#/knowledge`)**: biblioteca offline pt-BR, chat com histórico local em IndexedDB, múltiplas conversas, opção de fonte ao digitar e contexto autorizado pelo Inspetor em memória durante a visita ([Plano do chat](../07-Planejamento/Plano-Chat-do-Prototipo.md)).
-- [ ] **K0 · Preparação do experimento**: definir corpus editorial, perfil de máquina, perguntas de referência e procedimento de benchmark.
-- [ ] **K1 · Base oficial**: curar a primeira coleção local em pt-BR com fontes, licenças e integridade. Depende de K0 e consolidação do núcleo.
+- [x] **K0 · Preparação do experimento**: corpus editorial (7 artigos), perfil da máquina, 40 perguntas com artigo esperado e metas de recall@1, recall@5, MRR, abstenção, p95 e tamanho registradas antes da medição. [Experimento K0](../11-Knowledge/Experimento-K0.md) · [`perguntas-k0.json`](../../knowledge/perguntas-k0.json)
+- [ ] **K1 · Base oficial**: curar a primeira coleção local em pt-BR com fontes, licenças e integridade. Depende de K0; liberada pelo descongelamento.
 - [ ] **K2 · Busca offline**: pesquisa textual com filtro, trecho, licença e origem (`SQLite FTS5` vs `Tantivy`). Depende de K1.
 - [ ] **K3 · RAG local**: comparar recuperação textual, semântica e híbrida; geração local opcional só com ganho comprovado (`H8` / `LLM-01`).
 - [ ] **K4 · Personalização**: importar Markdown/TXT, desativar, excluir e exportar coleções.
@@ -162,9 +164,10 @@ Os gates `KN-AC01` a `KN-AC10` seguem `NOT TESTED` no produto ([Roadmap Knowledg
 - [ ] **K6 · Integração com o scanner**: porta de leitura autorizada por sessão e objeto ligada ao store real da F3.
 - [ ] **K7 · Grafo de conhecimento** e **K8 · Ecossistema**: relações com proveniência e possível catálogo comunitário após governança de licenças e moderação.
 
-### P3 · Isolamento avançado — planejada
+### P3 · Isolamento avançado — ADR proposto
 
-- [ ] Demonstrar a necessidade, revisar o [modelo de ameaças](../04-Seguranca/Modelo-de-Ameacas.md), registrar ADR próprio e validar nova fronteira com fixtures benignas em ambiente autorizado (pré-requisito para relatórios dinâmicos `H9`).
+- [x] Avaliar a necessidade, revisar o [modelo de ameaças](../04-Seguranca/Modelo-de-Ameacas.md) e propor o [ADR-021](../08-ADRs/ADR-021-Isolamento-Avancado-em-Laboratorio.md): laboratório offline em VM, importação de relatórios num sentido só, nenhuma detonação no host. Conclusão: a v1 não precisa de P3.
+- [ ] Aprovar o ADR-021 (D4) e validar a fronteira com as sondas benignas da ferramenta falsa na VM (D9), pré-requisito para `H9` e `DET-03`.
 
 ---
 
@@ -174,4 +177,4 @@ Os gates `KN-AC01` a `KN-AC10` seguem `NOT TESTED` no produto ([Roadmap Knowledg
 | --- | --- | --- |
 | **PASS** | `AR-01`, `AR-04`, `DET-01`, `SEC-01`, `DOC-01`, `DOC-02`, `SK-01`, `TOOL-01`, `ML-01`, `ML-02`, `ML-03` | `AR-04` aprovado na F3 e S3/S4 (`T-HIST-03`, `T-CLI-05`, `T-SENT-06`, `EXP-02` e `desktop_smoke.cjs`). `ML-02` usa o braço sem ML como "nenhuma detecção" nos vetores (`EXP-13`); `TOOL-01` vale para DiE 4.0.0 (AppContainer comum) e ferramenta falsa (`EXP-08`). |
 | **PASS provisório / parcial** | `DET-02`, `DB-01`, `DB-02`, `COV-01`, `SEC-02`, `PERF-01`, `WIN-01`, `GAME-01` (parcial por estrato) | `GAME-01` passa em `Mods .NET` e `Windows`, falha na soma de mods e segue insuficiente em jogos nativos (`EXP-09` rodada 2). `DB-01` passou na F3 e no Sentinel (`T-HIST-01..03`, `T-SENT-03`); falta futuro catálogo Studio. `WIN-01` passa no build `26200.9974` sem elevação (`T-SENT-02`, `05`, `06` e `desktop_smoke.cjs`), pendente outras edições/builds. |
-| **BLOCKED / NOT TESTED** | `DET-03`, `FUS-01`, `EMU-01`, `LLM-01`, `SEC-03`, `REL-01`, `AR-02`, `SK-02`, `KN-AC01`–`10` | Dependem de corpus malicioso autorizado (`DET-03`), segundo detector calibrado (`FUS-01`), Speakeasy 2.0 (`EMU-01`), descongelamento do Knowledge (`LLM-01`, `KN-AC*`), canal de atualização (`SEC-03`) ou pacote candidato em Windows limpo (`REL-01`). |
+| **BLOCKED / NOT TESTED** | `DET-03`, `FUS-01`, `EMU-01`, `LLM-01`, `SEC-03`, `REL-01`, `AR-02`, `SK-02`, `KN-AC01`–`10` | Dependem de corpus malicioso autorizado (`DET-03`), segundo detector calibrado (`FUS-01`), Speakeasy 2.x estabilizado e download autorizado (`EMU-01`), descongelamento do K3 (`LLM-01`), busca real do K2 (`KN-AC*`), canal de atualização (`SEC-03`) ou pacote candidato em Windows limpo (`REL-01`). |

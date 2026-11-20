@@ -22,7 +22,7 @@ updated: 2026-11-20
 | **S3** | `P3 · timeline` | R3 / R4 | `src/sentinel/timeline.rs`: `EventEnvelope`, replay offline de eventos Sysmon em XML sob orçamento, bookmark persistente por origem/canal em transação com detecção de lacunas de `EventRecordID` e redação de argumentos sensíveis. | `quick-xml` e `time` no replay XML; crate `evtx` opcional para binário `.evtx` | `AR-02`, `AR-04`, `DB-01`, `DB-02`, `SEC-01`, `SEC-02`, `WIN-01` | operar apenas por snapshots da S1 |
 | **S4** | `P4 · correlação` | R2 / R4 | `src/sentinel/correlation.rs`: grafo de investigação (`Process`, `Executable`, `File`, `NetworkConnection`, `Domain`, `RegistryKey`, `ScanFinding`), distinção entre causalidade observada e associação temporal, montagem de `InvestigationCase` e projeção `OracleCaseView` somente leitura com sanitização contra *prompt injection*. | nenhuma | `AR-04`, `DET-01`, `LLM-01` | manter snapshots e timeline sem síntese de caso |
 | **S5** | `P5 · laboratório` | R2 | `lab/sentinel/` (isolado do treino estático): baselines Isolation Forest / Logistic Regression / LightGBM sobre agregados temporais de eventos, avaliação por host/sessão e perfil `Gaming Mode` medido no [Gaming Benchmark](../09-Experimentos/Gaming-Benchmark.md). | scripts isolados em `lab/sentinel/` | `ML-01` a `ML-03`, `GAME-01`, `PERF-01` | manter modelos em shadow ou descarregados |
-| **S6** | `P6 · extensões` | R4 | Consumidor ETW opcional (`FerrisETW`) para contadores de bytes por processo validados e adaptador opcional `osquery` sob orçamento estrito. | `ferrisetw` opcional após medir overhead | `PERF-01`, `WIN-01`, `SEC-01` | retornar aos coletores nativos da S1/S3 |
+| **S6** | `P6 · extensões` | R4 | Consumidor ETW opcional para contadores de bytes por processo validados, adiado até a B7 e o D12; o `osquery` foi avaliado e não entra (ver avaliação abaixo). | `ferrisetw` opcional após medir overhead | `PERF-01`, `WIN-01`, `SEC-01` | retornar aos coletores nativos da S1/S3 |
 
 ## Arquitetura e fronteiras de paralelismo
 
@@ -45,6 +45,24 @@ flowchart TD
 - **System Informer (`MIT`)**: referência de engenharia e UX para comparação de snapshots; nenhum driver (`ksi.sys`) nem código C é incorporado.
 - **Regras de correlação**: regras próprias do Cerberus em Rust seguem `MIT OR Apache-2.0`. Regras externas SigmaHQ usam *Detection Rule License (DRL 1.1)* e só podem entrar em pacote externo separado com atribuição explícita.
 - **Privacidade e menor privilégio (`SEC-02`, `WIN-01`)**: sem captura de teclado, payloads de rede, proxy TLS ou dumps de memória. Argumentos sensíveis em linhas de comando (`--token`, `--password`, `--api-key`, `Bearer`) são redigidos antes de persistir ou exibir.
+
+## Avaliação documental da S6: FerrisETW e osquery (20/11/2026)
+
+Só metadados e documentação foram consultados: a API do crates.io, a API do GitHub, a documentação da Microsoft para `StartTraceW` e o arquivo `LICENSE` do osquery. Nada foi baixado, instalado nem medido. Custos de CPU e RAM continuam **não medidos** até a rodada B7 do plano consolidado.
+
+| Critério | FerrisETW | osquery |
+| --- | --- | --- |
+| Versão | crate `ferrisetw` 1.2.0, de 27/06/2024. Nenhuma versão publicada depois disso, mas há commits no repositório entre 18 e 20/11/2026 (licença, documentação e parser de GUID). | 5.24.1, de 29/10/2026. Antes: 5.24.0 (09/10/2026) e 5.23.1 (24/06/2026). |
+| Licença | `MIT OR Apache-2.0`, compatível com o projeto. | `Apache-2.0 OR GPL-2.0-only`, à escolha de quem usa. |
+| Manutenção | O README ainda diz "WIP". Depende de `windows` 0.57, enquanto o Cerberus usa `windows-sys` 0.61.2: seria uma segunda pilha de bindings no build. | Releases regulares. Projeto da Linux Foundation, com C++ e SQLite próprios. |
+| Distribuição | Crate compilada no binário, opcional por feature. | MSI de 20,8 MB ou zip x64 de 19,8 MB (tamanhos compactados), instalado pelo usuário. O Cerberus não o empacotaria. |
+| Privilégio | Controlar uma sessão de rastreamento exige administrador, o grupo *Performance Log Users* ou serviço como LocalSystem, LocalService ou NetworkService. Sem isso, `StartTraceW` devolve `ERROR_ACCESS_DENIED`. O desktop roda como usuário comum, então a S6 exigiria elevação ou mudança de grupo autorizada pelo usuário. | O MSI instala o serviço `osqueryd`. Quais tabelas do Windows funcionam sem elevação: **não verificado**. |
+| Ganho para o Sentinel | Bytes por processo (provedor candidato `Microsoft-Windows-Kernel-Network`; eventos e campos **não verificados** nesta consulta), que hoje nenhum coletor da S1 fornece. | Processos, serviços, portas e chaves de inicialização. A S1 e a S2 já coletam isso com `windows-sys`. |
+| Custo e risco | Sessão ETW por coleta, com buffers do kernel e perda de eventos sob carga. A perda precisa virar lacuna tipada (`WIN-01`). | Um segundo agente residente com superfície própria e consultas SQL. Sobrepõe a S1 e a S2 e acrescenta um processo privilegiado fora do controle do Cerberus. |
+
+**Recomendação.**
+- **osquery: não adotar na S6.** O ganho sobrepõe coletores já entregues, e o custo inclui um serviço extra e privilégio que o MVP evita ([ADR-020](../08-ADRs/ADR-020-Sentinel-Telemetria-e-Fronteiras.md)). Reavaliar só se surgir uma tabela sem equivalente nativo e com necessidade demonstrada.
+- **ETW: adiar até a B7 e o D12.** Só vale abrir sessão ETW se a B7 mostrar que bytes por processo mudam uma decisão de investigação. Nesse caso, comparar duas opções: o FerrisETW, se houver release posterior à 1.2.0, ou um consumidor mínimo sobre `OpenTraceW` e `ProcessTrace` do `windows-sys` já presente, sem segunda pilha de bindings. Em qualquer opção, a sessão roda só com elevação explícita, é opcional e desligada por padrão, e a perda de eventos aparece como lacuna.
 
 ## Matriz de testes (`T-SENT-01` a `T-SENT-07`)
 

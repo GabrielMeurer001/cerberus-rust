@@ -3,7 +3,7 @@ id: PESQ-CAMADAS
 title: Pesquisa das camadas de detecção
 status: vigente
 owner: pesquisa
-updated: 2026-11-19
+updated: 2026-11-20
 ---
 
 # Pesquisa das camadas de detecção
@@ -49,6 +49,31 @@ Consulta a fontes primárias em 19/11/2026: releases do GitHub, crates.io, NuGet
 
 **Recomendação.** Avaliar primeiro o Speakeasy, como processo Python separado no mesmo caminho contido das ferramentas: LPAC sem rede, Job Object com memória, tempo de CPU e número de processos, sem volumes do host, bytes enviados por pipe e JSON validado contra o esquema. Configurar `limits.per_run_time` e limites de instruções. Tudo que ele devolver, inclusive dumps desempacotados, é não confiável e volta à camada 1 como objeto novo, com `parent_id` no original. Fixar uma 2.0.x depois de algumas semanas de estabilização. O mwemu fica como alternativa nativa depois de resolvida a licença.
 
+### Speakeasy: disponibilidade e pré-requisitos (consulta de 20/11/2026)
+
+Só metadados foram consultados: a API JSON do PyPI (`speakeasy-emulator` e dependências) e a API de releases do GitHub. Nenhum pacote foi baixado nem executado.
+
+| Fato | Valor observado | Fonte |
+| --- | --- | --- |
+| Versões recentes | `2.0.0b8` (15/09), `2.0.0b9` (11/10), `2.0.0b10` e `2.0.0b11` (16/11), **`2.0.0` (17/11)** e **`2.1.0` (19/11/2026)** | PyPI e releases do GitHub |
+| O que a 2.1.0 mudou | `pid` no topo do relatório (formato 7.1.0) e correção de breakpoints GDB de tipo 0. A nota diz que quem lê relatórios 2.0.0 não precisa mudar. | nota da release v2.1.0 |
+| Licença e repositório | MIT; repositório não arquivado, 23 issues abertas, último push em 19/11/2026 | API do GitHub |
+| Distribuição | wheel `py3-none-any` de 2,1 MB e sdist | PyPI |
+| Requisitos | Python ≥ 3.10; `pefile`, `capstone`, `lznt1`, `unicorn` ≥ 2.1.4 e < 3, `pycryptodome`, `pydantic` ≥ 2.10, `rich` | `requires_dist` no PyPI |
+| Wheels nativos no Windows x64 | `unicorn` 2.1.4, `capstone` 5.0.9, `pydantic-core` e `pycryptodome` têm wheel `win_amd64`; `pefile` é Python puro; **`lznt1` 0.2 só tem sdist** (se é Python puro ou exige compilador: **não verificado**) | PyPI |
+
+**Leitura.** A série 2.x saiu do beta há três dias e já teve uma versão menor. A recomendação acima continua: fixar uma versão só depois de algumas semanas sem release corretiva. O alvo deixa de ser "2.0.x" e passa a ser **a 2.x mais recente com pelo menos quatro semanas sem correção**. O formato do relatório já mudou de 7.0.0 para 7.1.0, de modo aditivo. Por isso o adaptador valida o esquema da versão fixada e recusa um major desconhecido.
+
+**Pré-requisitos para o experimento `EMU-01`:**
+1. **Python embutível.** O pacote embutível de Python para Windows (`docs.python.org/3/using/windows.html`, seção *The embeddable package*) fica na pasta da ferramenta, instalado pelo usuário e fora do pacote da release. As dependências entram por `pip install --target` numa pasta própria, com hashes fixados. O `lznt1` precisa ser resolvido antes: confirmar se é Python puro ou pré-compilar o wheel.
+2. **LPAC e Job Object.** Mesmo caminho contido das ferramentas do [ADR-016](../08-ADRs/ADR-016-Ferramentas-Externas-Contidas.md): AppContainer LPAC por ferramenta, limites de memória, tempo de CPU e número de processos, sem volumes do host e com o objeto copiado para a pasta privada.
+3. **Sem rede.** Perfil sem a capacidade `internetClient`. O próprio emulador também não deve ter rede simulada que resolva para fora.
+4. **Limites do emulador.** `limits.per_run_time` e limite de instruções fixados no manifesto da ferramenta.
+5. **Dumps voltam à camada 1.** Todo dump desempacotado é um objeto novo e não confiável, com `parent_id` apontando para o original, e passa por hash, YARA-X e ML como qualquer entrada.
+6. **Autorização de download.** Baixar Python, o wheel e as dependências depende do D12 do plano consolidado. Até lá, o `EMU-01` segue `BLOCKED`.
+
+**Decisão registrada (20/11/2026): esperar.** Não montar o experimento agora. Reavaliar em 15/12/2026, quatro semanas depois da 2.0.0. Se não houver release corretiva até lá e o D12 estiver autorizado, fixar a 2.x da época e rodar o `EMU-01` com fixtures benignas empacotadas.
+
 **Limites a registrar.** A emulação só cobre os caminhos exercitados até o limite. Proteções de jogos (anticheat, VM própria) costumam não executar em emulador. Isso não prova malware e não deve ser contornado. A camada é experimental até o `EMU-01`.
 
 ## Camada 5 · Análise dinâmica isolada
@@ -70,6 +95,6 @@ A camada pertence ao [Knowledge](../11-Knowledge/Roadmap.md) (K3 e K6). As taref
 ## Referências
 
 - [DiE releases](https://github.com/horsicq/DIE-engine/releases) · [capa](https://github.com/mandiant/capa) · [capa-rules](https://github.com/mandiant/capa-rules) · [FLOSS](https://github.com/mandiant/flare-floss) · [Ghidra](https://github.com/NationalSecurityAgency/ghidra) · [ilspycmd](https://www.nuget.org/packages/ilspycmd) · [LIEF Rust](https://lief.re/doc/latest/api/rust/index.html) · [goblin](https://crates.io/crates/goblin) · [YARA-X](https://github.com/VirusTotal/yara-x)
-- [Speakeasy](https://github.com/mandiant/speakeasy) · [mwemu](https://github.com/sha0coder/mwemu) · [Qiling](https://github.com/qilingframework/qiling) · [icicle-emu](https://github.com/icicle-emu/icicle-emu) · [Unicorn UAF em snapshot](https://security.snyk.io/vuln/SNYK-UNMANAGED-UNICORNENGINEUNICORN-9634282)
+- [Speakeasy](https://github.com/mandiant/speakeasy) · [speakeasy-emulator no PyPI](https://pypi.org/project/speakeasy-emulator/) · [Python embutível](https://docs.python.org/3/using/windows.html) · [mwemu](https://github.com/sha0coder/mwemu) · [Qiling](https://github.com/qilingframework/qiling) · [icicle-emu](https://github.com/icicle-emu/icicle-emu) · [Unicorn UAF em snapshot](https://security.snyk.io/vuln/SNYK-UNMANAGED-UNICORNENGINEUNICORN-9634282)
 - [CAPEv2](https://github.com/kevoreilly/CAPEv2)
 - [Foundation-Sec-8B](https://huggingface.co/fdtn-ai/Foundation-Sec-8B) · [CaMeL](https://arxiv.org/abs/2503.18813) · [Padrões contra injeção](https://simonwillison.net/2025/Jun/13/prompt-injection-design-patterns/)
