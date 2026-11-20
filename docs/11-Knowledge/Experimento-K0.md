@@ -83,3 +83,20 @@ Com 2 perguntas cegas fora do escopo, a meta de 0,80 de abstenção correta exig
 - As metas não mudam depois de abrir o recorte cego. Uma mudança de meta exige nova versão desta fixture e um recorte cego novo.
 
 A execução é a rodada B9 do plano consolidado, depois da busca real do K2. Até lá, KN-AC01, KN-AC08 e KN-AC09 seguem `NOT TESTED`.
+
+## Resultado da rodada B9 (20/11/2026)
+
+Coleção K1 com 7 artigos (`knowledge/oficial/`, manifesto `bb6e4ee4…0e62`), índice FTS5 em `knowledge.sqlite`, build `--release` na máquina de referência, `examples/knowledge_k0.rs`. Configuração congelada antes de qualquer rodada e não ajustada: limiar do braço em memória `MIN_SCORE = 3` (herdado do protótipo) e pesos BM25 `[0, 6, 4, 2, 1]` (id, título, palavras-chave, resumo, texto); o FTS5 só se abstém quando nenhum termo casa. O `dev` rodou primeiro; o `cego` foi aberto uma vez, depois.
+
+| Métrica (meta) | FTS5 `dev` | FTS5 `cego` | Memória `cego` |
+| --- | --- | --- | --- |
+| Recall@1 (≥ 0,80) | 1,00 | **0,857** | 0,857 |
+| Recall@5 (≥ 0,95) | 1,00 | **1,00** | 0,929 ✗ |
+| MRR (≥ 0,85) | 1,00 | **0,917** | 0,893 |
+| Abstenção indevida (≤ 0,10) | 0,00 | **0,00** | 0,071 |
+| Abstenção correta (≥ 0,80) | 1,00 | **0,50 ✗** | 0,50 ✗ |
+| p95 quente / frio (≤ 50 / 200 ms) | — | **0,14 / 1,0 ms** | — |
+| Tamanho do índice (≤ 1 MiB) | — | **60 KiB** | — |
+
+**Decisão pela regra registrada.** O FTS5 bate todas as metas menos a abstenção correta: das 2 perguntas cegas fora do escopo, respondeu a K0-40 ("horário de funcionamento do suporte da loja de jogos") com o artigo de mods, porque "jogos" casa e a consulta junta termos com `OR` sem piso de relevância. O Tantivy não foi comparado: o defeito é a falta de limiar, não o motor, e trocar de motor não o corrige. **O K2 não fecha nesta rodada.** Erros no `cego`: FTS5 K0-04, K0-09 e K0-40; memória K0-04, K0-05 e K0-40. As metas e o recorte cego desta versão ficam como estão; o próximo passo é definir um piso de relevância (BM25 mínimo ou número mínimo de termos casados) só no `dev` e abrir um recorte cego novo, numa nova versão da fixture. A solicitação de rede não foi medida com o adaptador desligado; o código da busca não abre rede.
+

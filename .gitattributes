@@ -1,3 +1,4 @@
 corpus/synthetic/** binary
 fuzz/seeds/** binary
 tests/fixtures/ml/** binary
+knowledge/oficial/** -text

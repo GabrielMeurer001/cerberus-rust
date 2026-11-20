@@ -28,6 +28,9 @@ const USAGE: &str = "uso:
       (padrão: benign, corpus/local/manifest.json)
   cerberus models install <manifest.json>   (confere o SHA-256 do booster; um modelo por domínio)
   cerberus models list
+  cerberus knowledge manifest <pasta>   (manifesto.json da coleção, com SHA-256 de cada artigo)
+  cerberus knowledge build <pasta> <knowledge.sqlite>   (confere o manifesto e reconstrói o índice FTS5)
+  cerberus knowledge search|ask <knowledge.sqlite> <pergunta>
   cerberus studio catalog [--models <pasta>]   (documentos studio-v1 dos modelos e ferramentas; só leitura)
   cerberus tools list
   cerberus tools install <ferramenta> <pacote-oficial.zip>   (confere o SHA-256 do manifesto)
@@ -200,6 +203,49 @@ fn main() -> ExitCode {
                     ExitCode::SUCCESS
                 }
                 Err(e) => fail(&e),
+            }
+        }
+        ["knowledge", "manifest", dir] => match cerberus::knowledge::manifest_for(Path::new(dir)) {
+            Ok(m) => {
+                println!("{}", pretty(&m));
+                ExitCode::SUCCESS
+            }
+            Err(e) => fail(&e),
+        },
+        ["knowledge", "build", dir, db] => {
+            let built =
+                cerberus::knowledge::load_collection(Path::new(dir)).and_then(|(articles, sha)| {
+                    let mut index = cerberus::store::knowledge::KnowledgeIndex::open(Path::new(db))
+                        .map_err(|e| e.to_string())?;
+                    index.rebuild(&articles).map_err(|e| e.to_string())?;
+                    Ok((articles.len(), sha))
+                });
+            match built {
+                Ok((n, sha)) => {
+                    println!("{n} artigos; manifesto {sha}");
+                    ExitCode::SUCCESS
+                }
+                Err(e) => fail(&e),
+            }
+        }
+        ["knowledge", cmd @ ("search" | "ask"), db, question] => {
+            let index = match cerberus::store::knowledge::KnowledgeIndex::open(Path::new(db)) {
+                Ok(i) => i,
+                Err(e) => return fail(&e.to_string()),
+            };
+            let out = if *cmd == "search" {
+                index.search(question, 10).map(|hits| pretty(&hits))
+            } else {
+                index
+                    .articles()
+                    .map(|a| pretty(&cerberus::domain::knowledge::decide(question, &a)))
+            };
+            match out {
+                Ok(text) => {
+                    println!("{text}");
+                    ExitCode::SUCCESS
+                }
+                Err(e) => fail(&e.to_string()),
             }
         }
         ["studio", "catalog", rest @ ..] => {

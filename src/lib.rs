@@ -7,6 +7,8 @@ pub mod engines;
 pub mod eval;
 /// Histórico de análises: casos de uso sobre a porta `domain::history` (F3).
 pub mod history;
+/// Coleção oficial e busca offline do Knowledge (K1/K2).
+pub mod knowledge;
 /// Modelos de ML instalados pelo usuário, fora do pacote (ADR-015).
 pub mod models;
 pub mod parsers;

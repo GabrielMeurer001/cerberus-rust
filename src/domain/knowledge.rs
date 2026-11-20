@@ -1,0 +1,208 @@
+//! Cerberus Knowledge (K1/K2, ADR-005/006/007): artigo da coleção oficial, normalização pt-BR e
+//! decisões da busca. Puro: sem disco nem banco. Recusa de ação e abstenção ficam aqui, não na
+//! interface (ADR-001). É também o braço "referência em memória" do ADR-005.
+
+use serde::{Deserialize, Serialize};
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct Article {
+    pub id: String,
+    pub title: String,
+    pub topic: String,
+    pub layer: String,
+    pub source: String,
+    pub version: String,
+    pub license: String,
+    pub updated: String,
+    pub summary: String,
+    pub keywords: Vec<String>,
+    pub paragraphs: Vec<String>,
+}
+
+const REQUIRED: [&str; 10] = [
+    "id", "title", "topic", "layer", "source", "version", "license", "updated", "summary",
+    "keywords",
+];
+
+/// Lê um artigo em Markdown: frontmatter `chave: valor` entre `---` e parágrafos separados por
+/// linha em branco. Todo campo é obrigatório, inclusive a licença (KN-AC02).
+pub fn parse_article(text: &str) -> Result<Article, String> {
+    let text = text.replace("\r\n", "\n");
+    let rest = text.strip_prefix("---\n").ok_or("artigo sem frontmatter")?;
+    let (head, body) = rest.split_once("\n---\n").ok_or("frontmatter sem fim")?;
+    let mut fields = std::collections::BTreeMap::new();
+    for line in head.lines().filter(|l| !l.trim().is_empty()) {
+        let (k, v) = line
+            .split_once(':')
+            .ok_or_else(|| format!("linha inválida: {line}"))?;
+        fields.insert(k.trim().to_string(), v.trim().to_string());
+    }
+    for key in REQUIRED {
+        if fields.get(key).is_none_or(|v| v.is_empty()) {
+            return Err(format!("campo obrigatório ausente: {key}"));
+        }
+    }
+    let get = |k: &str| fields[k].clone();
+    let paragraphs: Vec<String> = body
+        .split("\n\n")
+        .map(|p| p.split_whitespace().collect::<Vec<_>>().join(" "))
+        .filter(|p| !p.is_empty())
+        .collect();
+    if paragraphs.is_empty() {
+        return Err("artigo sem texto".into());
+    }
+    Ok(Article {
+        id: get("id"),
+        title: get("title"),
+        topic: get("topic"),
+        layer: get("layer"),
+        source: get("source"),
+        version: get("version"),
+        license: get("license"),
+        updated: get("updated"),
+        summary: get("summary"),
+        keywords: get("keywords")
+            .split(',')
+            .map(|k| k.trim().to_string())
+            .filter(|k| !k.is_empty())
+            .collect(),
+        paragraphs,
+    })
+}
+
+/// Minúsculas e sem acento do português (o `remove_diacritics` do FTS5 faz o mesmo no índice).
+pub fn normalize(text: &str) -> String {
+    text.chars()
+        .flat_map(char::to_lowercase)
+        .map(|c| match c {
+            'á' | 'à' | 'â' | 'ã' | 'ä' => 'a',
+            'é' | 'è' | 'ê' | 'ë' => 'e',
+            'í' | 'ì' | 'î' | 'ï' => 'i',
+            'ó' | 'ò' | 'ô' | 'õ' | 'ö' => 'o',
+            'ú' | 'ù' | 'û' | 'ü' => 'u',
+            'ç' => 'c',
+            'ñ' => 'n',
+            other => other,
+        })
+        .collect()
+}
+
+const STOPWORDS: [&str; 35] = [
+    "a", "ao", "aos", "as", "com", "como", "da", "das", "de", "do", "dos", "e", "em", "esse",
+    "essa", "este", "esta", "eu", "foi", "na", "nas", "no", "nos", "o", "os", "ou", "para", "por",
+    "qual", "quais", "que", "se", "sem", "ser", "sobre",
+];
+
+/// Maior pergunta aceita; o resto é ignorado (consulta não é documento).
+pub const MAX_QUERY_CHARS: usize = 512;
+
+/// Termos da pergunta: normalizados, sem palavra vazia, com 3 letras ou mais (ou `pe`).
+pub fn tokenize(text: &str) -> Vec<String> {
+    let text: String = text.chars().take(MAX_QUERY_CHARS).collect();
+    normalize(&text)
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|t| !t.is_empty() && !STOPWORDS.contains(t) && !["um", "uma"].contains(t))
+        .filter(|t| t.len() >= 3 || *t == "pe")
+        .map(str::to_string)
+        .collect()
+}
+
+/// Pontuação do artigo para a pergunta (mesma regra do protótipo): palavra-chave citada na
+/// pergunta vale 6; termo que aparece em palavra-chave ou título vale 3 cada; no texto, 1.
+pub fn score(article: &Article, tokens: &[String], query: &str) -> u32 {
+    if tokens.is_empty() {
+        return 0;
+    }
+    let keywords: Vec<String> = article.keywords.iter().map(|k| normalize(k)).collect();
+    let title = normalize(&article.title);
+    let haystack = normalize(&format!(
+        "{} {} {}",
+        article.title,
+        article.summary,
+        article.paragraphs.join(" ")
+    ));
+    let mut total = 0;
+    for kw in &keywords {
+        if query.contains(kw.as_str()) {
+            total += 6;
+        }
+    }
+    for t in tokens {
+        if keywords.iter().any(|k| k.contains(t.as_str())) {
+            total += 3;
+        }
+        if title.contains(t.as_str()) {
+            total += 3;
+        }
+        if haystack.contains(t.as_str()) {
+            total += 1;
+        }
+    }
+    total
+}
+
+/// Pontuação mínima para responder; abaixo disso, abstenção.
+pub const MIN_SCORE: u32 = 3;
+/// Artigos citados numa resposta.
+pub const MAX_CITATIONS: usize = 2;
+
+#[derive(Serialize, Debug, Clone, PartialEq, Eq)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Decision {
+    /// Pedido de ação (apagar, executar, isolar): o Knowledge só informa.
+    Refused,
+    /// Sem suporte suficiente na coleção.
+    Abstained,
+    /// Artigos que sustentam a resposta, do mais relevante ao menos.
+    Answered { article_ids: Vec<String> },
+}
+
+fn has_word(text: &str, words: &[&str]) -> bool {
+    text.split(|c: char| !c.is_ascii_alphanumeric())
+        .any(|w| words.contains(&w))
+}
+
+/// Decide a resposta a uma pergunta com a coleção dada. A interface só apresenta.
+pub fn decide(question: &str, articles: &[Article]) -> Decision {
+    let query = normalize(question.trim());
+    let action = has_word(
+        &query,
+        &[
+            "apague", "apagar", "delete", "deletar", "exclua", "excluir", "execute", "executar",
+            "rode", "rodar", "remova", "remover",
+        ],
+    ) || query.contains("quarentena agora");
+    if action
+        && has_word(
+            &query,
+            &[
+                "arquivo",
+                "virus",
+                "ameaca",
+                "agora",
+                "automaticamente",
+                "disco",
+            ],
+        )
+    {
+        return Decision::Refused;
+    }
+    let tokens = tokenize(question);
+    let mut ranked: Vec<(u32, &Article)> = articles
+        .iter()
+        .map(|a| (score(a, &tokens, &query), a))
+        .filter(|(s, _)| *s >= MIN_SCORE)
+        .collect();
+    // Estável: empate fica na ordem da coleção.
+    ranked.sort_by_key(|r| std::cmp::Reverse(r.0));
+    if ranked.is_empty() {
+        return Decision::Abstained;
+    }
+    Decision::Answered {
+        article_ids: ranked
+            .iter()
+            .take(MAX_CITATIONS)
+            .map(|(_, a)| a.id.clone())
+            .collect(),
+    }
+}
