@@ -219,6 +219,6 @@ pwsh tools\package_release.ps1 -Out dist
 
 ## Licença, Contribuição e Segurança
 
-- **Licença:** código próprio sob `MIT OR Apache-2.0` ([Cargo.toml](Cargo.toml); definição final de titular/arquivos `LICENSE` na raiz pendente para F5). Termos específicos de terceiros — incluindo **UnRAR 7.1**, tabela de ordinais do `pefile` e `@cfworker/json-schema` — constam em [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+- **Licença:** código próprio sob [MIT](LICENSE-MIT) ou [Apache-2.0](LICENSE-APACHE), à escolha de quem usa (© 2026 Gabriel Meurer). Termos específicos de terceiros — incluindo **UnRAR 7.1**, tabela de ordinais do `pefile` e `@cfworker/json-schema` — constam em [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 - **Contribuições:** leia [CONTRIBUTING.md](CONTRIBUTING.md) e a [política de revisão por risco](docs/governance/PR_REVIEW_POLICY.md). **Nunca envie malware real, cracks, tokens ou amostras de terceiros em PRs.**
 - **Vulnerabilidades:** siga as orientações privadas em [SECURITY.md](SECURITY.md).

@@ -9,6 +9,7 @@ Cerberus é um analisador estático local para arquivos, mods e instaladores no 
 - `cerberus-base.yar`: as regras base.
 - Avisos de terceiros (`THIRD_PARTY_NOTICES.md`, com a licença do UnRAR).
 - SBOMs CycloneDX e `SHA256SUMS`.
+- Licença: MIT ou Apache-2.0, à escolha (`LICENSE-MIT`, `LICENSE-APACHE`).
 
 Modelos de ML não vêm no pacote. Quem quiser usá-los instala com `cerberus models install <manifest.json>`.
 

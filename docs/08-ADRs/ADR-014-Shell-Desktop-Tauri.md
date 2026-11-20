@@ -33,7 +33,7 @@ updated: 2026-11-18
 - **Histórico ligado por padrão no desktop (F4.3).**
   - Cada análise da janela vai para `%LOCALAPPDATA%\Cerberus\historico.sqlite` pelo mesmo `record_scan` da CLI, e a lista conta achados e leituras completas em Rust.
   - O banco guarda caminhos de arquivo. Ele fica só neste computador e nunca é transmitido. Na CLI o histórico continua opcional (`--history`).
-  - O ADR-011 pede revisão de `SEC-02` antes de o histórico virar padrão: fica para o mantenedor confirmar.
+  - O ADR-011 pedia revisão de `SEC-02` antes de o histórico virar padrão. A revisão foi feita em 20/11/2026: a redação da exportação e os dados sentinela passam (`T-PRIV-01`, `T-HIST-05`), o processo do Cerberus só usa loopback e apagar tira os dados do disco. Por decisão do mantenedor, o histórico continua ligado por padrão na janela e declarado nas [notas da release](../../NOTAS-DE-RELEASE.md); na CLI segue opcional.
   - Desde 20/11/2026, Configurações › Dados locais apaga o histórico inteiro com confirmação (`history_clear`: filhos antes dos pais, `secure_delete` e `VACUUM`, `T-HIST-05`).
 - **Rede do runtime WebView2 (achado de 20/11/2026, risco aceito e declarado).**
   - **O que foi visto:** o smoke amostrou as conexões da árvore de processos do app. O próprio Cerberus fica só no loopback, mas o `msedgewebview2.exe` abre uma conexão TLS com a Microsoft (`52.97.26.x:443`) cerca de 2,5 s depois de abrir. Isso acontece sem ação do usuário e antes de qualquer análise.
