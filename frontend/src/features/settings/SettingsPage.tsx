@@ -1,4 +1,4 @@
-import { Home, MessageSquare, Monitor, RotateCcw, Tv } from 'lucide-react'
+import { Archive, Home, MessageSquare, Monitor, RotateCcw, Tv } from 'lucide-react'
 import type { ChatFont } from '../../domain/chat'
 import { PageHeading, PanelTitle } from '../../ui/primitives'
 import { LocalDataPanel, type LocalData } from './LocalDataPanel'
@@ -23,6 +23,7 @@ export function Settings({
   onChangeChatFont,
   chatFontTemporary,
   localData,
+  quarantine,
 }: {
   value: MotionSetting
   change: (value: MotionSetting) => void
@@ -36,6 +37,7 @@ export function Settings({
   onChangeChatFont: (font: ChatFont) => void
   chatFontTemporary: boolean
   localData?: LocalData
+  quarantine?: { enabled: boolean; change: (next: boolean) => void }
 }) {
   return <>
     <PageHeading title="Configurações" />
@@ -97,6 +99,18 @@ export function Settings({
           </div>
         </div>
       </section>
+      {quarantine && <section className="panel">
+        <PanelTitle title="Quarentena" icon={<Archive size={20} aria-hidden="true" />} />
+        <div className="settings-body movement">
+          <label>
+            <input type="checkbox" checked={quarantine.enabled} onChange={event => quarantine.change(event.target.checked)} />
+            <span>
+              <strong>Quarentena automática</strong>
+              <small>Ao fim de cada análise, move para o cofre do Cerberus os arquivos com ameaça identificada. Suspeitos ficam onde estão. Restaurar ou excluir é na tela Quarentena.</small>
+            </span>
+          </label>
+        </div>
+      </section>}
       {localData && <LocalDataPanel data={localData} />}
     </div>
     <p className="settings-version">Cerberus UI <span className="mono">0.2.0</span> · Protótipo offline</p>

@@ -34,7 +34,8 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
   if (!fs.existsSync(cli)) throw new Error(`CLI do Cerberus ausente em ${cli}; defina CERBERUS_SMOKE_CLI`)
   const local = fs.mkdtempSync(path.join(os.tmpdir(), 'cerberus-smoke-'))
   const app = spawn(exe, [], {
-    env: { ...process.env, LOCALAPPDATA: local, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `${browserArgs} --remote-debugging-port=${port}` },
+    // A pasta do WebView2 não segue LOCALAPPDATA: sem isolar, um Cerberus instalado aberto impede o smoke de abrir.
+    env: { ...process.env, LOCALAPPDATA: local, WEBVIEW2_USER_DATA_FOLDER: path.join(local, 'webview'), WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `${browserArgs} --remote-debugging-port=${port}` },
     stdio: 'ignore',
   })
   let browser
@@ -199,6 +200,18 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
     check('fetch externo bloqueado pela CSP', fetched === 'bloqueado')
     const outside = [...hosts].filter(h => h !== 'ipc.localhost' && h !== 'tauri.localhost')
     check('tráfego só local', outside.length === 0, [...hosts].join(', '))
+    // Quarentena real (ADR-022): automática desligada por padrão, nada movido, item desconhecido recusado.
+    const vault = await page.evaluate(async () => {
+      const invoke = window.__TAURI_INTERNALS__.invoke
+      const list = await invoke('quarantine_list')
+      const unknown = await invoke('quarantine_restore', { itemId: 'q-0-inexistente' }).then(() => 'passou', e => String(e))
+      return { empty: list.length === 0, refused: unknown !== 'passou' }
+    })
+    check('quarentena: cofre vazio com a automática desligada', vault.empty)
+    check('quarentena: restaurar item desconhecido é recusado', vault.refused)
+    await page.evaluate(() => { window.location.hash = '/quarentena' })
+    await page.getByText('Automática desligada').waitFor({ timeout: 10_000 })
+    check('tela de quarentena mostra a automática desligada', true)
     const cleared = await page.evaluate(async () => {
       const invoke = window.__TAURI_INTERNALS__.invoke
       const removed = await invoke('history_clear')

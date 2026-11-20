@@ -33,5 +33,6 @@ updated: 2026-11-20
 | ADR-019 | [Catálogo local e snapshots do Studio](ADR-019-Catalogo-e-Snapshots-do-Studio.md) | PROPOSTA PARA REVISÃO | Paridade do perfil rápido, DB-01, restauração e recuperação após queda. |
 | ADR-020 | [Telemetria local, identidade de processos e fronteiras do Sentinel](ADR-020-Sentinel-Telemetria-e-Fronteiras.md) | DECISÃO PROVISÓRIA | Snapshots Win32, `DB-01` em `sentinel.sqlite`, `WIN-01` e correlação de timeline (`S1–S4`). |
 | ADR-021 | [Isolamento avançado em laboratório offline (P3)](ADR-021-Isolamento-Avancado-em-Laboratorio.md) | PROPOSTA PARA REVISÃO | Aprovação do mantenedor (D4) e validação da fronteira com sondas benignas na VM (D9). |
+| ADR-022 | [Quarentena real no desktop, opcional e desligada por padrão](ADR-022-Quarentena-Real.md) | DECISÃO PROVISÓRIA | `T-QUAR-01` e `T-GUI-04`: só ameaça identificada, hash conferido antes e depois, restauração e exclusão confirmadas. |
 
 Use o [modelo de ADR](../99-Templates/Engenharia.md) quando uma mudança alterar um contrato ou cruzar fronteira de confiança. Mantenha decisões substituídas no histórico com link para a sucessora. IDs deste registro pertencem ao repositório. Os PDFs propõem séries de IDs que servem apenas como referência.

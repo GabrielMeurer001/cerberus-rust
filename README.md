@@ -24,7 +24,7 @@ O Cerberus ajuda jogadores, modders e revisores no Windows a inspecionar **mods*
 
 - Não é antivírus em tempo real nem instala driver de kernel (`ksi.sys`, minifiltro, proxy TLS ou serviço residente privilegiado).
 - Não desempacota nem lê internamente instaladores proprietários/NSIS/Inno/MSI como contêineres nativos no parser (lê os bytes como objeto único/regras, salvo extração externa).
-- Não apaga nem coloca arquivos reais em quarentena automaticamente (a tela de **Quarentena** no frontend opera em modo simulado).
+- Não move arquivos sem você pedir: a quarentena automática do desktop vem desligada e, ligada, só move "ameaça identificada" ([ADR-022](docs/08-ADRs/ADR-022-Quarentena-Real.md)).
 
 ---
 
@@ -70,7 +70,8 @@ O aplicativo desktop combina **Tauri 2** (janela WebView2 + ACL explícita de **
 
 **O que já usa o núcleo Rust no desktop vs. o que segue simulado:**
 - **Real no executável desktop (`cerberus-desktop`):** seleção de arquivos/pastas pelo diálogo nativo, escolha de perfis (`rapido`, `inteligente`, `completo`), carga automática dos modelos instalados via `cerberus models install` (`%LOCALAPPDATA%\Cerberus\models`), varredura no worker LPAC (`scan_files`), histórico em `%LOCALAPPDATA%\Cerberus\historico.sqlite` (com busca por SHA-256 e limpeza na UI), projeção de grafo compartilhada com a CLI e os **10 comandos do Sentinel** (`sentinel.sqlite`, snapshots Win32, módulos/regiões por PID, Registro/Tarefas/WMI/Drivers/DNS/Firewall, `SFC`/`DISM`/FIM, replay `.xml`/`.evtx`, consulta sob demanda ao Event Log e varredura por PID).
-- **Prévia offline / simulada na UI:** **Quarentena** (cofre em memória), chat da **Biblioteca** (protótipo local determinístico em `IndexedDB`, sem LLM ativa) e execução de DAG no **Studio** (lê relatórios publicados do Lab, sem executor de pipeline em Rust ainda). Veja [README do frontend](frontend/README.md).
+- **Também real no desktop:** **Quarentena** (cofre em `%LOCALAPPDATA%\Cerberus\quarentena`, automática opcional e desligada por padrão) e busca da **Biblioteca** na coleção oficial (sem LLM).
+- **Prévia offline / simulada na UI:** execução de DAG no **Studio** (lê relatórios publicados do Lab, sem executor de pipeline em Rust ainda). Veja [README do frontend](frontend/README.md).
 
 ---
 

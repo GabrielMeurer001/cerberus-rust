@@ -113,17 +113,11 @@ test('chat Knowledge com contexto autorizado do inspetor, citações e abstenç�
   expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()).violations).toEqual([])
 })
 
-test('quarentena simulada com filtro, trilha auditável e confirmação de restauração', async ({ page }) => {
+test('quarentena no navegador explica que só funciona no app desktop', async ({ page }) => {
+  // Restaurar e excluir de verdade são cobertos no núcleo (T-QUAR-01) e no shell (T-GUI-04).
   await page.goto('/#/quarentena')
-  await expect(page.getByRole('heading', { name: 'Itens no cofre simulado' })).toBeVisible()
-  await page.getByRole('button', { name: /aurora\.dll/ }).click()
-  await expect(page.getByText(/Conflito detectado no destino original/)).toBeVisible()
-  await page.getByRole('button', { name: 'Simular restauração' }).click()
-  const dialog = page.getByRole('dialog', { name: 'Confirmar restauração simulada?' })
-  await expect(dialog.getByRole('button', { name: 'Restaurar (simulado)' })).toBeDisabled()
-  await dialog.getByRole('checkbox', { name: 'Conferi o SHA-256 e o destino.' }).check()
-  await dialog.getByRole('button', { name: 'Restaurar (simulado)' }).click()
-  await expect(page.locator('.preview-item .badge')).toHaveText('Restaurado (simulado)')
+  await expect(page.getByText('Disponível no app desktop')).toBeVisible()
+  await expect(page.getByRole('button', { name: /Restaurar|Excluir/ })).toHaveCount(0)
   expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()).violations).toEqual([])
 })
 
@@ -186,7 +180,7 @@ test('movimento do sistema, reduzido, desativado e CRT em viewport compacto', as
   await expect(page.locator('.app')).toHaveAttribute('data-motion', 'off')
   await expect(page.locator('.app')).toHaveAttribute('data-crt', 'true')
   await page.getByRole('link', { name: 'Quarentena', exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'Itens no cofre simulado' })).toBeVisible()
+  await expect(page.getByText('Disponível no app desktop')).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(720)
   expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()).violations).toEqual([])
 })

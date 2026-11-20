@@ -26,8 +26,8 @@ Build verificada com `npm run build` e `npm run lint`. Foram aprovados sete test
 | `DET-01` · Evidência e cobertura | Quatro avaliações, proveniência, achado forte com leitura parcial e suspeita com revisão explicando possível falso positivo. | PASS no escopo simulado |
 | `AR-04` · Replay | Duplicata, ordem inválida, lacuna, falha na recuperação e snapshot posterior igual à projeção canônica. A UI preservou o estado anterior e ofereceu retry. | PASS no escopo simulado |
 | `PERF-01` · Protótipo | Cinco rodadas por execução, 1.000 arquivos e 400 nós, recorte de 80. Meta p95 de 150 ms. A suíte completa mediu 27,9 ms. A repetição com exportação das amostras mediu 13,7 ms e pico de heap JS observado de 36,4 MiB. | PASS no escopo simulado |
-| Telas simuladas no desktop (A9) | `tests/simulated.test.ts`: Quarentena, Biblioteca & Chat e os painéis de simulação do Studio mostram o selo na própria tela, e uma tela nova que importe simulador falha o teste até entrar na lista. | PASS |
-| Acessibilidade automatizada | Axe no Dashboard, Varredura, Resultado, inspetor e Quarentena. Foco e retorno por teclado, abas, lista de relações e modos de movimento no Edge. | PASS para as páginas e controles testados |
+| Telas simuladas no desktop (A9) | `tests/simulated.test.ts`: Biblioteca & Chat no navegador e os painéis de simulação do Studio mostram o selo na própria tela, e uma tela nova que importe simulador falha o teste até entrar na lista. | PASS |
+| Acessibilidade automatizada | Axe no Dashboard, Varredura, Resultado, inspetor e Quarentena (estado do navegador). Foco e retorno por teclado, abas, lista de relações e modos de movimento no Edge. | PASS para as páginas e controles testados |
 | `SEC-02` · Tráfego do protótipo | Captura de requisições do Dashboard à análise, ao resultado e ao inspetor. Zero requisições fora do endereço de loopback do preview. | PASS no fluxo observado |
 | Acessibilidade assistiva | Sessão manual com Narrador no Edge e zoom do navegador em 200%. | NOT TESTED · sessão manual pendente |
 | Compreensão dos achados | Avaliação moderada com pessoas do público-alvo. | NOT TESTED · participantes ainda não recrutados |

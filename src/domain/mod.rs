@@ -7,4 +7,5 @@ pub mod history;
 pub mod knowledge;
 pub mod policy;
 pub mod privacy;
+pub mod quarantine;
 pub mod sentinel;

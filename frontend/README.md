@@ -1,6 +1,6 @@
 # Protótipo web do Cerberus
 
-Interface desktop navegável em pt-BR com estética game HUD 16-bit (React, TypeScript, Vite e CSS modular offline). As varreduras, os achados, o grafo, o chat do Knowledge e a quarentena operam localmente com dados sintéticos e simuladores desacoplados por portas tipadas.
+Interface desktop navegável em pt-BR com estética game HUD 16-bit (React, TypeScript, Vite e CSS modular offline). As varreduras, os achados, o grafo e o chat do Knowledge operam no navegador com dados sintéticos e simuladores desacoplados por portas tipadas.
 
 ## Executar no Windows
 
@@ -16,7 +16,7 @@ Abra [http://127.0.0.1:5173](http://127.0.0.1:5173):
 - **Nova varredura e Varredura ao vivo:** selecione exemplos (`Aurora Shader Pack`, `Orbit Launcher`, `Atlas Texture Kit`) ou use **Cenários de demonstração** para reproduzir falhas, lacunas de eventos e carga sintética de 1.000 arquivos.
 - **Resultado e Mapa de evidências:** tabela filtrável, gráficos de distribuição de avaliações/cobertura e mapa SVG ortogonal ampliável (`Expandir mapa`), com destaque de vizinhança, pan por arraste e alternativa em `Lista de relações`.
 - **Knowledge & Chat:** biblioteca offline em pt-BR e área ampla de leitura, com opção de usar a tela toda para a conversa. **Nova conversa** abre um diálogo independente e **Histórico** reabre ou remove conversas salvas no perfil local do navegador. Perguntas vinculadas a análises duram somente a visita. Em **Configurações › Chat**, escolha **Normal** ou **Pixelada** para digitar. O chat pode explicar um objeto autorizado pelo Inspetor, com citações e abstenção explícita.
-- **Quarentena (simulada):** cofre simulado em memória com busca, trilha auditável de intenções e modal de confirmação de restauração com detecção de conflito.
+- **Quarentena:** real no desktop (`TauriQuarantinePort`, [ADR-022](../docs/08-ADRs/ADR-022-Quarentena-Real.md)), com busca, filtro por estado, trilha e confirmação explícita para restaurar e excluir. A automática fica em Configurações, desligada por padrão. No navegador a tela só explica que funciona no app.
 - **Configurações:** seleção do gatinho símbolo, nome personalizado na tela inicial, preferência de movimento (`Seguir sistema`, `Reduzido`, `Desativado`) e grade CRT sutil opcional (desligada por padrão), persistidas no navegador.
 
 Use `?historico=vazio` para a primeira visita e `?historico=erro` para a falha recuperável de carregamento.
