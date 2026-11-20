@@ -3,7 +3,7 @@ id: EXP-03
 title: Fuzzing do parser e da fronteira do worker
 status: vigente
 owner: seguranca
-updated: 2026-11-18
+updated: 2026-11-20
 ---
 
 # Fuzzing do parser e da fronteira do worker
@@ -24,6 +24,8 @@ Pré-requisitos: toolchain `nightly`, `cargo install cargo-fuzz` e a pasta da DL
 cd fuzz
 cargo +nightly fuzz run parse_object corpus/parse_object seeds/parse_object -- -max_total_time=600 -max_len=65536 -rss_limit_mb=2048 -print_final_stats=1
 cargo +nightly fuzz run worker_response corpus/worker_response seeds/worker_response -- -max_total_time=600 -max_len=65536 -rss_limit_mb=2048 -print_final_stats=1
+cargo +nightly fuzz run parse_7z corpus/parse_7z seeds/parse_7z -- -max_total_time=300 -max_len=65536 -rss_limit_mb=2048 -print_final_stats=1
+cargo +nightly fuzz run parse_rar corpus/parse_rar seeds/parse_rar -- -max_total_time=300 -max_len=65536 -rss_limit_mb=2048 -print_final_stats=1
 ```
 
 ## Resultado (2026-11-18)
@@ -51,8 +53,27 @@ Nenhum artefato em `fuzz/artifacts`. A primeira tentativa do `worker_response` n
 
 ## 7z e RAR (ADR-013)
 
-**libFuzzer: BLOCKED para 7z.** O `sevenz-rust2` declara `crate-type = ["cdylib", "rlib"]`. O Cargo compila também a DLL da dependência, e o link dela quebra com o `/include:main` que o libFuzzer exige no Windows. Contornar exigiria copiar a crate para o repositório. O alvo `parse_object` roda sem o extrator de RAR, então o UnRAR também não passa pelo libFuzzer aqui.
+**Histórico.** Até 2026-11-19 o 7z ficava `BLOCKED` no libFuzzer: o `sevenz-rust2` declara `crate-type = ["cdylib", "rlib"]`, o Cargo compila também a DLL da dependência, e o link dela quebra com o `/include:main` que o libFuzzer exige no Windows. O RAR também não passava pelo UnRAR: o alvo montava `Expansion::default()`, com `rar: None`, e o parser registrava só a lacuna "sem extrator". A causa não era a instrumentação do C++, como supunha o plano. Era só a falta do extrator no alvo. Enquanto isso, o `T-FUZ-01` cobria os dois formatos com 2.000 mutações determinísticas de 7z e 1.000 de RAR pelo UnRAR real.
 
-**No lugar:** o `T-FUZ-01` ganhou 2.000 mutações de 7z e 1.000 de RAR, estas passando pelo UnRAR de verdade, e roda em todo `cargo test`: zero violações de invariante e zero quedas. Isso é mutação determinística, não fuzzing guiado por cobertura.
+**Correção (A11).**
+- `fuzz/Cargo.toml` tem um `[patch.crates-io]` que troca o `sevenz-rust2` por `fuzz/vendor/sevenz-rust2/`: cópia da 0.25.0 do `Cargo.lock`, só com `crate-type = ["rlib"]`. A licença é Apache-2.0, e a cópia está registrada em `THIRD_PARTY_NOTICES.md`. Ao subir a versão no pacote principal, recopiar.
+- `fuzz/fuzz_targets/common.rs` monta o mesmo percurso do worker, com `UnrarExtractor` numa pasta de rascunho por processo em `%TEMP%`. Os alvos `parse_object`, `parse_7z` e `parse_rar` usam esse percurso. `parse_7z` e `parse_rar` só aceitam entradas com a assinatura do formato, para a mutação não sair dele.
+- As seeds de `fuzz/seeds/parse_7z` e `fuzz/seeds/parse_rar` são sintéticas e inertes: texto, texto mais o PE mínimo, arquivo aninhado e arquivo vazio. Os 7z vêm do escritor do `sevenz-rust2`. Os RAR 5 usam o método store, montados como em `tests/common`.
+- O CI compila os quatro alvos em todo push (job `fuzz-build`, `T-FUZ-03`). A corrida em si continua local.
+
+**Corrida curta (2026-11-20).** Mesmo ambiente da primeira sessão (MSVC 14.51), 5 minutos por alvo, os três em paralelo, a partir das seeds:
+
+| Alvo | Execuções | Cobertura (arestas) | Corpus | Pico | Falhas |
+| --- | --- | --- | --- | --- | --- |
+| `parse_7z` | 97.305 (≈ 320/s) | 3.910 → 4.460 | 238 entradas | 168 MiB | **zero** |
+| `parse_rar` | 39.978 (≈ 130/s) | 993 → 1.286 | 137 entradas | 443 MiB | **zero** |
+| `parse_object` (agora com UnRAR) | 749.422 (≈ 2.500/s) | 1.289 → 3.606 | 1.224 entradas | 388 MiB | **zero** |
+
+Nenhum artefato em `fuzz/artifacts`.
+
+**Limitações.**
+- A cobertura que guia o `parse_rar` é só a do lado Rust: o UnRAR é C++ compilado pelo `cc` sem instrumentação, e o libFuzzer não vê os ramos dele. Ele roda de verdade, mas às cegas. A tentativa com `CXXFLAGS_x86_64_pc_windows_msvc=/fsanitize-coverage=inline-8bit-counters ...` instrumenta também o C++ do próprio `libfuzzer-sys`. O link quebra em `_Sancov8bitUsed`, porque o `cc` não aceita flag por crate. Instrumentar só o UnRAR exigiria um build próprio dele.
+- O UnRAR grava cada entrada num arquivo temporário, por isso a vazão é baixa (≈ 130 execuções/s).
+- A corrida de 2 horas por alvo fica para o B5.
 
 **Conclusão.** Na matriz registrada, `SEC-01` passa: contenção de recursos, processos, disco e rede ([ADR-009](../08-ADRs/ADR-009-Contencao-do-Worker.md)) e fuzzing sem falhas. A análise de arquivos desconhecidos fica liberada para uso local pela CLI, sempre pelo worker contido. Repetir o fuzzing a cada mudança de parser ou de protocolo e ampliar a duração antes da distribuição pública (F5).

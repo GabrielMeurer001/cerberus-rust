@@ -3,7 +3,7 @@ id: CATALOGO-TESTES
 title: Catálogo de testes
 status: vigente
 owner: qualidade
-updated: 2026-11-19
+updated: 2026-11-20
 ---
 
 # Catálogo de testes
@@ -73,6 +73,7 @@ Cada teste tem um propósito e cresce por casos. Antes de criar um ID, procure a
 | T-EVAL-03 | N5 | `eval import` grava rodadas num banco de engenharia que devolve exatamente o JSON do ledger (mesma comparação), é idempotente, recusa conflito, caso repetido e versão incompatível sem gravar, tem esquema só estrutural, não se mistura com o histórico do produto e não devolve rodada corrompida. | DB-01 | corpus sintético em pasta temporária, SQLite de engenharia | 11 | active |
 | T-FUZ-01 | N2 | Parser mantém invariantes de árvore, lacuna, hash e orçamento sob mutação determinística de PE, ZIP, 7z e RAR (este pelo UnRAR). | SEC-01, DET-01 | PE, ZIP, 7z e RAR montados no teste, 12.200 mutações | 7 | active |
 | T-FUZ-02 | N2 | Validação da resposta do worker recusa adulterações dirigidas (inclusive motor, indicador de hash, assinatura e estágio forjados) e só aceita árvore do pedido sob mutação do JSON. | SEC-01, AR-01 | resposta legítima montada no teste, 3.000 mutações | 11 | active |
+| T-FUZ-03 | N2 | Alvos de libFuzzer guiados por cobertura (`fuzz/`): `parse_object`, `parse_7z` (cópia do `sevenz-rust2` sem `cdylib`), `parse_rar` (UnRAR de verdade) e `worker_response` compilam em todo CI (job `fuzz-build`); a corrida fica local, com ASan, e o resultado vai para o EXP-03. | SEC-01, DET-01 | seeds sintéticas em `fuzz/seeds/` | 4 | active |
 | T-SENT-01 | N0 | Contratos do Sentinel (`EndpointSnapshot`, `ProcessKey`, `NetworkFlow`, `EventEnvelope`, `InvestigationCase`) preservam round-trip JSON, recusam major incompatível, montam árvore pai/filho sem confundir PID reutilizado (`parent.created_at <= child.created_at`) e redigem argumentos sensíveis em linhas de comando. | AR-01, SEC-02 | geradas no teste | 6 | active |
 | T-SENT-02 | N1 | Coleta Win32 do Sentinel enumera processos ativos (incluindo o próprio processo de teste com caminho e horário de criação), serviços e endpoints TCP/UDP (incluindo socket local aberto no teste), tratando `AccessDenied`, `ProtectedProcess` e `ExitedDuringCollection` como estados e lacunas explícitas. | WIN-01, DET-01, SEC-01 | processo atual, socket loopback temporário e entradas sintéticas de falha | 5 | active |
 | T-SENT-03 | N2 | Porta `SentinelStore` (memória × SQLite em `sentinel.sqlite`) mantém paridade exata, tem esquema `STRICT` sem regras no SQL (ADR-001), recusa mistura com `historico.sqlite` e `ledger.sqlite`, detecta corrupção por SHA-256, aplica retenção em Rust e falha sem perda parcial sob `max_page_count`. | DB-01, DB-02, AR-04 | snapshots e eventos sintéticos, SQLite em pasta temporária | 9 | active |
