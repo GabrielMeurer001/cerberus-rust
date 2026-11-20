@@ -3,30 +3,64 @@
 // arquivos é trocado (o IPC do Tauri no Windows é HTTP para ipc.localhost); a análise vai ao núcleo.
 //
 // Uso: node tools/desktop_smoke.cjs <pasta-com-arquivos-inertes>
+// SEC-02: durante todo o teste, a CLI do Sentinel (`cerberus sentinel snapshot --profile leve`) amostra
+// as conexões da árvore de processos do app (exe e WebView2); só loopback é aceito. A CLI vem de
+// CERBERUS_SMOKE_CLI ou fica ao lado do executável do app, como no pacote.
 // Pré-requisitos: `npx tauri build --no-bundle` em frontend/ e `npm ci` em frontend/.
 // O app roda com LOCALAPPDATA numa pasta temporária: o histórico real do usuário nunca é lido nem
 // apagado (o teste chama history_clear).
 const path = require('path')
 const fs = require('fs')
 const os = require('os')
-const { spawn } = require('child_process')
+const { spawn, execFile } = require('child_process')
 const { chromium } = require(path.join(__dirname, '..', 'frontend', 'node_modules', '@playwright', 'test'))
 
 const folder = process.argv[2]
 const exe = process.env.CERBERUS_SMOKE_EXE || path.join(__dirname, '..', 'frontend', 'src-tauri', 'target', 'release', 'cerberus-desktop.exe')
 const port = 9333
+// A variável de ambiente do WebView2 substitui os argumentos do app: repete os do produto
+// (`additionalBrowserArgs` do tauri.conf.json, ou o padrão do Tauri) e só acrescenta a depuração.
+const tauriConf = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'frontend', 'src-tauri', 'tauri.conf.json'), 'utf8'))
+const browserArgs = tauriConf.app.windows[0].additionalBrowserArgs ??
+  '--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection'
+const cli = process.env.CERBERUS_SMOKE_CLI || path.join(path.dirname(exe), 'cerberus.exe')
+const loopback = a => !a || /^(127\.|0\.0\.0\.0$|::1?$|::ffff:127\.)/.test(a)
 const results = []
 const check = (name, ok, detail = '') => { results.push(ok); console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${detail ? ' — ' + detail : ''}`) }
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
 
 ;(async () => {
   if (!folder) throw new Error('informe uma pasta com arquivos inertes')
+  if (!fs.existsSync(cli)) throw new Error(`CLI do Cerberus ausente em ${cli}; defina CERBERUS_SMOKE_CLI`)
   const local = fs.mkdtempSync(path.join(os.tmpdir(), 'cerberus-smoke-'))
   const app = spawn(exe, [], {
-    env: { ...process.env, LOCALAPPDATA: local, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}` },
+    env: { ...process.env, LOCALAPPDATA: local, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `${browserArgs} --remote-debugging-port=${port}` },
     stdio: 'ignore',
   })
   let browser
+  // Amostragem contínua das conexões da árvore do app (rede por processo, SEC-02).
+  // `own`: o executável do Cerberus; `webview`: processos do runtime WebView2 (filhos dele).
+  const net = { samples: 0, flows: 0, own: new Set(), webview: new Set(), running: true }
+  const sample = () => new Promise(resolve => execFile(cli, ['sentinel', 'snapshot', '--profile', 'leve'],
+    { maxBuffer: 64 * 1024 * 1024 }, (error, stdout) => {
+      if (!error) {
+        const snap = JSON.parse(stdout)
+        const children = new Map()
+        for (const p of snap.processes) children.set(p.parent_pid, [...(children.get(p.parent_pid) ?? []), p.key.pid])
+        const tree = new Set([app.pid])
+        for (const pid of tree) for (const child of children.get(pid) ?? []) tree.add(child)
+        const names = new Map(snap.processes.map(p => [p.key.pid, p.name]))
+        for (const f of snap.flows.filter(f => tree.has(f.pid))) {
+          net.flows++
+          if (loopback(f.remote_addr)) continue
+          const where = `${names.get(f.pid)} → ${f.remote_addr}:${f.remote_port}`
+          ;(f.pid === app.pid ? net.own : net.webview).add(where)
+        }
+        net.samples++
+      }
+      resolve()
+    }))
+  const sampler = (async () => { while (net.running) { await sample(); await wait(250) } })()
   try {
     for (let i = 0; i < 40 && !browser; i++) {
       await wait(500)
@@ -154,8 +188,17 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
       return removed > 0 && (await invoke('history_list')).length === 0
     })
     check('apagar histórico esvazia a lista', cleared)
+    net.running = false
+    await sampler
+    check('rede por processo: o Cerberus só fala com loopback (SEC-02)', net.samples >= 3 && net.own.size === 0,
+      `${net.samples} amostras, ${net.flows} conexões da árvore${net.own.size ? '; fora: ' + [...net.own].join(', ') : ''}`)
+    // shortcut: o runtime WebView2 abre conexão com a Microsoft ~2,5 s após abrir, sem ação do usuário e apesar
+    // dos argumentos de desligar rede; fica FAIL até o mantenedor decidir (ADR-014, SEC-02).
+    check('rede por processo: o runtime WebView2 só fala com loopback (SEC-02)', net.webview.size === 0,
+      net.webview.size ? 'fora: ' + [...net.webview].join(', ') : '')
     check('sem erro de página', errors.length === 0, errors.join(' | '))
   } finally {
+    net.running = false
     await browser?.close().catch(() => {})
     app.kill()
     await wait(1000)
