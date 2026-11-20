@@ -3,6 +3,7 @@ import {
   adaptEndpointSnapshot,
   adaptScanPair,
   type EndpointSnapshot,
+  type EventLogChannel,
   type IntegrityReport,
   type NetworkFlow,
   type ProcessRecord,
@@ -41,6 +42,10 @@ export class TauriSentinelPort implements SentinelPort {
 
   replay() {
     return invoke<{ caseData: InvestigationCase; oracleView: OracleCaseView } | null>('sentinel_replay')
+  }
+
+  queryEventLog(channel: EventLogChannel) {
+    return invoke<{ caseData: InvestigationCase; oracleView: OracleCaseView }>('sentinel_eventlog', { channel, limit: 100 })
   }
 
   async loadCase(snapshotId: string) {

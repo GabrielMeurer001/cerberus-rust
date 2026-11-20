@@ -56,6 +56,23 @@ pub struct ArtifactRef {
     pub scanner_result_id: Option<String>,
 }
 
+/// Módulo (DLL ou executável mapeado) carregado em um processo inspecionado (`S1`).
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct ProcessModuleRecord {
+    pub name: String,
+    pub path: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub base_addr: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size_bytes: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sha256: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub signature_status: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub signer: Option<String>,
+}
+
 /// Registro de um processo observado em um snapshot.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct ProcessRecord {
@@ -80,6 +97,14 @@ pub struct ProcessRecord {
     pub gaps: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub artifact: Option<ArtifactRef>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub modules: Vec<ProcessModuleRecord>,
+    /// Quantidade de regiões `MEM_PRIVATE` com permissão de execução observadas por `VirtualQueryEx`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unbacked_exec_regions: Option<u32>,
+    /// Quantidade de regiões executáveis e graváveis (`PAGE_EXECUTE_READWRITE` / `WRITECOPY`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rwx_regions: Option<u32>,
 }
 
 /// Registro de serviço do Windows enumerado sob demanda.
@@ -127,6 +152,32 @@ pub struct NetworkFlow {
     pub source: String,
 }
 
+/// Driver de kernel ou sistema de arquivos enumerado no Windows (`S1/S2`).
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct DriverRecord {
+    pub name: String,
+    pub display_name: String,
+    pub state: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image_path: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sha256: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub signature_status: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub signer: Option<String>,
+    pub source: String,
+}
+
+/// Entrada do cache local do cliente DNS do Windows (`S1`).
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct DnsCacheEntry {
+    pub name: String,
+    pub record_type: u16,
+    pub flags: u32,
+    pub source: String,
+}
+
 /// Snapshot consolidado de processos, serviços e conexões de rede (`S1`).
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct EndpointSnapshot {
@@ -138,6 +189,10 @@ pub struct EndpointSnapshot {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub services: Vec<ServiceRecord>,
     pub flows: Vec<NetworkFlow>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub drivers: Vec<DriverRecord>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub dns_cache: Vec<DnsCacheEntry>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub stages: Vec<StageRecord>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -217,6 +272,39 @@ pub struct BaselineDiffEntry {
     pub after_sha256: Option<String>,
 }
 
+/// Tarefa agendada enumerada no Agendador de Tarefas do Windows (`S2`).
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct ScheduledTaskRecord {
+    pub path: String,
+    pub name: String,
+    pub enabled: bool,
+    pub state: String,
+    pub hidden: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub action_path: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub arguments_redacted: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub author: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sha256: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub signature_status: Option<String>,
+}
+
+/// Assinatura de eventos WMI persistente em `root\subscription` (`S2`).
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct WmiSubscriptionRecord {
+    pub filter_name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub query_redacted: Option<String>,
+    pub consumer_name: String,
+    pub consumer_kind: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target_redacted: Option<String>,
+    pub binding_present: bool,
+}
+
 /// Relatório de integridade e postura do Windows (`S2`).
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct IntegrityReport {
@@ -231,6 +319,10 @@ pub struct IntegrityReport {
     pub defender_status: ProtectionState,
     pub components: Vec<ComponentCheck>,
     pub startup_entries: Vec<StartupEntry>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub scheduled_tasks: Vec<ScheduledTaskRecord>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub wmi_subscriptions: Vec<WmiSubscriptionRecord>,
     pub baseline_diffs: Vec<BaselineDiffEntry>,
     pub gaps: Vec<String>,
 }
@@ -635,4 +727,65 @@ pub fn sanitize_for_oracle(untrusted: &str) -> String {
         }
     }
     collapsed
+}
+
+/// Separa o caminho do executável e os argumentos redigidos de uma linha de comando do Registro
+/// ou de tarefa agendada (ex.: `"C:\Program Files\App\app.exe" --token abc`).
+pub fn parse_command_target(raw: &str) -> (String, Option<String>) {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return (String::new(), None);
+    }
+    if let Some(rest) = trimmed.strip_prefix('"')
+        && let Some(end_quote) = rest.find('"')
+    {
+        let target = rest[..end_quote].trim().to_string();
+        let args = rest[end_quote + 1..].trim();
+        let redacted = (!args.is_empty()).then(|| redact_command_line(args));
+        return (target, redacted);
+    }
+    let lower = trimmed.to_ascii_lowercase();
+    for ext in [".exe", ".dll", ".cmd", ".bat", ".ps1", ".vbs", ".scr"] {
+        let mut search_from = 0usize;
+        while let Some(rel) = lower[search_from..].find(ext) {
+            let end = search_from + rel + ext.len();
+            let boundary = trimmed.as_bytes().get(end).copied();
+            if boundary.is_none_or(|b| b.is_ascii_whitespace()) {
+                let target = trimmed[..end].trim().to_string();
+                let args = trimmed[end..].trim();
+                let redacted = (!args.is_empty()).then(|| redact_command_line(args));
+                return (target, redacted);
+            }
+            search_from = end;
+        }
+    }
+    match trimmed.split_once(char::is_whitespace) {
+        Some((head, tail)) => {
+            let tail = tail.trim();
+            (
+                head.to_string(),
+                (!tail.is_empty()).then(|| redact_command_line(tail)),
+            )
+        }
+        None => (trimmed.to_string(), None),
+    }
+}
+
+/// Normaliza caminhos NT de drivers/serviços do kernel (`\SystemRoot\...`, `\??\C:\...`,
+/// `system32\...`) para caminhos Win32 legíveis no host.
+pub fn normalize_windows_device_path(raw: &str, windows_dir: &str) -> String {
+    let trimmed = raw.trim().trim_matches('"');
+    let win_dir = windows_dir.trim_end_matches(['\\', '/']);
+    let lower = trimmed.to_ascii_lowercase();
+    if let Some(rest) = lower.strip_prefix("\\??\\") {
+        return trimmed[trimmed.len() - rest.len()..].to_string();
+    }
+    if let Some(rest) = lower.strip_prefix("\\systemroot\\") {
+        let tail = &trimmed[trimmed.len() - rest.len()..];
+        return format!("{win_dir}\\{tail}");
+    }
+    if lower.starts_with("system32\\") || lower.starts_with("syswow64\\") {
+        return format!("{win_dir}\\{trimmed}");
+    }
+    trimmed.to_string()
 }

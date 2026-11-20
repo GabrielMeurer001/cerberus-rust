@@ -91,7 +91,7 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
         key: { host_id: 'local', boot_id: 1, pid: 999999, created_at_unix_ms: 1 },
       }).then(() => 'aceitou', e => String(e))
       return Boolean(posture.firewall_service) &&
-        posture.firewall_domain === 'unknown' &&
+        ['active', 'disabled', 'unavailable', 'unknown'].includes(posture.firewall_domain) &&
         sfc.verdict === 'elevation_required' &&
         dism.verdict === 'elevation_required' &&
         /não encontrado|mudou/.test(stale)

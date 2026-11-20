@@ -10,6 +10,9 @@ import {
   sentinelStageLabels,
   verdictLabels,
   type CollectionAccess,
+  type DnsCacheEntry,
+  type DriverRecord,
+  type EventLogChannel,
   type IntegrityReport,
   type IntegrityVerdict,
   type InvestigationCase,
@@ -19,8 +22,10 @@ import {
   type ProtectionState,
   type TransportProtocol,
 } from '../../domain/sentinel'
+import { useState } from 'react'
 import { clock, number } from '../../ui/format'
 import { Badge, Banner, Empty, PanelTitle } from '../../ui/primitives'
+import { DriversPanel } from './SentinelExplorerViews'
 import { accessCoverage, endpoint, flowKind, flowState, groupFlows } from './SentinelOverview'
 
 export type AccessFilter = 'all' | 'complete' | 'restricted'
@@ -189,6 +194,12 @@ function ProcessInspector({ inspected, scanResult, scanningPid, scan }: {
         <div><dt>Pai</dt><dd className="mono">{p.parent_pid ?? '—'}</dd></div>
         <div><dt>Criado</dt><dd className="mono">{p.key.created_at_unix_ms > 0 ? clock(p.key.created_at_unix_ms) : 'Desconhecido'}</dd></div>
         <div><dt>Memória</dt><dd className="mono">{formatBytes(p.working_set_bytes)}</dd></div>
+        {p.unbacked_exec_regions !== undefined && (
+          <div><dt>Regiões exec. privadas</dt><dd className="mono">{p.unbacked_exec_regions}</dd></div>
+        )}
+        {p.rwx_regions !== undefined && (
+          <div><dt>Regiões RWX</dt><dd className="mono">{p.rwx_regions}</dd></div>
+        )}
       </dl>
       {user + kernel > 0 && (
         <div className="sn-block">
@@ -226,6 +237,28 @@ function ProcessInspector({ inspected, scanResult, scanningPid, scan }: {
           <ul className="sn-gaps">{p.gaps?.map((gap, i) => <li key={i}>{gap}</li>)}</ul>
         </div>
       )}
+      <div className="sn-block">
+        <h3 className="sn-label">Módulos / DLLs carregadas · {(p.modules ?? []).length}</h3>
+        {(p.modules ?? []).length === 0 ? (
+          <p className="muted">Nenhum módulo listado (pode exigir elevação ou processo protegido).</p>
+        ) : (
+          <ul className="sn-conns">
+            {(p.modules ?? []).slice(0, 30).map((m, idx) => (
+              <li key={`${m.name}-${m.base_addr ?? idx}`}>
+                <strong>{m.name}</strong>
+                {m.signature_status && (
+                  <Badge tone={m.signature_status === 'valid' ? 'success' : 'warning'}>{signatureText(m.signature_status)}</Badge>
+                )}
+                <span className="mono muted">{m.size_bytes !== undefined ? formatBytes(m.size_bytes) : '—'}</span>
+                <code className="sn-path">{m.path}</code>
+              </li>
+            ))}
+          </ul>
+        )}
+        {(p.modules ?? []).length > 30 && (
+          <p className="muted sn-small">Exibindo 30 de {(p.modules ?? []).length} módulos carregados neste processo.</p>
+        )}
+      </div>
       <div className="sn-block">
         <h3 className="sn-label">Conexões · {inspected.flows.length}</h3>
         {inspected.flows.length === 0 ? <p className="muted">Nenhum endpoint TCP/UDP ativo para este PID no snapshot.</p> : (
@@ -265,7 +298,11 @@ function ProcessInspector({ inspected, scanResult, scanningPid, scan }: {
   </>
 }
 
-export function NetworkView({ processes, flows }: { processes: ProcessRecord[]; flows: NetworkFlow[] }) {
+export function NetworkView({ processes, flows, dnsCache = [] }: {
+  processes: ProcessRecord[]
+  flows: NetworkFlow[]
+  dnsCache?: DnsCacheEntry[]
+}) {
   const groups = groupFlows(processes, flows)
   const count = (kind: string) => flows.filter(f => flowKind(f) === kind).length
   const remote = flows.filter(f => f.remote_addr).length
@@ -338,16 +375,48 @@ export function NetworkView({ processes, flows }: { processes: ProcessRecord[]; 
           </div>
         )}
       </section>
+
+      <section className="panel">
+        <PanelTitle icon={<Globe size={18} />} title="Cache DNS local" action={<span className="mono muted">{number(dnsCache.length)} registro(s)</span>} />
+        {dnsCache.length === 0 ? (
+          <Empty title="Cache DNS vazio ou restrito">Nenhuma entrada retornada por dnsapi (neste build do Windows o cache do sistema pode estar vazio ou restrito sem elevação).</Empty>
+        ) : (
+          <div className="table-wrap">
+            <table className="sn-table">
+              <thead>
+                <tr>
+                  <th scope="col">Domínio</th>
+                  <th scope="col" className="sn-num">Tipo</th>
+                  <th scope="col" className="sn-num">Flags</th>
+                  <th scope="col">Fonte</th>
+                </tr>
+              </thead>
+              <tbody>
+                {dnsCache.slice(0, 80).map((entry, idx) => (
+                  <tr key={`${entry.name}-${entry.record_type}-${idx}`}>
+                    <td className="mono">{entry.name}</td>
+                    <td className="sn-num mono">{entry.record_type}</td>
+                    <td className="sn-num mono">{entry.flags}</td>
+                    <td className="mono">{entry.source}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
     </div>
   )
 }
 
-export function IntegrityView({ integrity, busy, status, verify, baseline }: {
+export function IntegrityView({ integrity, drivers = [], busy, status, verify, baseline, openPersistence }: {
   integrity: IntegrityReport
+  drivers?: DriverRecord[]
   busy: boolean
   status: string
   verify?: (check: 'sfc' | 'dism') => void
   baseline?: (select: boolean) => void
+  openPersistence?: () => void
 }) {
   const posture = [
     ['Firewall · perfil', 'Domínio', integrity.firewall_domain],
@@ -411,25 +480,16 @@ export function IntegrityView({ integrity, busy, status, verify, baseline }: {
 
       <div className="sentinel-row even">
         <section className="panel">
-          <PanelTitle title="Inicia com o Windows" action={<span className="mono muted">{integrity.startup_entries.length} entrada(s)</span>} />
-          {integrity.startup_entries.length === 0 ? (
-            <Empty title="Nada na inicialização">Nenhum item nas pastas de inicialização automática do usuário atual.</Empty>
-          ) : (
-            <ul className="review-list">
-              {integrity.startup_entries.map(entry => (
-                <li key={entry.location + entry.target_path}>
-                  <div className="review-main">
-                    <p><strong>{entry.name}</strong> <span className="mono muted">{entry.location}</span></p>
-                    <div className="review-facts">
-                      <Badge tone={entry.signature_status === 'valid' ? 'success' : 'neutral'}>{signatureText(entry.signature_status)}</Badge>
-                      <span className="mono muted sn-small" title={entry.sha256}>SHA-256 {shortHash(entry.sha256)}</span>
-                    </div>
-                    <code className="sn-path">{entry.target_path}</code>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
+          <PanelTitle
+            title="Persistência detectada"
+            action={openPersistence && <button type="button" className="button secondary compact" onClick={openPersistence}>Abrir Persistência</button>}
+          />
+          <dl className="sn-diff-counts">
+            <div><dt>Startup / Registro</dt><dd className="mono">{integrity.startup_entries.length}</dd></div>
+            <div><dt>Tarefas agendadas</dt><dd className="mono">{(integrity.scheduled_tasks ?? []).length}</dd></div>
+            <div><dt>Assinaturas WMI</dt><dd className="mono">{(integrity.wmi_subscriptions ?? []).length}</dd></div>
+          </dl>
+          <p className="sn-foot">Pastas Startup, chaves Run/RunOnce/Winlogon/IFEO, Agendador de Tarefas e WMI ficam detalhados na aba Persistência.</p>
         </section>
 
         <section className="panel">
@@ -467,6 +527,8 @@ export function IntegrityView({ integrity, busy, status, verify, baseline }: {
         </section>
       </div>
 
+      <DriversPanel drivers={drivers} />
+
       {integrity.gaps.length > 0 && (
         <section className="sn-gap-box" aria-label="Lacunas da integridade">
           <h2 className="sn-label">Lacunas · {integrity.gaps.length}</h2>
@@ -477,17 +539,19 @@ export function IntegrityView({ integrity, busy, status, verify, baseline }: {
   )
 }
 
-export function CaseView({ bundle, saved, loading, openSaved, replay }: {
+export function CaseView({ bundle, saved, loading, openSaved, replay, queryEventLog }: {
   bundle?: { caseData: InvestigationCase; oracleView: OracleCaseView }
   saved: string[]
   loading: boolean
   openSaved: (id: string) => void
   replay?: () => void
+  queryEventLog?: (channel: EventLogChannel) => void
 }) {
+  const [channel, setChannel] = useState<EventLogChannel>('System')
   const current = bundle?.caseData.case_id ?? ''
   return (
     <div className="sentinel-overview" id="timeline-panel" role="tabpanel" aria-labelledby="timeline-tab">
-      {(saved.length > 0 || replay) && (
+      {(saved.length > 0 || replay || queryEventLog) && (
         <div className="sn-toolbar sn-toolbar-flat">
           {saved.length > 0 && (
             <label className="sn-field">
@@ -498,7 +562,23 @@ export function CaseView({ bundle, saved, loading, openSaved, replay }: {
               </select>
             </label>
           )}
-          {replay && <button type="button" className="button secondary compact" disabled={loading} onClick={replay}>Abrir exportação Sysmon XML</button>}
+          {queryEventLog && (
+            <div className="sn-actions">
+              <label className="sn-field">
+                <span>Canal do Windows Event Log</span>
+                <select value={channel} disabled={loading} onChange={e => setChannel(e.target.value as EventLogChannel)}>
+                  <option value="System">System</option>
+                  <option value="Application">Application</option>
+                  <option value="Microsoft-Windows-Sysmon/Operational">Sysmon/Operational</option>
+                  <option value="Security">Security (exige elevação)</option>
+                </select>
+              </label>
+              <button type="button" className="button secondary compact" disabled={loading} onClick={() => queryEventLog(channel)}>
+                Consultar canal
+              </button>
+            </div>
+          )}
+          {replay && <button type="button" className="button secondary compact" disabled={loading} onClick={replay}>Abrir exportação XML / EVTX</button>}
         </div>
       )}
       {!bundle ? (

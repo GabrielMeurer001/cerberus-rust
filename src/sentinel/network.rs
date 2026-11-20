@@ -6,10 +6,11 @@
 use std::net::{Ipv4Addr, Ipv6Addr};
 
 use crate::domain::contract::{StageRecord, StageStatus};
-use crate::domain::sentinel::{NetworkFlow, TransportProtocol};
+use crate::domain::sentinel::{DnsCacheEntry, NetworkFlow, TransportProtocol};
 
 /// Limite máximo de buffer por tabela de rede (8 MiB).
 const MAX_NET_TABLE_BYTES: u32 = 8 * 1024 * 1024;
+const MAX_DNS_CACHE_ENTRIES: usize = 512;
 
 pub fn tcp_state_name(state: u32) -> &'static str {
     match state {
@@ -82,22 +83,11 @@ mod win_iphelper {
     pub const AF_INET6: u32 = 23;
     pub const TCP_TABLE_OWNER_PID_ALL: i32 = 5;
     pub const UDP_TABLE_OWNER_PID: i32 = 1;
-    pub const LOAD_LIBRARY_SEARCH_SYSTEM32: u32 = 0x0000_0800;
 
     pub type GetExtendedTcpTableFn =
         unsafe extern "system" fn(*mut c_void, *mut u32, i32, u32, i32, u32) -> u32;
     pub type GetExtendedUdpTableFn =
         unsafe extern "system" fn(*mut c_void, *mut u32, i32, u32, i32, u32) -> u32;
-
-    #[link(name = "kernel32")]
-    unsafe extern "system" {
-        fn LoadLibraryExW(
-            lpLibFileName: *const u16,
-            hFile: *mut c_void,
-            dwFlags: u32,
-        ) -> *mut c_void;
-        fn GetProcAddress(hModule: *mut c_void, lpProcName: *const u8) -> *mut c_void;
-    }
 
     pub struct IpHelperApi {
         pub tcp_table: GetExtendedTcpTableFn,
@@ -105,39 +95,12 @@ mod win_iphelper {
     }
 
     pub fn load() -> Result<IpHelperApi, String> {
-        let dll_name: [u16; 13] = [
-            b'i' as u16,
-            b'p' as u16,
-            b'h' as u16,
-            b'l' as u16,
-            b'p' as u16,
-            b'a' as u16,
-            b'p' as u16,
-            b'i' as u16,
-            b'.' as u16,
-            b'd' as u16,
-            b'l' as u16,
-            b'l' as u16,
-            0,
-        ];
-        // SAFETY: carrega iphlpapi.dll exclusivamente de System32 (LOAD_LIBRARY_SEARCH_SYSTEM32).
+        use crate::sentinel::win_dyn::{load_dll, resolve, to_wide};
         unsafe {
-            let module = LoadLibraryExW(
-                dll_name.as_ptr(),
-                std::ptr::null_mut(),
-                LOAD_LIBRARY_SEARCH_SYSTEM32,
-            );
-            if module.is_null() {
-                return Err("LoadLibraryExW(iphlpapi.dll) falhou".into());
-            }
-            let tcp_ptr = GetProcAddress(module, c"GetExtendedTcpTable".as_ptr().cast());
-            let udp_ptr = GetProcAddress(module, c"GetExtendedUdpTable".as_ptr().cast());
-            if tcp_ptr.is_null() || udp_ptr.is_null() {
-                return Err("símbolos GetExtendedTcpTable/GetExtendedUdpTable ausentes".into());
-            }
+            let module = load_dll(&to_wide("iphlpapi.dll"))?;
             Ok(IpHelperApi {
-                tcp_table: std::mem::transmute::<*mut c_void, GetExtendedTcpTableFn>(tcp_ptr),
-                udp_table: std::mem::transmute::<*mut c_void, GetExtendedUdpTableFn>(udp_ptr),
+                tcp_table: resolve(module, c"GetExtendedTcpTable")?,
+                udp_table: resolve(module, c"GetExtendedUdpTable")?,
             })
         }
     }
@@ -393,6 +356,140 @@ pub fn collect_network_flows(
             stage: "network_snapshot".into(),
             status: StageStatus::Unavailable,
             detail: Some("coleta TCP/UDP disponível apenas no Windows".into()),
+        },
+        vec!["sistema operacional fora do escopo Windows".into()],
+    )
+}
+
+/// Coleta entradas do cache local do cliente DNS (`dnsapi.dll!DnsGetCacheDataTable`), com lacuna
+/// explícita quando o cache está vazio ou restrito sem elevação (`WIN-01`).
+#[cfg(windows)]
+pub fn collect_dns_cache() -> (Vec<DnsCacheEntry>, StageRecord, Vec<String>) {
+    use crate::sentinel::win_dyn::{is_elevated, load_dll, pwstr_to_string, resolve, to_wide};
+    use core::ffi::c_void;
+
+    #[repr(C)]
+    struct RawDnsCacheEntry {
+        next: *mut RawDnsCacheEntry,
+        name: *mut u16,
+        record_type: u16,
+        data_length: u16,
+        flags: u32,
+    }
+    type DnsGetCacheDataTableFn = unsafe extern "system" fn(*mut *mut RawDnsCacheEntry) -> i32;
+    type DnsFreeFn = unsafe extern "system" fn(*mut c_void, i32);
+
+    let mut entries = Vec::new();
+    let mut gaps = Vec::new();
+
+    unsafe {
+        let Ok(dnsapi) = load_dll(&to_wide("dnsapi.dll")) else {
+            return (
+                entries,
+                StageRecord {
+                    tool_version: None,
+                    duration_ms: None,
+                    stage: "dns_cache".into(),
+                    status: StageStatus::Unavailable,
+                    detail: Some("dnsapi.dll indisponível".into()),
+                },
+                vec!["dnsapi.dll indisponível".into()],
+            );
+        };
+        let (Ok(get_cache), Ok(dns_free)) = (
+            resolve::<DnsGetCacheDataTableFn>(dnsapi, c"DnsGetCacheDataTable"),
+            resolve::<DnsFreeFn>(dnsapi, c"DnsFree"),
+        ) else {
+            return (
+                entries,
+                StageRecord {
+                    tool_version: None,
+                    duration_ms: None,
+                    stage: "dns_cache".into(),
+                    status: StageStatus::Unavailable,
+                    detail: Some("DnsGetCacheDataTable/DnsFree ausentes em dnsapi.dll".into()),
+                },
+                vec!["APIs de cache DNS ausentes".into()],
+            );
+        };
+
+        let mut head: *mut RawDnsCacheEntry = std::ptr::null_mut();
+        let ret = get_cache(&mut head);
+        if ret == 0 || head.is_null() {
+            let elevated = is_elevated();
+            let detail = if elevated == Some(false) {
+                "cache DNS do sistema vazio ou restrito sem elevação neste build do Windows"
+                    .to_string()
+            } else {
+                "cache DNS do cliente vazio no momento da captura".to_string()
+            };
+            if elevated == Some(false) {
+                gaps.push(detail.clone());
+            }
+            return (
+                entries,
+                StageRecord {
+                    tool_version: None,
+                    duration_ms: None,
+                    stage: "dns_cache".into(),
+                    status: if elevated == Some(false) {
+                        StageStatus::Unavailable
+                    } else {
+                        StageStatus::Completed
+                    },
+                    detail: Some(detail),
+                },
+                gaps,
+            );
+        }
+
+        let mut cur = head;
+        while !cur.is_null() {
+            if entries.len() >= MAX_DNS_CACHE_ENTRIES {
+                gaps.push(format!(
+                    "cache DNS limitado ao orçamento de {MAX_DNS_CACHE_ENTRIES} entradas"
+                ));
+                break;
+            }
+            let item = &*cur;
+            let name = pwstr_to_string(item.name, 512);
+            if !name.is_empty() {
+                entries.push(DnsCacheEntry {
+                    name,
+                    record_type: item.record_type,
+                    flags: item.flags,
+                    source: "dnsapi:DnsGetCacheDataTable".into(),
+                });
+            }
+            cur = item.next;
+        }
+        dns_free(head.cast(), 0);
+    }
+
+    let total = entries.len();
+    (
+        entries,
+        StageRecord {
+            tool_version: None,
+            duration_ms: None,
+            stage: "dns_cache".into(),
+            status: StageStatus::Completed,
+            detail: Some(format!("{total} entrada(s) no cache DNS local")),
+        },
+        gaps,
+    )
+}
+
+#[cfg(not(windows))]
+pub fn collect_dns_cache() -> (Vec<DnsCacheEntry>, StageRecord, Vec<String>) {
+    (
+        Vec::new(),
+        StageRecord {
+            tool_version: None,
+            duration_ms: None,
+            stage: "dns_cache".into(),
+            status: StageStatus::Unavailable,
+            detail: Some("cache DNS disponível apenas no Windows".into()),
         },
         vec!["sistema operacional fora do escopo Windows".into()],
     )

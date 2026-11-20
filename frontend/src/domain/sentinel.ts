@@ -57,8 +57,16 @@ export const sentinelStageLabels: Record<string, string> = {
   process_snapshot: 'Processos',
   service_inventory: 'Serviços críticos',
   network_snapshot: 'Rede',
+  driver_inventory: 'Drivers do sistema',
+  dns_cache: 'Cache DNS',
   sysmon_timeline: 'Timeline Sysmon',
 }
+
+export type EventLogChannel =
+  | 'System'
+  | 'Application'
+  | 'Microsoft-Windows-Sysmon/Operational'
+  | 'Security'
 
 export const baselineChangeLabels = {
   added: 'Adicionado desde a baseline',
@@ -85,6 +93,16 @@ export interface ArtifactRef {
   scanner_result_id?: string
 }
 
+export interface ProcessModuleRecord {
+  name: string
+  path: string
+  base_addr?: string
+  size_bytes?: number
+  sha256?: string
+  signature_status?: string
+  signer?: string
+}
+
 export interface ProcessRecord {
   key: ProcessKey
   parent_pid: number | null
@@ -98,6 +116,9 @@ export interface ProcessRecord {
   access: CollectionAccess
   gaps?: string[]
   artifact?: ArtifactRef
+  modules?: ProcessModuleRecord[]
+  unbacked_exec_regions?: number
+  rwx_regions?: number
 }
 
 export interface ServiceRecord {
@@ -124,6 +145,24 @@ export interface NetworkFlow {
   source: string
 }
 
+export interface DriverRecord {
+  name: string
+  display_name: string
+  state: string
+  image_path?: string
+  sha256?: string
+  signature_status?: string
+  signer?: string
+  source: string
+}
+
+export interface DnsCacheEntry {
+  name: string
+  record_type: number
+  flags: number
+  source: string
+}
+
 export interface EndpointSnapshot {
   schema_version: string
   snapshot_id: string
@@ -132,6 +171,8 @@ export interface EndpointSnapshot {
   processes: ProcessRecord[]
   services?: ServiceRecord[]
   flows: NetworkFlow[]
+  drivers?: DriverRecord[]
+  dns_cache?: DnsCacheEntry[]
   stages?: StageRecord[]
   gaps?: string[]
 }
@@ -162,6 +203,28 @@ export interface BaselineDiffEntry {
   after_sha256?: string
 }
 
+export interface ScheduledTaskRecord {
+  path: string
+  name: string
+  enabled: boolean
+  state: string
+  hidden: boolean
+  action_path?: string
+  arguments_redacted?: string
+  author?: string
+  sha256?: string
+  signature_status?: string
+}
+
+export interface WmiSubscriptionRecord {
+  filter_name: string
+  query_redacted?: string
+  consumer_name: string
+  consumer_kind: string
+  target_redacted?: string
+  binding_present: boolean
+}
+
 export interface IntegrityReport {
   schema_version: string
   report_id: string
@@ -173,6 +236,8 @@ export interface IntegrityReport {
   defender_status: ProtectionState
   components: ComponentCheck[]
   startup_entries: StartupEntry[]
+  scheduled_tasks?: ScheduledTaskRecord[]
+  wmi_subscriptions?: WmiSubscriptionRecord[]
   baseline_diffs: BaselineDiffEntry[]
   gaps: string[]
 }
@@ -239,6 +304,7 @@ export interface SentinelPort {
   baseline?(select: boolean): Promise<{ files: number; diffs: BaselineDiffEntry[]; gaps: string[] } | null>
   listSnapshots?(): Promise<string[]>
   replay?(): Promise<{ caseData: InvestigationCase; oracleView: OracleCaseView } | null>
+  queryEventLog?(channel: EventLogChannel): Promise<{ caseData: InvestigationCase; oracleView: OracleCaseView } | null>
   loadCase(snapshotId: string): Promise<{ caseData: InvestigationCase; oracleView: OracleCaseView }>
 }
 
@@ -300,6 +366,9 @@ export type ReviewFact =
   | { kind: 'disk_modified' }
   | { kind: 'flow'; flow: NetworkFlow }
   | { kind: 'startup' }
+  | { kind: 'task'; hidden: boolean; path: string }
+  | { kind: 'wmi'; consumerKind: string }
+  | { kind: 'driver'; path: string }
   | { kind: 'baseline'; change: BaselineDiffEntry['change'] }
 
 export interface ReviewItem {
@@ -339,6 +408,38 @@ export function reviewItems(snapshot: EndpointSnapshot, integrity?: IntegrityRep
       subject: entry.name,
       context: entry.location,
       facts: [{ kind: 'signature', status: entry.signature_status ?? 'desconhecida' }, { kind: 'startup' }],
+    })
+  }
+  for (const task of integrity?.scheduled_tasks ?? []) {
+    if (!task.enabled) continue
+    const unsigned = Boolean(task.action_path) && task.signature_status !== 'valid'
+    if (!task.hidden && !unsigned) continue
+    items.push({
+      subject: task.name,
+      context: task.path,
+      facts: [
+        ...(task.action_path ? [{ kind: 'signature' as const, status: task.signature_status ?? 'desconhecida' }] : []),
+        { kind: 'task', hidden: task.hidden, path: task.path },
+      ],
+    })
+  }
+  for (const sub of integrity?.wmi_subscriptions ?? []) {
+    if (sub.consumer_kind === 'NTEventLogEventConsumer' && sub.consumer_name === 'SCM Event Log Consumer') continue
+    items.push({
+      subject: sub.consumer_name,
+      context: sub.filter_name,
+      facts: [{ kind: 'wmi', consumerKind: sub.consumer_kind }],
+    })
+  }
+  for (const drv of snapshot.drivers ?? []) {
+    if (!drv.signature_status || drv.signature_status === 'valid') continue
+    items.push({
+      subject: drv.name,
+      context: drv.image_path ?? drv.source,
+      facts: [
+        { kind: 'signature', status: drv.signature_status },
+        { kind: 'driver', path: drv.image_path ?? drv.name },
+      ],
     })
   }
   for (const diff of integrity?.baseline_diffs ?? []) {

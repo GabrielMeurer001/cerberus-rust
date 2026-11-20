@@ -10,7 +10,13 @@ use crate::domain::sentinel::{
     BaselineChangeKind, BaselineDiffEntry, BaselineFileState, ComponentCheck, IntegrityReport,
     IntegrityVerdict, ProtectionState, SENTINEL_SCHEMA_VERSION, ServiceRecord, StartupEntry,
 };
+use crate::sentinel::persistence::{
+    ArtifactCache, collect_registry_startup, collect_scheduled_tasks, collect_wmi_subscriptions,
+    inspect_cached_artifact, query_firewall_profiles,
+};
 use crate::sentinel::process::{collect_services, inspect_file_artifact, now_unix_ms};
+
+const MAX_PERSISTENCE_ARTIFACTS: usize = 128;
 
 /// Normaliza saída de console do Windows (remove NUL de UTF-16LE e compacta espaços).
 fn normalize_console_text(raw: &str) -> String {
@@ -236,8 +242,18 @@ pub fn diff_file_baseline(
     diffs
 }
 
-/// Enumera entradas nas pastas de inicialização automática do Windows em modo somente leitura.
+/// Enumera entradas nas pastas de inicialização automática e chaves de Registro
+/// (`Run`, `RunOnce`, `Winlogon`, `IFEO`) em modo somente leitura.
 pub fn collect_startup_entries() -> (Vec<StartupEntry>, Vec<String>) {
+    let mut cache = ArtifactCache::new();
+    let mut budget = MAX_PERSISTENCE_ARTIFACTS;
+    collect_startup_entries_with_cache(&mut cache, &mut budget)
+}
+
+fn collect_startup_entries_with_cache(
+    cache: &mut ArtifactCache,
+    budget: &mut usize,
+) -> (Vec<StartupEntry>, Vec<String>) {
     let mut entries = Vec::new();
     let mut gaps = Vec::new();
     let mut candidates = Vec::new();
@@ -277,20 +293,23 @@ pub fn collect_startup_entries() -> (Vec<StartupEntry>, Vec<String>) {
             if name.eq_ignore_ascii_case("desktop.ini") {
                 continue;
             }
-            let (sha256, signature_status) = match inspect_file_artifact(&path, 0) {
-                Ok(art) => (art.sha256, art.signature_status),
-                Err(_) => (None, None),
-            };
+            let target_str = path.display().to_string();
+            let (sha256, signature_status) = inspect_cached_artifact(&target_str, cache, budget);
             entries.push(StartupEntry {
                 location: location.to_string(),
                 name,
-                target_path: path.display().to_string(),
+                target_path: target_str,
                 arguments_redacted: None,
                 sha256,
                 signature_status,
             });
         }
     }
+
+    let (reg_entries, reg_gaps) = collect_registry_startup(cache, budget);
+    entries.extend(reg_entries);
+    gaps.extend(reg_gaps);
+
     entries.sort_by(|a, b| {
         a.location
             .cmp(&b.location)
@@ -309,21 +328,34 @@ pub fn collect_integrity_posture() -> IntegrityReport {
     );
     let firewall = service_protection_state(&services, "mpssvc", inv_ok);
     let defender = service_protection_state(&services, "WinDefend", inv_ok);
-    let (startup_entries, startup_gaps) = collect_startup_entries();
+    let ((firewall_domain, firewall_private, firewall_public), fw_gaps) = query_firewall_profiles();
+    gaps.extend(fw_gaps);
+
+    let mut cache = ArtifactCache::new();
+    let mut budget = MAX_PERSISTENCE_ARTIFACTS;
+    let (startup_entries, startup_gaps) =
+        collect_startup_entries_with_cache(&mut cache, &mut budget);
     gaps.extend(startup_gaps);
-    gaps.push("configuração efetiva dos perfis de firewall não consultada".into());
+
+    let (scheduled_tasks, task_gaps) = collect_scheduled_tasks(&mut cache, &mut budget);
+    gaps.extend(task_gaps);
+
+    let (wmi_subscriptions, wmi_gaps) = collect_wmi_subscriptions();
+    gaps.extend(wmi_gaps);
 
     IntegrityReport {
         schema_version: SENTINEL_SCHEMA_VERSION.to_string(),
         report_id: format!("integrity-{observed_at_unix_ms}"),
         observed_at_unix_ms,
         firewall_service: Some(firewall),
-        firewall_domain: ProtectionState::Unknown,
-        firewall_private: ProtectionState::Unknown,
-        firewall_public: ProtectionState::Unknown,
+        firewall_domain,
+        firewall_private,
+        firewall_public,
         defender_status: defender,
         components: Vec::new(),
         startup_entries,
+        scheduled_tasks,
+        wmi_subscriptions,
         baseline_diffs: Vec::new(),
         gaps,
     }

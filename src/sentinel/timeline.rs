@@ -50,6 +50,16 @@ pub fn classify_sysmon_code(code: u16) -> SysmonEventKind {
     }
 }
 
+fn classify_event_kind(provider: &str, code: u16) -> SysmonEventKind {
+    if provider.eq_ignore_ascii_case("Microsoft-Windows-Sysmon") {
+        classify_sysmon_code(code)
+    } else if provider.eq_ignore_ascii_case("Microsoft-Windows-Security-Auditing") && code == 4688 {
+        SysmonEventKind::ProcessCreate
+    } else {
+        SysmonEventKind::Other
+    }
+}
+
 #[derive(serde::Deserialize)]
 struct ExportEvent {
     #[serde(rename = "System")]
@@ -64,11 +74,17 @@ struct ExportSystem {
     #[serde(rename = "EventRecordID")]
     record_id: u64,
     #[serde(rename = "EventID")]
-    event_id: u16,
+    event_id: ExportEventId,
     channel: Option<String>,
     computer: Option<String>,
     time_created: Option<ExportTime>,
     provider: Option<ExportProvider>,
+}
+
+#[derive(serde::Deserialize)]
+struct ExportEventId {
+    #[serde(rename = "$text")]
+    value: u16,
 }
 
 #[derive(serde::Deserialize)]
@@ -91,7 +107,7 @@ struct ExportData {
 
 #[derive(serde::Deserialize)]
 struct ExportField {
-    #[serde(rename = "@Name")]
+    #[serde(rename = "@Name", default)]
     name: String,
     #[serde(rename = "$text", default)]
     value: String,
@@ -113,6 +129,40 @@ pub fn replay_sysmon_xml(
     host_id: &str,
     boot_id: u64,
     resume_from: Option<&TimelineBookmark>,
+) -> Result<TimelineBatch, String> {
+    replay_xml_inner(xml_stream, host_id, boot_id, resume_from, true)
+}
+
+/// Normaliza eventos XML gerais do Windows Event Log (`.evtx` exportado ou canal consultado sob
+/// demanda via `wevtapi.dll`), preservando provedores do sistema além do Sysmon.
+pub fn replay_eventlog_xml(
+    xml_stream: &str,
+    host_id: &str,
+    boot_id: u64,
+    resume_from: Option<&TimelineBookmark>,
+) -> Result<TimelineBatch, String> {
+    replay_xml_inner(xml_stream, host_id, boot_id, resume_from, false)
+}
+
+fn parse_pid_str(raw: &str) -> Option<u32> {
+    let trimmed = raw.trim();
+    if let Some(hex) = trimmed
+        .strip_prefix("0x")
+        .or_else(|| trimmed.strip_prefix("0X"))
+    {
+        u32::from_str_radix(hex, 16).ok()
+    } else {
+        trimmed.parse::<u32>().ok()
+    }
+}
+
+#[allow(clippy::too_many_lines)]
+fn replay_xml_inner(
+    xml_stream: &str,
+    host_id: &str,
+    boot_id: u64,
+    resume_from: Option<&TimelineBookmark>,
+    sysmon_only: bool,
 ) -> Result<TimelineBatch, String> {
     if xml_stream.len() > MAX_REPLAY_BYTES {
         return Err(format!(
@@ -169,11 +219,12 @@ pub fn replay_sysmon_xml(
             .as_deref()
             .filter(|c| !c.is_empty())
             .unwrap_or(host_id);
-        if event
-            .system
-            .provider
-            .as_ref()
-            .is_some_and(|p| !p.name.eq_ignore_ascii_case("Microsoft-Windows-Sysmon"))
+        if sysmon_only
+            && event
+                .system
+                .provider
+                .as_ref()
+                .is_some_and(|p| !p.name.eq_ignore_ascii_case("Microsoft-Windows-Sysmon"))
         {
             gaps.push(format!(
                 "registro {record_id}: provedor fora do escopo Sysmon"
@@ -220,7 +271,7 @@ pub fn replay_sysmon_xml(
         }
         last_record_id = Some(record_id);
 
-        let event_code = event.system.event_id;
+        let event_code = event.system.event_id.value;
         let provider = event
             .system
             .provider
@@ -257,17 +308,23 @@ pub fn replay_sysmon_xml(
         let pid = event
             .data
             .value("ProcessId")
-            .and_then(|s| s.parse::<u32>().ok());
+            .or_else(|| event.data.value("NewProcessId"))
+            .and_then(parse_pid_str);
         let process_guid = event.data.value("ProcessGuid").map(str::to_string);
         let process_created_ms = event
             .data
             .value("ProcessCreatedUtcMs")
             .and_then(|s| s.parse::<u64>().ok())
-            .unwrap_or(if event_code == 1 {
-                observed_at_unix_ms
-            } else {
-                0
-            });
+            .unwrap_or(
+                if matches!(
+                    classify_event_kind(&provider, event_code),
+                    SysmonEventKind::ProcessCreate
+                ) {
+                    observed_at_unix_ms
+                } else {
+                    0
+                },
+            );
 
         let process_key = pid
             .filter(|_| process_guid.is_some() || process_created_ms != 0)
@@ -282,7 +339,13 @@ pub fn replay_sysmon_xml(
         let parent_pid = event
             .data
             .value("ParentProcessId")
-            .and_then(|s| s.parse::<u32>().ok());
+            .or_else(|| {
+                event
+                    .data
+                    .value("ProcessId")
+                    .filter(|_| event.data.value("NewProcessId").is_some())
+            })
+            .and_then(parse_pid_str);
         let parent_guid = event.data.value("ParentProcessGuid").map(str::to_string);
         let parent_created_ms = event
             .data
@@ -299,13 +362,19 @@ pub fn replay_sysmon_xml(
                 process_guid: parent_guid,
             });
 
-        let image_path = event.data.value("Image").map(str::to_string);
+        let image_path = event
+            .data
+            .value("Image")
+            .or_else(|| event.data.value("NewProcessName"))
+            .or_else(|| event.data.value("ImagePath"))
+            .map(str::to_string);
         let command_line_redacted = event.data.value("CommandLine").map(redact_command_line);
         let target_path = event
             .data
             .value("TargetFilename")
             .or_else(|| event.data.value("ImageLoaded"))
             .or_else(|| event.data.value("TargetObject"))
+            .or_else(|| event.data.value("ServiceName"))
             .map(str::to_string);
         let remote_addr = event.data.value("DestinationIp").map(str::to_string);
         let remote_port = event
@@ -325,6 +394,7 @@ pub fn replay_sysmon_xml(
             })
             .unwrap_or_default();
 
+        let event_kind = classify_event_kind(&provider, event_code);
         events.push(EventEnvelope {
             schema_version: SENTINEL_SCHEMA_VERSION.to_string(),
             event_id: format!(
@@ -332,12 +402,16 @@ pub fn replay_sysmon_xml(
                 host_id.len(),
                 channel_name.len()
             ),
-            source: format!("sysmon_xml_replay:{host_id}"),
+            source: if sysmon_only {
+                format!("sysmon_xml_replay:{host_id}")
+            } else {
+                format!("windows_eventlog:{host_id}")
+            },
             provider,
             channel: channel_name.clone(),
             record_id,
             event_code,
-            event_kind: classify_sysmon_code(event_code),
+            event_kind,
             observed_at_unix_ms,
             ingested_at_unix_ms,
             process_key,
@@ -366,4 +440,191 @@ pub fn replay_sysmon_xml(
         bookmark,
         gaps,
     })
+}
+
+/// Número máximo de eventos lidos em uma consulta sob demanda de canal ao vivo do Event Log.
+pub const MAX_LIVE_EVENTLOG_EVENTS: usize = 500;
+
+/// Lê arquivo `.evtx` nativo via `wevtapi.dll` (`EvtQueryFilePath`) devolvendo XML `<Events>`.
+#[cfg(windows)]
+pub fn read_evtx_xml(path: &std::path::Path) -> Result<String, String> {
+    let path_str = path.to_str().ok_or("caminho de arquivo .evtx inválido")?;
+    evt_query_to_xml(path_str, true, MAX_REPLAY_EVENTS)
+}
+
+#[cfg(not(windows))]
+pub fn read_evtx_xml(_path: &std::path::Path) -> Result<String, String> {
+    Err("leitura nativa de .evtx disponível apenas no Windows".into())
+}
+
+/// Consulta sob demanda um canal do Windows Event Log (`System`, `Application`,
+/// `Microsoft-Windows-Sysmon/Operational`, `Security`) via `wevtapi.dll`.
+#[cfg(windows)]
+pub fn query_live_channel_xml(channel: &str, max_events: usize) -> Result<String, String> {
+    let limit = max_events.clamp(1, MAX_LIVE_EVENTLOG_EVENTS);
+    evt_query_to_xml(channel, false, limit)
+}
+
+#[cfg(not(windows))]
+pub fn query_live_channel_xml(_channel: &str, _max_events: usize) -> Result<String, String> {
+    Err("consulta ao Windows Event Log disponível apenas no Windows".into())
+}
+
+#[cfg(windows)]
+fn evt_query_to_xml(target: &str, is_file: bool, max_events: usize) -> Result<String, String> {
+    use crate::sentinel::win_dyn::{load_dll, resolve, to_wide, utf16_nul_to_string};
+    use core::ffi::c_void;
+    use windows_sys::Win32::Foundation::{
+        ERROR_ACCESS_DENIED, ERROR_INSUFFICIENT_BUFFER, ERROR_NO_MORE_ITEMS, GetLastError,
+    };
+
+    const EVT_QUERY_CHANNEL_PATH: u32 = 0x1;
+    const EVT_QUERY_FILE_PATH: u32 = 0x2;
+    const EVT_QUERY_FORWARD_DIRECTION: u32 = 0x100;
+    const EVT_QUERY_REVERSE_DIRECTION: u32 = 0x200;
+    const EVT_RENDER_EVENT_XML: u32 = 1;
+    const ERROR_EVT_CHANNEL_NOT_FOUND: u32 = 15007;
+    const MAX_EVENT_XML_BYTES: u32 = 64 * 1024;
+
+    type EvtQueryFn =
+        unsafe extern "system" fn(*mut c_void, *const u16, *const u16, u32) -> *mut c_void;
+    type EvtNextFn =
+        unsafe extern "system" fn(*mut c_void, u32, *mut *mut c_void, u32, u32, *mut u32) -> i32;
+    type EvtRenderFn = unsafe extern "system" fn(
+        *mut c_void,
+        *mut c_void,
+        u32,
+        u32,
+        *mut c_void,
+        *mut u32,
+        *mut u32,
+    ) -> i32;
+    type EvtCloseFn = unsafe extern "system" fn(*mut c_void) -> i32;
+
+    struct EvtGuard {
+        h: *mut c_void,
+        close: EvtCloseFn,
+    }
+    impl Drop for EvtGuard {
+        fn drop(&mut self) {
+            if !self.h.is_null() {
+                unsafe { (self.close)(self.h) };
+            }
+        }
+    }
+
+    unsafe {
+        let wevt = load_dll(&to_wide("wevtapi.dll"))?;
+        let evt_query = resolve::<EvtQueryFn>(wevt, c"EvtQuery")?;
+        let evt_next = resolve::<EvtNextFn>(wevt, c"EvtNext")?;
+        let evt_render = resolve::<EvtRenderFn>(wevt, c"EvtRender")?;
+        let evt_close = resolve::<EvtCloseFn>(wevt, c"EvtClose")?;
+
+        let wide_target = to_wide(target);
+        let flags = if is_file {
+            EVT_QUERY_FILE_PATH | EVT_QUERY_FORWARD_DIRECTION
+        } else {
+            EVT_QUERY_CHANNEL_PATH | EVT_QUERY_REVERSE_DIRECTION
+        };
+        let query_handle = evt_query(
+            std::ptr::null_mut(),
+            wide_target.as_ptr(),
+            std::ptr::null(),
+            flags,
+        );
+        if query_handle.is_null() {
+            let code = GetLastError();
+            return Err(match code {
+                ERROR_ACCESS_DENIED => format!(
+                    "{target}: acesso negado ao Windows Event Log (canal protegido exige elevação)"
+                ),
+                ERROR_EVT_CHANNEL_NOT_FOUND => {
+                    format!("{target}: canal não encontrado neste sistema (sensor ausente)")
+                }
+                other => format!("{target}: EvtQuery falhou (código Win32 {other})"),
+            });
+        }
+        let _q_guard = EvtGuard {
+            h: query_handle,
+            close: evt_close,
+        };
+
+        let mut xml_blocks: Vec<String> = Vec::new();
+        let mut total_bytes = "<Events></Events>".len();
+        let mut batch = [std::ptr::null_mut::<c_void>(); 32];
+
+        while xml_blocks.len() < max_events {
+            let want = (max_events - xml_blocks.len()).min(batch.len()) as u32;
+            let mut returned = 0u32;
+            let ok = evt_next(
+                query_handle,
+                want,
+                batch.as_mut_ptr(),
+                2_000,
+                0,
+                &mut returned,
+            );
+            if ok == 0 {
+                let err = GetLastError();
+                if err == ERROR_NO_MORE_ITEMS {
+                    break;
+                }
+                return Err(format!("{target}: EvtNext falhou (código Win32 {err})"));
+            }
+            for &raw_evt in &batch[..(returned as usize).min(batch.len())] {
+                if raw_evt.is_null() {
+                    continue;
+                }
+                let _e_guard = EvtGuard {
+                    h: raw_evt,
+                    close: evt_close,
+                };
+                let mut used = 0u32;
+                let mut prop_count = 0u32;
+                let _ = evt_render(
+                    std::ptr::null_mut(),
+                    raw_evt,
+                    EVT_RENDER_EVENT_XML,
+                    0,
+                    std::ptr::null_mut(),
+                    &mut used,
+                    &mut prop_count,
+                );
+                if GetLastError() != ERROR_INSUFFICIENT_BUFFER
+                    || used == 0
+                    || used > MAX_EVENT_XML_BYTES
+                {
+                    continue;
+                }
+                let mut buf = vec![0u16; (used as usize).div_ceil(2)];
+                if evt_render(
+                    std::ptr::null_mut(),
+                    raw_evt,
+                    EVT_RENDER_EVENT_XML,
+                    (buf.len() * 2) as u32,
+                    buf.as_mut_ptr().cast(),
+                    &mut used,
+                    &mut prop_count,
+                ) != 0
+                {
+                    let xml = utf16_nul_to_string(&buf);
+                    if total_bytes.saturating_add(xml.len()) > MAX_REPLAY_BYTES {
+                        break;
+                    }
+                    total_bytes += xml.len();
+                    xml_blocks.push(xml);
+                }
+            }
+            if returned == 0 || total_bytes >= MAX_REPLAY_BYTES {
+                break;
+            }
+        }
+
+        if !is_file {
+            // Canal consultado em ordem reversa (mais recentes primeiro): restaura ordem crescente
+            // de EventRecordID para preservar a verificação monotônica do replay.
+            xml_blocks.reverse();
+        }
+        Ok(format!("<Events>{}</Events>", xml_blocks.join("")))
+    }
 }

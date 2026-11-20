@@ -16,7 +16,7 @@ Cerberus analisa arquivos selecionados no Windows e apresenta evidências e lacu
 | Consultar uma decisão vigente | [Registro de ADRs](../08-ADRs/Registro.md) e [regra de persistência](../08-ADRs/ADR-001-Regras-de-negocio-na-aplicacao.md) |
 | Planejar ou implementar uma mudança | [Fluxo e skills](../05-Engenharia/Fluxo-e-Skills.md), [roadmap](../07-Planejamento/Roadmap.md) e [primeiro experimento](../09-Experimentos/Primeira-Fatia.md) |
 | Acompanhar fases, planos e gates | [Acompanhamento geral](../10-Acompanhamento/README.md), consolidação de todas as frentes, entregas e pendências |
-| Entender o scanner ou seus dados | [Arquitetura](../03-Arquitetura/Arquitetura-Inicial.md), [contratos](../03-Arquitetura/Contratos.md) e [modelo de ameaças](../04-Seguranca/Modelo-de-Ameacas.md) |
+| Entender o scanner ou seus dados | [Arquitetura](../03-Arquitetura/Arquitetura-Inicial.md), [contratos](../03-Arquitetura/Contratos.md), [modelo de ameaças](../04-Seguranca/Modelo-de-Ameacas.md) e [baselines e limites](../09-Experimentos/Baselines-e-Limites-do-Nucleo.md) |
 | Experimentar a interface desktop com dados simulados | [Protótipo no navegador](../../frontend/README.md) e [evidências de aceite](../06-Qualidade/Validacao-do-Prototipo-Desktop.md) |
 | Entender a proposta futura de biblioteca offline e RAG | [Cerberus Knowledge](../11-Knowledge/Visao-e-Requisitos.md) e [roadmap K0–K8](../11-Knowledge/Roadmap.md) |
 | Planejar personalização e extensões | [Cerberus Studio](../12-Studio/Studio.md), com inventário, contratos propostos, permissões e aceite por etapa |

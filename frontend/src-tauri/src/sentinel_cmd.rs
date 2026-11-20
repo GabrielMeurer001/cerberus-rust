@@ -11,7 +11,7 @@ use cerberus::sentinel;
 use cerberus::store::sentinel::{SqliteSentinelStore, record_snapshot};
 
 use crate::history_cmd::{history_path, record};
-use crate::scan_cmd::{engines, strip_for_desktop};
+use crate::scan_cmd::{engines_with_models, strip_for_desktop};
 
 #[derive(serde::Serialize)]
 pub struct ProcessInspection {
@@ -99,7 +99,8 @@ pub async fn sentinel_inspect_pid(key: ProcessKey) -> Result<ProcessInspection, 
 pub async fn sentinel_scan_pid(key: ProcessKey) -> Result<ProcessScanPair, String> {
     let worker = std::env::current_exe().map_err(|e| format!("executável do worker: {e}"))?;
     tauri::async_runtime::spawn_blocking(move || {
-        let engines = engines()?;
+        let models = cerberus::models::default_root().ok();
+        let engines = engines_with_models(models.as_deref())?;
         let (process, report) = sentinel::scan_inspected(
             sentinel::inspect_instance(key.pid, Some(&key))?.0,
             Budget::default(),
@@ -133,7 +134,7 @@ pub async fn sentinel_replay(app: tauri::AppHandle) -> Result<Option<CaseBundle>
         let Some(file) = app
             .dialog()
             .file()
-            .add_filter("Sysmon XML", &["xml"])
+            .add_filter("Eventos Windows (XML / EVTX)", &["xml", "evtx"])
             .blocking_pick_file()
         else {
             return Ok(None);
@@ -146,6 +147,36 @@ pub async fn sentinel_replay(app: tauri::AppHandle) -> Result<Option<CaseBundle>
             case_data,
             oracle_view,
         }))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn sentinel_eventlog(
+    channel: String,
+    limit: Option<usize>,
+) -> Result<CaseBundle, String> {
+    const ALLOWED_CHANNELS: &[&str] = &[
+        "System",
+        "Application",
+        "Microsoft-Windows-Sysmon/Operational",
+        "Security",
+    ];
+    if !ALLOWED_CHANNELS.contains(&channel.as_str()) {
+        return Err(format!(
+            "canal não autorizado na consulta rápida: {channel}"
+        ));
+    }
+    let count = limit.unwrap_or(100).clamp(1, 200);
+    tauri::async_runtime::spawn_blocking(move || {
+        let db = history_path()?.with_file_name("sentinel.sqlite");
+        let (_, case_data) = sentinel::query_eventlog_channel(&channel, count, Some(&db))?;
+        let oracle_view = sentinel::correlation::project_case_for_oracle(&case_data);
+        Ok(CaseBundle {
+            case_data,
+            oracle_view,
+        })
     })
     .await
     .map_err(|e| e.to_string())?

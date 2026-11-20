@@ -34,7 +34,8 @@ const USAGE: &str = "uso:
   cerberus sentinel inspect <pid>
   cerberus sentinel scan <pid> [--hashes <lista.json>]... [--rules <regras.yar>]... [--model <modelo.json>]
   cerberus sentinel integrity
-  cerberus sentinel replay <eventos-sysmon.xml> [--db <sentinel.sqlite>]
+  cerberus sentinel replay <eventos.xml|arquivo.evtx> [--db <sentinel.sqlite>]
+  cerberus sentinel eventlog [--channel <canal>] [--limit <n>] [--db <sentinel.sqlite>]
   cerberus backup historico|sentinel|ledger <banco.sqlite> <destino>   (cópia consistente; nunca sobrescreve)
   cerberus restore historico|sentinel|ledger <backup> <banco.sqlite>   (confere antes; o atual vira .anterior)
   cerberus sandbox-reset   (remove os perfis AppContainer do worker e das ferramentas)";
@@ -510,6 +511,35 @@ fn main() -> ExitCode {
                     _ => return Err(USAGE.into()),
                 };
                 let case = sentinel::replay_export(Path::new(xml_path), db)?;
+                Ok(case.to_json())
+            };
+            match run() {
+                Ok(json) => {
+                    println!("{json}");
+                    ExitCode::SUCCESS
+                }
+                Err(e) => fail(&e),
+            }
+        }
+        ["sentinel", "eventlog", rest @ ..] => {
+            let run = || -> Result<String, String> {
+                let (positional, options) = split_options(rest, &["--channel", "--limit", "--db"])?;
+                if !positional.is_empty() {
+                    return Err(USAGE.into());
+                }
+                let channel = values(&options, "--channel")
+                    .last()
+                    .copied()
+                    .unwrap_or("System");
+                let limit = match values(&options, "--limit").last() {
+                    Some(s) => s
+                        .parse::<usize>()
+                        .map_err(|_| format!("limite inválido: {s}"))?,
+                    None => 100,
+                };
+                let db_vals = values(&options, "--db");
+                let db = db_vals.last().copied().map(Path::new);
+                let (_, case) = sentinel::query_eventlog_channel(channel, limit, db)?;
                 Ok(case.to_json())
             };
             match run() {

@@ -99,7 +99,8 @@ impl HistoryStore for Racy {
     }
     fn page_facts(&self, offset: usize, limit: usize) -> Result<Vec<ScanFacts>, StoreError> {
         self.inner.page_facts(offset, limit)
-    }    fn clear(&mut self) -> Result<usize, StoreError> {
+    }
+    fn clear(&mut self) -> Result<usize, StoreError> {
         self.inner.clear()
     }
 }
@@ -671,9 +672,21 @@ fn t_hist_04_falta_de_espaco_recusa_o_lote_sem_estragar_o_banco() {
 fn t_hist_05_apagar_tira_os_dados_do_disco() {
     // memoria-e-sqlite: a mesma operação nos dois adaptadores (paridade, DB-01).
     let mut memory = MemoryHistory::default();
-    history::record_scan(&mut memory, &report("scan-m", 1, SHA_A, Assessment::Suspicious)).unwrap();
-    assert_eq!(history::clear(&mut memory), Ok(1), "T-HIST-05/memoria-conta");
-    assert_eq!(history::list(&memory, 0, 10), Ok(vec![]), "T-HIST-05/memoria-vazia");
+    history::record_scan(
+        &mut memory,
+        &report("scan-m", 1, SHA_A, Assessment::Suspicious),
+    )
+    .unwrap();
+    assert_eq!(
+        history::clear(&mut memory),
+        Ok(1),
+        "T-HIST-05/memoria-conta"
+    );
+    assert_eq!(
+        history::list(&memory, 0, 10),
+        Ok(vec![]),
+        "T-HIST-05/memoria-vazia"
+    );
 
     let path = temp_db("t-hist-05");
     let mut store = SqliteHistory::open(&path).unwrap();
@@ -684,15 +697,22 @@ fn t_hist_05_apagar_tira_os_dados_do_disco() {
         history::record_scan(&mut store, &r).unwrap();
     }
     assert_eq!(history::clear(&mut store), Ok(50), "T-HIST-05/sqlite-conta");
-    assert_eq!(history::list(&store, 0, 10), Ok(vec![]), "T-HIST-05/sqlite-vazio");
+    assert_eq!(
+        history::list(&store, 0, 10),
+        Ok(vec![]),
+        "T-HIST-05/sqlite-vazio"
+    );
     assert_eq!(
         history::find_by_sha256(&store, SHA_A).map(|s| s.len()),
         Ok(0),
         "T-HIST-05/sem-ocorrencias"
     );
     // banco-integro-e-gravavel: continua aceitando análises depois de apagar.
-    history::record_scan(&mut store, &report("scan-novo", 99, SHA_B, Assessment::Suspicious))
-        .unwrap();
+    history::record_scan(
+        &mut store,
+        &report("scan-novo", 99, SHA_B, Assessment::Suspicious),
+    )
+    .unwrap();
     drop(store);
     let conn = rusqlite::Connection::open(&path).unwrap();
     let check: String = conn

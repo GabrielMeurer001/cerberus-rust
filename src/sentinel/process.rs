@@ -3,6 +3,7 @@
 //! sob demanda via `GetProcAddress` para manter a tabela de imports do worker LPAC inalterada, e
 //! preserva falhas de permissão como estados e lacunas explícitas (`WIN-01`).
 
+use std::collections::HashMap;
 use std::fs::File;
 use std::io::Read;
 use std::path::Path;
@@ -12,15 +13,22 @@ use sha2::{Digest, Sha256};
 
 use crate::domain::contract::{StageRecord, StageStatus};
 use crate::domain::sentinel::{
-    ArtifactRef, CollectionAccess, ProcessKey, ProcessRecord, ServiceRecord, link_process_tree,
+    ArtifactRef, CollectionAccess, DriverRecord, ProcessKey, ProcessModuleRecord, ProcessRecord,
+    ServiceRecord, link_process_tree, normalize_windows_device_path,
 };
 use crate::signature::{self, Signature};
 
 /// Limite máximo de bytes lidos para hash sob demanda no inspetor de processo (256 MiB).
 pub const MAX_ARTIFACT_HASH_BYTES: u64 = 256 * 1024 * 1024;
 
-/// Limite máximo de buffer ao enumerar serviços do Windows (4 MiB).
+/// Limite máximo de buffer ao enumerar serviços/drivers do Windows (4 MiB).
 const MAX_SERVICE_BUFFER_BYTES: u32 = 4 * 1024 * 1024;
+
+/// Limites de orçamento para módulos e regiões de memória de um processo inspecionado.
+const MAX_PROCESS_MODULES: usize = 512;
+const MAX_MODULE_ARTIFACTS: usize = 64;
+const MAX_MEMORY_REGIONS: usize = 4_096;
+const MAX_DRIVER_ARTIFACTS: usize = 32;
 
 pub fn now_unix_ms() -> u64 {
     SystemTime::now()
@@ -30,17 +38,21 @@ pub fn now_unix_ms() -> u64 {
 }
 
 #[cfg(windows)]
-mod win_dyn {
+mod win_api {
     use core::ffi::c_void;
     use windows_sys::Win32::Foundation::{FILETIME, HANDLE};
 
     pub const TH32CS_SNAPPROCESS: u32 = 0x0000_0002;
+    pub const TH32CS_SNAPMODULE: u32 = 0x0000_0008;
+    pub const TH32CS_SNAPMODULE32: u32 = 0x0000_0010;
+    pub const PROCESS_QUERY_INFORMATION: u32 = 0x0400;
     pub const PROCESS_QUERY_LIMITED_INFORMATION: u32 = 0x1000;
     pub const SC_MANAGER_ENUMERATE_SERVICE: u32 = 0x0004;
+    pub const SERVICE_QUERY_CONFIG: u32 = 0x0001;
     pub const SC_ENUM_PROCESS_INFO: i32 = 0;
     pub const SERVICE_WIN32: u32 = 0x0000_0030;
+    pub const SERVICE_DRIVER: u32 = 0x0000_000B;
     pub const SERVICE_STATE_ALL: u32 = 0x0000_0003;
-    pub const LOAD_LIBRARY_SEARCH_SYSTEM32: u32 = 0x0000_0800;
 
     #[repr(C)]
     pub struct ProcessEntry32W {
@@ -54,6 +66,32 @@ mod win_dyn {
         pub pc_pri_class_base: i32,
         pub dw_flags: u32,
         pub sz_exe_file: [u16; 260],
+    }
+
+    #[repr(C)]
+    pub struct ModuleEntry32W {
+        pub dw_size: u32,
+        pub th32_module_id: u32,
+        pub th32_process_id: u32,
+        pub glblcnt_usage: u32,
+        pub proccnt_usage: u32,
+        pub mod_base_addr: *mut u8,
+        pub mod_base_size: u32,
+        pub h_module: *mut c_void,
+        pub sz_module: [u16; 256],
+        pub sz_exe_path: [u16; 260],
+    }
+
+    #[repr(C)]
+    pub struct MemoryBasicInformation {
+        pub base_address: *mut c_void,
+        pub allocation_base: *mut c_void,
+        pub allocation_protect: u32,
+        pub partition_id: u16,
+        pub region_size: usize,
+        pub state: u32,
+        pub protect: u32,
+        pub mem_type: u32,
     }
 
     #[repr(C)]
@@ -90,10 +128,26 @@ mod win_dyn {
         pub service_status_process: ServiceStatusProcess,
     }
 
+    #[repr(C)]
+    pub struct QueryServiceConfigW {
+        pub dw_service_type: u32,
+        pub dw_start_type: u32,
+        pub dw_error_control: u32,
+        pub lp_binary_path_name: *mut u16,
+        pub lp_load_order_group: *mut u16,
+        pub dw_tag_id: u32,
+        pub lp_dependencies: *mut u16,
+        pub lp_service_start_name: *mut u16,
+        pub lp_display_name: *mut u16,
+    }
+
     pub type GetTickCount64Fn = unsafe extern "system" fn() -> u64;
+    pub type GetWindowsDirectoryWFn = unsafe extern "system" fn(*mut u16, u32) -> u32;
     pub type CreateToolhelp32SnapshotFn = unsafe extern "system" fn(u32, u32) -> HANDLE;
     pub type Process32FirstWFn = unsafe extern "system" fn(HANDLE, *mut ProcessEntry32W) -> i32;
     pub type Process32NextWFn = unsafe extern "system" fn(HANDLE, *mut ProcessEntry32W) -> i32;
+    pub type Module32FirstWFn = unsafe extern "system" fn(HANDLE, *mut ModuleEntry32W) -> i32;
+    pub type Module32NextWFn = unsafe extern "system" fn(HANDLE, *mut ModuleEntry32W) -> i32;
     pub type OpenProcessFn = unsafe extern "system" fn(u32, i32, u32) -> HANDLE;
     pub type GetProcessTimesFn = unsafe extern "system" fn(
         HANDLE,
@@ -106,6 +160,14 @@ mod win_dyn {
         unsafe extern "system" fn(HANDLE, u32, *mut u16, *mut u32) -> i32;
     pub type K32GetProcessMemoryInfoFn =
         unsafe extern "system" fn(HANDLE, *mut ProcessMemoryCounters, u32) -> i32;
+    pub type VirtualQueryExFn = unsafe extern "system" fn(
+        HANDLE,
+        *const c_void,
+        *mut MemoryBasicInformation,
+        usize,
+    ) -> usize;
+    pub type K32EnumDeviceDriversFn =
+        unsafe extern "system" fn(*mut *mut c_void, u32, *mut u32) -> i32;
 
     pub type OpenSCManagerWFn =
         unsafe extern "system" fn(*const u16, *const u16, u32) -> *mut c_void;
@@ -121,44 +183,11 @@ mod win_dyn {
         *mut u32,
         *const u16,
     ) -> i32;
+    pub type OpenServiceWFn =
+        unsafe extern "system" fn(*mut c_void, *const u16, u32) -> *mut c_void;
+    pub type QueryServiceConfigWFn =
+        unsafe extern "system" fn(*mut c_void, *mut u8, u32, *mut u32) -> i32;
     pub type CloseServiceHandleFn = unsafe extern "system" fn(*mut c_void) -> i32;
-
-    #[link(name = "kernel32")]
-    unsafe extern "system" {
-        pub fn LoadLibraryExW(
-            lpLibFileName: *const u16,
-            hFile: *mut c_void,
-            dwFlags: u32,
-        ) -> *mut c_void;
-        pub fn GetProcAddress(hModule: *mut c_void, lpProcName: *const u8) -> *mut c_void;
-    }
-
-    pub unsafe fn load_dll(wide_name: &[u16]) -> Result<*mut c_void, String> {
-        let h = unsafe {
-            LoadLibraryExW(
-                wide_name.as_ptr(),
-                std::ptr::null_mut(),
-                LOAD_LIBRARY_SEARCH_SYSTEM32,
-            )
-        };
-        if h.is_null() {
-            Err("LoadLibraryExW falhou".into())
-        } else {
-            Ok(h)
-        }
-    }
-
-    pub unsafe fn resolve<F: Copy>(
-        module: *mut c_void,
-        symbol: &core::ffi::CStr,
-    ) -> Result<F, String> {
-        let ptr = unsafe { GetProcAddress(module, symbol.as_ptr().cast()) };
-        if ptr.is_null() {
-            Err(format!("símbolo ausente: {:?}", symbol))
-        } else {
-            Ok(unsafe { std::mem::transmute_copy::<*mut c_void, F>(&ptr) })
-        }
-    }
 }
 
 /// Identidade local do host e identificador aproximado do boot atual em segundos UTC.
@@ -168,23 +197,10 @@ pub fn host_identity() -> (String, u64) {
         .unwrap_or_else(|_| "local-host".to_string());
     #[cfg(windows)]
     let uptime_ms = unsafe {
-        let k32 = [
-            b'k' as u16,
-            b'e' as u16,
-            b'r' as u16,
-            b'n' as u16,
-            b'e' as u16,
-            b'l' as u16,
-            b'3' as u16,
-            b'2' as u16,
-            b'.' as u16,
-            b'd' as u16,
-            b'l' as u16,
-            b'l' as u16,
-            0,
-        ];
-        win_dyn::load_dll(&k32)
-            .and_then(|m| win_dyn::resolve::<win_dyn::GetTickCount64Fn>(m, c"GetTickCount64"))
+        crate::sentinel::win_dyn::load_dll(&crate::sentinel::win_dyn::to_wide("kernel32.dll"))
+            .and_then(|m| {
+                crate::sentinel::win_dyn::resolve::<win_api::GetTickCount64Fn>(m, c"GetTickCount64")
+            })
             .map(|f| f())
             .unwrap_or(0)
     };
@@ -192,6 +208,26 @@ pub fn host_identity() -> (String, u64) {
     let uptime_ms = 0u64;
     let boot_id = now_unix_ms().saturating_sub(uptime_ms) / 10_000;
     (host_id, boot_id)
+}
+
+#[cfg(windows)]
+pub fn windows_directory() -> String {
+    unsafe {
+        let mut buf = [0u16; 260];
+        if let Ok(k32) =
+            crate::sentinel::win_dyn::load_dll(&crate::sentinel::win_dyn::to_wide("kernel32.dll"))
+            && let Ok(get_win) = crate::sentinel::win_dyn::resolve::<win_api::GetWindowsDirectoryWFn>(
+                k32,
+                c"GetWindowsDirectoryW",
+            )
+        {
+            let len = get_win(buf.as_mut_ptr(), buf.len() as u32) as usize;
+            if len > 0 && len < buf.len() {
+                return String::from_utf16_lossy(&buf[..len]);
+            }
+        }
+    }
+    std::env::var("SystemRoot").unwrap_or_else(|_| "C:\\Windows".to_string())
 }
 
 /// Converte ticks de 100ns do Windows (desde 1601-01-01 UTC) para milissegundos Unix.
@@ -205,20 +241,16 @@ pub fn filetime_ticks_to_unix_ms(ticks_100ns: u64) -> u64 {
 }
 
 #[cfg(windows)]
-fn utf16_nul_to_string(buf: &[u16]) -> String {
-    let end = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
-    String::from_utf16_lossy(&buf[..end])
-}
-
-#[cfg(windows)]
+#[allow(clippy::too_many_lines)]
 pub fn collect_processes(
     host_id: &str,
     boot_id: u64,
 ) -> (Vec<ProcessRecord>, StageRecord, Vec<String>) {
-    use win_dyn::{
+    use crate::sentinel::win_dyn::{load_dll, resolve, to_wide, utf16_nul_to_string};
+    use win_api::{
         CreateToolhelp32SnapshotFn, GetProcessTimesFn, K32GetProcessMemoryInfoFn, OpenProcessFn,
         PROCESS_QUERY_LIMITED_INFORMATION, Process32FirstWFn, Process32NextWFn, ProcessEntry32W,
-        ProcessMemoryCounters, QueryFullProcessImageNameWFn, TH32CS_SNAPPROCESS, load_dll, resolve,
+        ProcessMemoryCounters, QueryFullProcessImageNameWFn, TH32CS_SNAPPROCESS,
     };
     use windows_sys::Win32::Foundation::{
         CloseHandle, ERROR_ACCESS_DENIED, ERROR_INVALID_PARAMETER, FILETIME, GetLastError,
@@ -228,24 +260,8 @@ pub fn collect_processes(
     let mut processes = Vec::new();
     let mut gaps = Vec::new();
 
-    let k32_name = [
-        b'k' as u16,
-        b'e' as u16,
-        b'r' as u16,
-        b'n' as u16,
-        b'e' as u16,
-        b'l' as u16,
-        b'3' as u16,
-        b'2' as u16,
-        b'.' as u16,
-        b'd' as u16,
-        b'l' as u16,
-        b'l' as u16,
-        0,
-    ];
-
     unsafe {
-        let Ok(k32) = load_dll(&k32_name) else {
+        let Ok(k32) = load_dll(&to_wide("kernel32.dll")) else {
             return (
                 processes,
                 StageRecord {
@@ -343,6 +359,9 @@ pub fn collect_processes(
                             .into(),
                     ],
                     artifact: None,
+                    modules: Vec::new(),
+                    unbacked_exec_regions: None,
+                    rwx_regions: None,
                 });
             } else {
                 let handle = open_proc(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
@@ -387,6 +406,9 @@ pub fn collect_processes(
                         access,
                         gaps: vec![reason],
                         artifact: None,
+                        modules: Vec::new(),
+                        unbacked_exec_regions: None,
+                        rwx_regions: None,
                     });
                 } else {
                     let mut created: FILETIME = std::mem::zeroed();
@@ -460,6 +482,9 @@ pub fn collect_processes(
                         access: CollectionAccess::Complete,
                         gaps: proc_gaps,
                         artifact: None,
+                        modules: Vec::new(),
+                        unbacked_exec_regions: None,
+                        rwx_regions: None,
                     });
                 }
             }
@@ -507,44 +532,59 @@ pub fn collect_processes(
 }
 
 #[cfg(windows)]
-pub fn collect_services() -> (Vec<ServiceRecord>, StageRecord, Vec<String>) {
-    use win_dyn::{
+fn scm_state_name(dw_current_state: u32) -> &'static str {
+    match dw_current_state {
+        1 => "stopped",
+        2 => "start_pending",
+        3 => "stop_pending",
+        4 => "running",
+        5 => "continue_pending",
+        6 => "pause_pending",
+        7 => "paused",
+        _ => "unknown",
+    }
+}
+
+#[cfg(windows)]
+struct ScmRawEntry {
+    name: String,
+    display_name: String,
+    state: String,
+    pid: Option<u32>,
+    image_path: Option<String>,
+}
+
+#[cfg(windows)]
+fn enum_scm_entries(
+    stage_name: &str,
+    service_type: u32,
+    resolve_paths: bool,
+) -> (Vec<ScmRawEntry>, StageRecord, Vec<String>) {
+    use crate::sentinel::win_dyn::{load_dll, pwstr_to_string, resolve, to_wide};
+    use win_api::{
         CloseServiceHandleFn, EnumServiceStatusProcessW, EnumServicesStatusExWFn, OpenSCManagerWFn,
-        SC_ENUM_PROCESS_INFO, SC_MANAGER_ENUMERATE_SERVICE, SERVICE_STATE_ALL, SERVICE_WIN32,
-        load_dll, resolve,
+        OpenServiceWFn, QueryServiceConfigW, QueryServiceConfigWFn, SC_ENUM_PROCESS_INFO,
+        SC_MANAGER_ENUMERATE_SERVICE, SERVICE_QUERY_CONFIG, SERVICE_STATE_ALL,
     };
-    use windows_sys::Win32::Foundation::{ERROR_MORE_DATA, GetLastError};
+    use windows_sys::Win32::Foundation::{
+        ERROR_INSUFFICIENT_BUFFER, ERROR_MORE_DATA, GetLastError,
+    };
 
-    let mut services = Vec::new();
+    let mut out = Vec::new();
     let mut gaps = Vec::new();
-
-    let adv_name = [
-        b'a' as u16,
-        b'd' as u16,
-        b'v' as u16,
-        b'a' as u16,
-        b'p' as u16,
-        b'i' as u16,
-        b'3' as u16,
-        b'2' as u16,
-        b'.' as u16,
-        b'd' as u16,
-        b'l' as u16,
-        b'l' as u16,
-        0,
-    ];
+    let fail_stage = |status: StageStatus, detail: String| StageRecord {
+        tool_version: None,
+        duration_ms: None,
+        stage: stage_name.into(),
+        status,
+        detail: Some(detail),
+    };
 
     unsafe {
-        let Ok(adv) = load_dll(&adv_name) else {
+        let Ok(adv) = load_dll(&to_wide("advapi32.dll")) else {
             return (
-                services,
-                StageRecord {
-                    tool_version: None,
-                    duration_ms: None,
-                    stage: "service_inventory".into(),
-                    status: StageStatus::Unavailable,
-                    detail: Some("advapi32.dll indisponível".into()),
-                },
+                out,
+                fail_stage(StageStatus::Unavailable, "advapi32.dll indisponível".into()),
                 gaps,
             );
         };
@@ -554,17 +594,16 @@ pub fn collect_services() -> (Vec<ServiceRecord>, StageRecord, Vec<String>) {
             resolve::<CloseServiceHandleFn>(adv, c"CloseServiceHandle"),
         ) else {
             return (
-                services,
-                StageRecord {
-                    tool_version: None,
-                    duration_ms: None,
-                    stage: "service_inventory".into(),
-                    status: StageStatus::Unavailable,
-                    detail: Some("APIs SCM indisponíveis em advapi32.dll".into()),
-                },
+                out,
+                fail_stage(
+                    StageStatus::Unavailable,
+                    "APIs SCM indisponíveis em advapi32.dll".into(),
+                ),
                 gaps,
             );
         };
+        let open_svc = resolve::<OpenServiceWFn>(adv, c"OpenServiceW").ok();
+        let query_cfg = resolve::<QueryServiceConfigWFn>(adv, c"QueryServiceConfigW").ok();
 
         let scm = open_scm(
             std::ptr::null(),
@@ -575,17 +614,7 @@ pub fn collect_services() -> (Vec<ServiceRecord>, StageRecord, Vec<String>) {
             let err = GetLastError();
             let detail = format!("OpenSCManagerW indisponível (código Win32 {err})");
             gaps.push(detail.clone());
-            return (
-                services,
-                StageRecord {
-                    tool_version: None,
-                    duration_ms: None,
-                    stage: "service_inventory".into(),
-                    status: StageStatus::Unavailable,
-                    detail: Some(detail),
-                },
-                gaps,
-            );
+            return (out, fail_stage(StageStatus::Unavailable, detail), gaps);
         }
 
         let mut bytes_needed = 0u32;
@@ -594,7 +623,7 @@ pub fn collect_services() -> (Vec<ServiceRecord>, StageRecord, Vec<String>) {
         let _ = enum_svc(
             scm,
             SC_ENUM_PROCESS_INFO,
-            SERVICE_WIN32,
+            service_type,
             SERVICE_STATE_ALL,
             std::ptr::null_mut(),
             0,
@@ -616,17 +645,7 @@ pub fn collect_services() -> (Vec<ServiceRecord>, StageRecord, Vec<String>) {
                 "EnumServicesStatusExW não pôde dimensionar buffer (bytes={bytes_needed}, código={err})"
             );
             gaps.push(detail.clone());
-            return (
-                services,
-                StageRecord {
-                    tool_version: None,
-                    duration_ms: None,
-                    stage: "service_inventory".into(),
-                    status,
-                    detail: Some(detail),
-                },
-                gaps,
-            );
+            return (out, fail_stage(status, detail), gaps);
         }
 
         let mut buffer = vec![0u8; bytes_needed as usize];
@@ -634,7 +653,7 @@ pub fn collect_services() -> (Vec<ServiceRecord>, StageRecord, Vec<String>) {
         let ok = enum_svc(
             scm,
             SC_ENUM_PROCESS_INFO,
-            SERVICE_WIN32,
+            service_type,
             SERVICE_STATE_ALL,
             buffer.as_mut_ptr(),
             bytes_needed,
@@ -643,84 +662,100 @@ pub fn collect_services() -> (Vec<ServiceRecord>, StageRecord, Vec<String>) {
             &mut resume_handle,
             std::ptr::null(),
         );
-        close_scm(scm);
-
         if ok == 0 {
             let code = GetLastError();
+            close_scm(scm);
             let detail = format!("EnumServicesStatusExW falhou (código Win32 {code})");
             gaps.push(detail.clone());
-            return (
-                services,
-                StageRecord {
-                    tool_version: None,
-                    duration_ms: None,
-                    stage: "service_inventory".into(),
-                    status: StageStatus::Failed,
-                    detail: Some(detail),
-                },
-                gaps,
-            );
+            return (out, fail_stage(StageStatus::Failed, detail), gaps);
         }
 
+        let win_dir = windows_directory();
         let entries = std::slice::from_raw_parts(
             buffer.as_ptr().cast::<EnumServiceStatusProcessW>(),
             count as usize,
         );
+        let mut denied_cfg = 0usize;
         for item in entries {
-            let name = pwstr_to_string(item.lp_service_name);
-            let display_name = pwstr_to_string(item.lp_display_name);
-            let state = match item.service_status_process.dw_current_state {
-                1 => "stopped",
-                2 => "start_pending",
-                3 => "stop_pending",
-                4 => "running",
-                5 => "continue_pending",
-                6 => "pause_pending",
-                7 => "paused",
-                _ => "unknown",
+            let name = pwstr_to_string(item.lp_service_name, 512);
+            let display_name = pwstr_to_string(item.lp_display_name, 512);
+            let state = scm_state_name(item.service_status_process.dw_current_state).to_string();
+            let pid = (item.service_status_process.dw_process_id > 0)
+                .then_some(item.service_status_process.dw_process_id);
+
+            let mut image_path = None;
+            if resolve_paths && let (Some(open_s), Some(q_cfg)) = (open_svc, query_cfg) {
+                let wide_name = to_wide(&name);
+                let svc_handle = open_s(scm, wide_name.as_ptr(), SERVICE_QUERY_CONFIG);
+                if svc_handle.is_null() {
+                    denied_cfg += 1;
+                } else {
+                    let mut needed = 0u32;
+                    let _ = q_cfg(svc_handle, std::ptr::null_mut(), 0, &mut needed);
+                    if GetLastError() == ERROR_INSUFFICIENT_BUFFER
+                        && needed >= size_of::<QueryServiceConfigW>() as u32
+                        && needed <= 32 * 1024
+                    {
+                        let mut cfg_buf = vec![0u8; needed as usize];
+                        if q_cfg(svc_handle, cfg_buf.as_mut_ptr(), needed, &mut needed) != 0 {
+                            let cfg = &*(cfg_buf.as_ptr().cast::<QueryServiceConfigW>());
+                            let raw = pwstr_to_string(cfg.lp_binary_path_name, 1024);
+                            if !raw.is_empty() {
+                                image_path = Some(normalize_windows_device_path(&raw, &win_dir));
+                            }
+                        }
+                    }
+                    close_scm(svc_handle);
+                }
             }
-            .to_string();
-            let pid = if item.service_status_process.dw_process_id > 0 {
-                Some(item.service_status_process.dw_process_id)
-            } else {
-                None
-            };
-            services.push(ServiceRecord {
+            out.push(ScmRawEntry {
                 name,
                 display_name,
                 state,
                 pid,
-                process_key: None,
+                image_path,
             });
+        }
+        close_scm(scm);
+        if denied_cfg > 0 {
+            gaps.push(format!(
+                "{denied_cfg} driver(s)/serviço(s) negaram QueryServiceConfigW (cobertura parcial de caminho)"
+            ));
         }
     }
 
-    let total = services.len();
+    let total = out.len();
     (
-        services,
+        out,
         StageRecord {
             tool_version: None,
             duration_ms: None,
-            stage: "service_inventory".into(),
+            stage: stage_name.into(),
             status: StageStatus::Completed,
-            detail: Some(format!("{total} serviços Win32 enumerados")),
+            detail: Some(format!("{total} registros SCM enumerados")),
         },
         gaps,
     )
 }
 
 #[cfg(windows)]
-unsafe fn pwstr_to_string(ptr: *mut u16) -> String {
-    if ptr.is_null() {
-        return String::new();
+pub fn collect_services() -> (Vec<ServiceRecord>, StageRecord, Vec<String>) {
+    let (raw, mut stage, gaps) =
+        enum_scm_entries("service_inventory", win_api::SERVICE_WIN32, false);
+    let services: Vec<ServiceRecord> = raw
+        .into_iter()
+        .map(|item| ServiceRecord {
+            name: item.name,
+            display_name: item.display_name,
+            state: item.state,
+            pid: item.pid,
+            process_key: None,
+        })
+        .collect();
+    if stage.status == StageStatus::Completed {
+        stage.detail = Some(format!("{} serviços Win32 enumerados", services.len()));
     }
-    let mut len = 0usize;
-    unsafe {
-        while len < 512 && *ptr.add(len) != 0 {
-            len += 1;
-        }
-        String::from_utf16_lossy(std::slice::from_raw_parts(ptr, len))
-    }
+    (services, stage, gaps)
 }
 
 #[cfg(not(windows))]
@@ -735,6 +770,321 @@ pub fn collect_services() -> (Vec<ServiceRecord>, StageRecord, Vec<String>) {
             detail: Some("inventário de serviços disponível apenas no Windows".into()),
         },
         Vec::new(),
+    )
+}
+
+type CachedArtifactInfo = (Option<String>, Option<String>, Option<String>);
+
+fn inspect_cached_full(
+    path_str: &str,
+    budget: &mut usize,
+    cache: &mut HashMap<String, CachedArtifactInfo>,
+) -> CachedArtifactInfo {
+    if let Some(cached) = cache.get(path_str) {
+        return cached.clone();
+    }
+    if *budget == 0 {
+        return (None, None, None);
+    }
+    *budget -= 1;
+    let entry = match inspect_file_artifact(Path::new(path_str), 0) {
+        Ok(art) => (art.sha256, art.signature_status, art.signer),
+        Err(_) => (None, None, None),
+    };
+    cache.insert(path_str.to_string(), entry.clone());
+    entry
+}
+
+/// Enumera drivers do sistema via SCM (`SERVICE_DRIVER`) e verifica assinatura para drivers fora de
+/// `Windows\System32\drivers\` (sob orçamento). Também testa se endereços de kernel via
+/// `K32EnumDeviceDrivers` estão mascarados (KASLR sem elevação) para registrar lacuna explícita.
+#[cfg(windows)]
+pub fn collect_drivers() -> (Vec<DriverRecord>, StageRecord, Vec<String>) {
+    use crate::sentinel::win_dyn::{load_dll, resolve, to_wide};
+    use win_api::K32EnumDeviceDriversFn;
+
+    let (raw, mut stage, mut gaps) =
+        enum_scm_entries("driver_inventory", win_api::SERVICE_DRIVER, true);
+    let win_dir = windows_directory().to_ascii_lowercase();
+    let system_drivers_prefix = format!("{win_dir}\\system32\\drivers\\");
+
+    // Verifica se `K32EnumDeviceDrivers` devolve apenas endereços nulos (comportamento sem Admin no Windows 11 24H2+).
+    unsafe {
+        if let Ok(k32) = load_dll(&to_wide("kernel32.dll"))
+            && let Ok(enum_drv) = resolve::<K32EnumDeviceDriversFn>(k32, c"K32EnumDeviceDrivers")
+        {
+            let mut needed = 0u32;
+            if enum_drv(std::ptr::null_mut(), 0, &mut needed) != 0 && needed > 0 {
+                let slots = ((needed as usize) / size_of::<*mut core::ffi::c_void>()).min(512);
+                if slots > 0 {
+                    let mut bases = vec![std::ptr::null_mut(); slots];
+                    let mut needed2 = 0u32;
+                    if enum_drv(
+                        bases.as_mut_ptr(),
+                        (slots * size_of::<*mut core::ffi::c_void>()) as u32,
+                        &mut needed2,
+                    ) != 0
+                        && bases.iter().all(|b| b.is_null())
+                    {
+                        gaps.push("endereços base de kernel via EnumDeviceDrivers restritos sem elevação; inventário obtido via SCM (SERVICE_DRIVER)".into());
+                    }
+                }
+            }
+        }
+    }
+
+    let mut artifact_budget = MAX_DRIVER_ARTIFACTS;
+    let mut cache: HashMap<String, CachedArtifactInfo> = HashMap::new();
+    let mut drivers = Vec::with_capacity(raw.len());
+    for item in raw {
+        let mut sha256 = None;
+        let mut signature_status = None;
+        let mut signer = None;
+        if let Some(path_str) = &item.image_path {
+            let lower = path_str.to_ascii_lowercase();
+            let outside_inbox = !lower.starts_with(&system_drivers_prefix);
+            if outside_inbox && item.state == "running" {
+                (sha256, signature_status, signer) =
+                    inspect_cached_full(path_str, &mut artifact_budget, &mut cache);
+            }
+        }
+        drivers.push(DriverRecord {
+            name: item.name,
+            display_name: item.display_name,
+            state: item.state,
+            image_path: item.image_path,
+            sha256,
+            signature_status,
+            signer,
+            source: "scm:EnumServicesStatusExW".into(),
+        });
+    }
+    drivers.sort_by(|a, b| a.name.cmp(&b.name));
+    if stage.status == StageStatus::Completed {
+        stage.detail = Some(format!(
+            "{} drivers enumerados via SCM ({} em execução)",
+            drivers.len(),
+            drivers.iter().filter(|d| d.state == "running").count()
+        ));
+    }
+    (drivers, stage, gaps)
+}
+
+#[cfg(not(windows))]
+pub fn collect_drivers() -> (Vec<DriverRecord>, StageRecord, Vec<String>) {
+    (
+        Vec::new(),
+        StageRecord {
+            tool_version: None,
+            duration_ms: None,
+            stage: "driver_inventory".into(),
+            status: StageStatus::Unavailable,
+            detail: Some("inventário de drivers disponível apenas no Windows".into()),
+        },
+        Vec::new(),
+    )
+}
+
+/// Coleta módulos (DLLs) via `TH32CS_SNAPMODULE | TH32CS_SNAPMODULE32` e conta regiões privadas
+/// executáveis via `VirtualQueryEx` (`PROCESS_QUERY_INFORMATION`, sem ler bytes de memória).
+#[cfg(windows)]
+pub fn collect_process_modules_and_memory(
+    pid: u32,
+) -> (
+    Vec<ProcessModuleRecord>,
+    Option<u32>,
+    Option<u32>,
+    Vec<String>,
+) {
+    use crate::sentinel::win_dyn::{load_dll, resolve, to_wide, utf16_nul_to_string};
+    use win_api::{
+        CreateToolhelp32SnapshotFn, MemoryBasicInformation, Module32FirstWFn, Module32NextWFn,
+        ModuleEntry32W, OpenProcessFn, PROCESS_QUERY_INFORMATION, TH32CS_SNAPMODULE,
+        TH32CS_SNAPMODULE32, VirtualQueryExFn,
+    };
+    use windows_sys::Win32::Foundation::{
+        CloseHandle, ERROR_ACCESS_DENIED, ERROR_BAD_LENGTH, ERROR_PARTIAL_COPY, GetLastError,
+        INVALID_HANDLE_VALUE,
+    };
+
+    const MEM_COMMIT: u32 = 0x1000;
+    const MEM_PRIVATE: u32 = 0x2_0000;
+    const PAGE_EXECUTE: u32 = 0x10;
+    const PAGE_EXECUTE_READ: u32 = 0x20;
+    const PAGE_EXECUTE_READWRITE: u32 = 0x40;
+    const PAGE_EXECUTE_WRITECOPY: u32 = 0x80;
+
+    let mut modules = Vec::new();
+    let mut unbacked_exec = None;
+    let mut rwx_regions = None;
+    let mut gaps = Vec::new();
+    let win_sys32 = format!("{}\\system32\\", windows_directory().to_ascii_lowercase());
+
+    unsafe {
+        let Ok(k32) = load_dll(&to_wide("kernel32.dll")) else {
+            gaps.push("kernel32.dll indisponível para leitura de módulos".into());
+            return (modules, unbacked_exec, rwx_regions, gaps);
+        };
+        let (Ok(create_snap), Ok(m32_first), Ok(m32_next)) = (
+            resolve::<CreateToolhelp32SnapshotFn>(k32, c"CreateToolhelp32Snapshot"),
+            resolve::<Module32FirstWFn>(k32, c"Module32FirstW"),
+            resolve::<Module32NextWFn>(k32, c"Module32NextW"),
+        ) else {
+            gaps.push("APIs de módulos ausentes em kernel32.dll".into());
+            return (modules, unbacked_exec, rwx_regions, gaps);
+        };
+
+        // `ERROR_BAD_LENGTH` pode ocorrer transitoriamente enquanto o loader inicializa o processo.
+        let mut snap = INVALID_HANDLE_VALUE;
+        let mut snap_err = 0u32;
+        for _ in 0..3 {
+            snap = create_snap(TH32CS_SNAPMODULE | TH32CS_SNAPMODULE32, pid);
+            if snap != INVALID_HANDLE_VALUE && !snap.is_null() {
+                break;
+            }
+            snap_err = GetLastError();
+            if snap_err != ERROR_BAD_LENGTH {
+                break;
+            }
+        }
+
+        if snap == INVALID_HANDLE_VALUE || snap.is_null() {
+            let reason = match snap_err {
+                ERROR_ACCESS_DENIED => {
+                    "módulos do processo indisponíveis: acesso negado (processo protegido/elevado)"
+                        .into()
+                }
+                ERROR_PARTIAL_COPY => {
+                    "módulos do processo indisponíveis: processo em inicialização ou proteção incompatível (ERROR_PARTIAL_COPY)"
+                        .into()
+                }
+                other => format!("CreateToolhelp32Snapshot(MODULE) falhou (código Win32 {other})"),
+            };
+            gaps.push(reason);
+        } else {
+            let mut me: ModuleEntry32W = std::mem::zeroed();
+            me.dw_size = size_of::<ModuleEntry32W>() as u32;
+            let mut ok = m32_first(snap, &mut me) != 0;
+            let mut truncated = false;
+            let mut artifact_budget = MAX_MODULE_ARTIFACTS;
+            let mut cache: HashMap<String, CachedArtifactInfo> = HashMap::new();
+
+            while ok {
+                if modules.len() >= MAX_PROCESS_MODULES {
+                    truncated = true;
+                    break;
+                }
+                let name = utf16_nul_to_string(&me.sz_module);
+                let path_str = utf16_nul_to_string(&me.sz_exe_path);
+                let base_addr = Some(format!("0x{:x}", me.mod_base_addr as usize));
+                let size_bytes = Some(u64::from(me.mod_base_size));
+
+                let mut sha256 = None;
+                let mut signature_status = None;
+                let mut signer = None;
+                let lower = path_str.to_ascii_lowercase();
+                if !path_str.is_empty() && !lower.starts_with(&win_sys32) {
+                    (sha256, signature_status, signer) =
+                        inspect_cached_full(&path_str, &mut artifact_budget, &mut cache);
+                }
+                modules.push(ProcessModuleRecord {
+                    name,
+                    path: path_str,
+                    base_addr,
+                    size_bytes,
+                    sha256,
+                    signature_status,
+                    signer,
+                });
+                ok = m32_next(snap, &mut me) != 0;
+            }
+            CloseHandle(snap);
+            if truncated {
+                gaps.push(format!(
+                    "lista de módulos limitada ao orçamento de {MAX_PROCESS_MODULES} entradas"
+                ));
+            }
+        }
+
+        if let (Ok(open_proc), Ok(vq_ex)) = (
+            resolve::<OpenProcessFn>(k32, c"OpenProcess"),
+            resolve::<VirtualQueryExFn>(k32, c"VirtualQueryEx"),
+        ) {
+            let handle = open_proc(PROCESS_QUERY_INFORMATION, 0, pid);
+            if handle.is_null() {
+                let err = GetLastError();
+                gaps.push(format!(
+                    "regiões de memória indisponíveis (PROCESS_QUERY_INFORMATION código Win32 {err})"
+                ));
+            } else {
+                let mut addr = 0usize;
+                let mut unbacked = 0u32;
+                let mut rwx = 0u32;
+                let mut regions = 0usize;
+                while regions < MAX_MEMORY_REGIONS {
+                    let mut mbi: MemoryBasicInformation = std::mem::zeroed();
+                    let read = vq_ex(
+                        handle,
+                        addr as *const core::ffi::c_void,
+                        &mut mbi,
+                        size_of::<MemoryBasicInformation>(),
+                    );
+                    if read == 0 || mbi.region_size == 0 {
+                        break;
+                    }
+                    regions += 1;
+                    let is_exec = matches!(
+                        mbi.protect & 0xFF,
+                        PAGE_EXECUTE
+                            | PAGE_EXECUTE_READ
+                            | PAGE_EXECUTE_READWRITE
+                            | PAGE_EXECUTE_WRITECOPY
+                    );
+                    if mbi.state == MEM_COMMIT && is_exec {
+                        if mbi.mem_type == MEM_PRIVATE {
+                            unbacked = unbacked.saturating_add(1);
+                        }
+                        if matches!(
+                            mbi.protect & 0xFF,
+                            PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY
+                        ) {
+                            rwx = rwx.saturating_add(1);
+                        }
+                    }
+                    let Some(next) = addr.checked_add(mbi.region_size) else {
+                        break;
+                    };
+                    addr = next;
+                }
+                CloseHandle(handle);
+                unbacked_exec = Some(unbacked);
+                rwx_regions = Some(rwx);
+                if regions >= MAX_MEMORY_REGIONS {
+                    gaps.push(format!(
+                        "varredura de regiões de memória limitada ao orçamento de {MAX_MEMORY_REGIONS} blocos"
+                    ));
+                }
+            }
+        }
+    }
+
+    (modules, unbacked_exec, rwx_regions, gaps)
+}
+
+#[cfg(not(windows))]
+pub fn collect_process_modules_and_memory(
+    _pid: u32,
+) -> (
+    Vec<ProcessModuleRecord>,
+    Option<u32>,
+    Option<u32>,
+    Vec<String>,
+) {
+    (
+        Vec::new(),
+        None,
+        None,
+        vec!["inspeção de módulos e memória disponível apenas no Windows".into()],
     )
 }
 

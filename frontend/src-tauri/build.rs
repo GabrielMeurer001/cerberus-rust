@@ -18,6 +18,7 @@ fn main() {
         "sentinel_inspect_pid",
         "sentinel_scan_pid",
         "sentinel_integrity",
+        "sentinel_eventlog",
     ]);
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(manifest))
         .expect("falha ao gerar as permissões do app");

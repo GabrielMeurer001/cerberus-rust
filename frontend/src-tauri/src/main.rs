@@ -32,7 +32,8 @@ fn main() -> ExitCode {
             sentinel_cmd::sentinel_baseline,
             sentinel_cmd::sentinel_inspect_pid,
             sentinel_cmd::sentinel_scan_pid,
-            sentinel_cmd::sentinel_integrity
+            sentinel_cmd::sentinel_integrity,
+            sentinel_cmd::sentinel_eventlog
         ])
         .run(tauri::generate_context!())
         .expect("falha ao iniciar a janela do Cerberus");

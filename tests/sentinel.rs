@@ -7,10 +7,12 @@ use cerberus::domain::budget::Budget;
 use cerberus::domain::contract::{ContractError, SCHEMA_VERSION};
 use cerberus::domain::history::StoreError;
 use cerberus::domain::sentinel::{
-    BaselineChangeKind, CollectionAccess, EndpointSnapshot, EventQuality, IntegrityVerdict,
-    InvestigationCase, NetworkFlow, ProcessKey, ProcessRecord, ProtectionState, RelationConfidence,
-    RelationKind, SENTINEL_SCHEMA_VERSION, SentinelStore, ServiceRecord, TransportProtocol,
-    link_flows_and_services, link_process_tree, redact_command_line,
+    BaselineChangeKind, CollectionAccess, DnsCacheEntry, DriverRecord, EndpointSnapshot,
+    EventQuality, IntegrityVerdict, InvestigationCase, NetworkFlow, ProcessKey,
+    ProcessModuleRecord, ProcessRecord, ProtectionState, RelationConfidence, RelationKind,
+    SENTINEL_SCHEMA_VERSION, SentinelStore, ServiceRecord, TransportProtocol,
+    link_flows_and_services, link_process_tree, normalize_windows_device_path,
+    parse_command_target, redact_command_line,
 };
 use cerberus::engines::hash::HashIndex;
 use cerberus::history::{HistoryError, Recorded};
@@ -21,7 +23,9 @@ use cerberus::sentinel::integrity::{
     parse_sfc_verify_output, service_protection_state,
 };
 use cerberus::sentinel::process::inspect_file_artifact;
-use cerberus::sentinel::timeline::replay_sysmon_xml;
+use cerberus::sentinel::timeline::{
+    query_live_channel_xml, replay_eventlog_xml, replay_sysmon_xml,
+};
 use cerberus::sentinel::{capture_snapshot, inspect_pid, scan_pid_with};
 use cerberus::store::sentinel::{
     MemorySentinelStore, SCHEMA as SENTINEL_DB_SCHEMA, SqliteSentinelStore, prune_snapshots,
@@ -60,6 +64,9 @@ fn sample_process(pid: u32, ppid: Option<u32>, created_at: u64, name: &str) -> P
         access: CollectionAccess::Complete,
         gaps: Vec::new(),
         artifact: None,
+        modules: Vec::new(),
+        unbacked_exec_regions: None,
+        rwx_regions: None,
     }
 }
 
@@ -125,7 +132,18 @@ fn t_sent_01_contratos_arvore_pid_reutilizado_e_redacao() {
         "T-SENT-01/servico-vinculado"
     );
 
-    // 3. Round-trip JSON e verificação de major version.
+    // 3. Round-trip JSON (com drivers, dns_cache, módulos) e verificação de major version.
+    procs[1].modules.push(ProcessModuleRecord {
+        name: "kernel32.dll".into(),
+        path: "C:\\Windows\\System32\\kernel32.dll".into(),
+        base_addr: Some("0x7ff80000".into()),
+        size_bytes: Some(1_048_576),
+        sha256: None,
+        signature_status: None,
+        signer: None,
+    });
+    procs[1].unbacked_exec_regions = Some(0);
+    procs[1].rwx_regions = Some(0);
     let snap = EndpointSnapshot {
         schema_version: SENTINEL_SCHEMA_VERSION.into(),
         snapshot_id: "snap-1".into(),
@@ -134,12 +152,58 @@ fn t_sent_01_contratos_arvore_pid_reutilizado_e_redacao() {
         processes: procs,
         services,
         flows,
+        drivers: vec![DriverRecord {
+            name: "acpi".into(),
+            display_name: "Microsoft ACPI Driver".into(),
+            state: "running".into(),
+            image_path: Some("C:\\Windows\\System32\\drivers\\acpi.sys".into()),
+            sha256: None,
+            signature_status: None,
+            signer: None,
+            source: "scm:EnumServicesStatusExW".into(),
+        }],
+        dns_cache: vec![DnsCacheEntry {
+            name: "cdn.exemplo.invalid".into(),
+            record_type: 1,
+            flags: 0,
+            source: "dnsapi:DnsGetCacheDataTable".into(),
+        }],
         stages: Vec::new(),
         gaps: Vec::new(),
     };
     let json = snap.to_json();
     let parsed = EndpointSnapshot::from_json(&json).expect("T-SENT-01/round-trip");
     assert_eq!(parsed, snap, "T-SENT-01/round-trip-igual");
+
+    // Retrocompatibilidade: JSON 0.1.0 sem `drivers`, `dns_cache`, `modules` continua legível.
+    let legacy_json = r#"{
+      "schema_version":"0.1.0","snapshot_id":"legacy","observed_at_unix_ms":1,"duration_ms":1,
+      "processes":[],"flows":[]
+    }"#;
+    let legacy = EndpointSnapshot::from_json(legacy_json).expect("T-SENT-01/retrocompativel");
+    assert!(legacy.drivers.is_empty() && legacy.dns_cache.is_empty());
+
+    // 3b. Helpers puros de caminho de comando do Registro e caminho NT de drivers.
+    let (target, args) =
+        parse_command_target(r#""C:\Program Files\Mod\helper.exe" --token segredo123 --bg"#);
+    assert_eq!(target, r"C:\Program Files\Mod\helper.exe");
+    assert_eq!(args.as_deref(), Some("--token [REDACTED] --bg"));
+    let (unquoted_target, unquoted_args) =
+        parse_command_target(r"C:\Program Files\Game\launcher.exe /minimized");
+    assert_eq!(unquoted_target, r"C:\Program Files\Game\launcher.exe");
+    assert_eq!(unquoted_args.as_deref(), Some("/minimized"));
+    assert_eq!(
+        normalize_windows_device_path(r"\SystemRoot\System32\drivers\afd.sys", r"C:\Windows"),
+        r"C:\Windows\System32\drivers\afd.sys"
+    );
+    assert_eq!(
+        normalize_windows_device_path(r"\??\C:\Custom\drv.sys", r"C:\Windows"),
+        r"C:\Custom\drv.sys"
+    );
+    assert_eq!(
+        normalize_windows_device_path(r"system32\drivers\tcpip.sys", r"C:\Windows"),
+        r"C:\Windows\system32\drivers\tcpip.sys"
+    );
 
     let incompatible = json.replace(
         &format!("\"schema_version\": \"{SENTINEL_SCHEMA_VERSION}\""),
@@ -252,6 +316,15 @@ fn t_sent_02_coleta_win32_processos_servicos_e_rede() {
         .expect("T-SENT-02/udp-endpoint-encontrado");
     assert_eq!(my_udp.process_key.as_ref(), Some(&me.key));
 
+    // Drivers do sistema enumerados via SCM sem depender de endereços KASLR protegidos.
+    assert!(!snap.drivers.is_empty(), "T-SENT-02/drivers-scm-nao-vazios");
+    assert!(
+        snap.drivers
+            .iter()
+            .all(|d| !d.name.eq_ignore_ascii_case("ntoskrnl.exe")),
+        "T-SENT-02/sem-falsos-ntoskrnl-kaslr"
+    );
+
     drop(tcp_listener);
     drop(udp_socket);
 }
@@ -265,6 +338,22 @@ fn run_store_parity_suite(store: &mut impl SentinelStore) {
         processes: vec![sample_process(10, None, 900, "a.exe")],
         services: Vec::new(),
         flows: Vec::new(),
+        drivers: vec![DriverRecord {
+            name: "afd".into(),
+            display_name: "AFD".into(),
+            state: "running".into(),
+            image_path: Some("C:\\Windows\\System32\\drivers\\afd.sys".into()),
+            sha256: None,
+            signature_status: None,
+            signer: None,
+            source: "scm:EnumServicesStatusExW".into(),
+        }],
+        dns_cache: vec![DnsCacheEntry {
+            name: "localhost".into(),
+            record_type: 1,
+            flags: 0,
+            source: "dnsapi:DnsGetCacheDataTable".into(),
+        }],
         stages: Vec::new(),
         gaps: Vec::new(),
     };
@@ -486,6 +575,8 @@ fn t_sent_03_persistencia_paridade_esquema_estrito_e_retencao() {
         processes: vec![sample_process(1, None, 100, "init.exe")],
         services: Vec::new(),
         flows: Vec::new(),
+        drivers: Vec::new(),
+        dns_cache: Vec::new(),
         stages: Vec::new(),
         gaps: Vec::new(),
     };
@@ -503,6 +594,8 @@ fn t_sent_03_persistencia_paridade_esquema_estrito_e_retencao() {
         processes: big_procs,
         services: Vec::new(),
         flows: Vec::new(),
+        drivers: Vec::new(),
+        dns_cache: Vec::new(),
         stages: Vec::new(),
         gaps: Vec::new(),
     };
@@ -532,6 +625,16 @@ fn t_sent_04_ponte_somente_leitura_com_binary_inspector() {
     assert!(art.size.unwrap_or(0) > 0);
     assert!(!art.disk_modified_after_start);
     assert!(art.signature_status.is_some());
+    assert!(
+        proc.modules
+            .iter()
+            .any(|m| m.name.eq_ignore_ascii_case("kernel32.dll")),
+        "T-SENT-04/modulos-carregados-do-proprio-processo"
+    );
+    assert!(
+        proc.unbacked_exec_regions.is_some() && proc.rwx_regions.is_some(),
+        "T-SENT-04/contagem-regioes-executaveis-sem-dump"
+    );
 
     // Simula arquivo modificado em disco depois do início do processo (process_created_at = 1_000 ms).
     let dir = temp_dir("t-sent-04");
@@ -665,20 +768,49 @@ fn t_sent_05_integridade_sfc_dism_postura_e_baseline_fim() {
     );
     let posture = cerberus::sentinel::integrity::collect_integrity_posture();
     assert!(posture.firewall_service.is_some());
-    assert_eq!(
-        (
+    assert!(
+        matches!(
             posture.firewall_domain,
+            ProtectionState::Active
+                | ProtectionState::Disabled
+                | ProtectionState::Unavailable
+                | ProtectionState::Unknown
+        ) && matches!(
             posture.firewall_private,
-            posture.firewall_public
+            ProtectionState::Active
+                | ProtectionState::Disabled
+                | ProtectionState::Unavailable
+                | ProtectionState::Unknown
+        ) && matches!(
+            posture.firewall_public,
+            ProtectionState::Active
+                | ProtectionState::Disabled
+                | ProtectionState::Unavailable
+                | ProtectionState::Unknown
         ),
-        (
-            ProtectionState::Unknown,
-            ProtectionState::Unknown,
-            ProtectionState::Unknown
-        ),
-        "T-SENT-05/perfis-firewall-desconhecidos-sem-consulta-efetiva"
+        "T-SENT-05/perfis-firewall-consultados-sem-inferir-de-mpssvc"
     );
     if std::env::var_os("CI").is_none() {
+        assert_ne!(
+            posture.firewall_domain,
+            ProtectionState::Unknown,
+            "T-SENT-05/firewall-dominio-real-consultado"
+        );
+        assert!(
+            posture
+                .startup_entries
+                .iter()
+                .any(|e| e.location == "reg:HKLM\\Winlogon"),
+            "T-SENT-05/persistencia-registro-winlogon-lida"
+        );
+        assert!(
+            !posture.scheduled_tasks.is_empty(),
+            "T-SENT-05/tarefas-agendadas-com-lidas"
+        );
+        assert!(
+            !posture.wmi_subscriptions.is_empty(),
+            "T-SENT-05/assinaturas-wmi-root-subscription-lidas"
+        );
         for check in [
             cerberus::sentinel::integrity::Diagnostic::Sfc,
             cerberus::sentinel::integrity::Diagnostic::Dism,
@@ -894,6 +1026,31 @@ fn t_sent_06_timeline_replay_sysmon_lacunas_e_bookmark() {
     let trunc_batch = replay_sysmon_xml(truncated, "host-1", 77, None).unwrap();
     assert!(trunc_batch.events.is_empty());
     assert!(!trunc_batch.gaps.is_empty());
+
+    // Event Log geral do Windows (`EventID` com atributo `Qualifiers`, `Data` sem `@Name`).
+    let general_xml = r#"<Events><Event><System><Provider Name="Service Control Manager"/><EventID Qualifiers="16384">7045</EventID>
+      <EventRecordID>900</EventRecordID><Channel>System</Channel><Computer>HOST-X</Computer>
+      <TimeCreated SystemTime="2026-11-20T05:10:00.1230000Z"/></System>
+      <EventData><Data Name="ServiceName">ModSvc</Data><Data>ignorado</Data></EventData></Event></Events>"#;
+    let gen_batch = replay_eventlog_xml(general_xml, "local", 0, None).unwrap();
+    assert_eq!(gen_batch.events.len(), 1);
+    assert_eq!(gen_batch.events[0].event_code, 7045);
+    assert_eq!(gen_batch.events[0].channel, "System");
+
+    if std::env::var_os("CI").is_none() {
+        let sys_xml = query_live_channel_xml("System", 5).expect("T-SENT-06/canal-system-real");
+        let sys_batch =
+            replay_eventlog_xml(&sys_xml, "local", 0, None).expect("T-SENT-06/parse-system-real");
+        assert!(!sys_batch.events.is_empty());
+        assert!(sys_batch.events.iter().all(|e| e.channel == "System"));
+
+        let sec_err = query_live_channel_xml("Security", 5)
+            .expect_err("T-SENT-06/security-negado-sem-elevacao");
+        assert!(
+            sec_err.contains("acesso negado"),
+            "T-SENT-06/win01-acesso-negado-explicito: {sec_err}"
+        );
+    }
 }
 
 #[test]
@@ -922,6 +1079,8 @@ fn t_sent_07_correlacao_grafo_causalidade_e_protecao_oracle() {
         processes: vec![proc_with_hash],
         services: Vec::new(),
         flows: Vec::new(),
+        drivers: Vec::new(),
+        dns_cache: Vec::new(),
         stages: Vec::new(),
         gaps: Vec::new(),
     };

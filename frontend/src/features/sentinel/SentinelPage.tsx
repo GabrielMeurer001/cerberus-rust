@@ -5,6 +5,7 @@ import {
   buildProcessHierarchy,
   filterProcesses,
   type EndpointSnapshot,
+  type EventLogChannel,
   type IntegrityReport,
   type InvestigationCase,
   type NetworkFlow,
@@ -13,6 +14,7 @@ import {
   type SentinelPort,
 } from '../../domain/sentinel'
 import { Banner, Empty, Loading, PageHeading, Tabs } from '../../ui/primitives'
+import { PersistenceView } from './SentinelExplorerViews'
 import { SentinelOverview, type SentinelTab } from './SentinelOverview'
 import { CaseView, IntegrityView, NetworkView, ProcessesView, type AccessFilter } from './SentinelViews'
 
@@ -100,7 +102,16 @@ export function SentinelPage({ port, desktop }: { port: SentinelPort; desktop: b
 
   async function runReplay() {
     setLoading(true)
+    setError('')
     try { const result = await port.replay?.(); if (result) setCaseBundle(result) }
+    catch (e) { setError(String(e)) } finally { setLoading(false) }
+  }
+
+  async function runEventLog(channel: EventLogChannel) {
+    if (!port.queryEventLog) return
+    setLoading(true)
+    setError('')
+    try { const result = await port.queryEventLog(channel); if (result) setCaseBundle(result) }
     catch (e) { setError(String(e)) } finally { setLoading(false) }
   }
 
@@ -173,7 +184,11 @@ export function SentinelPage({ port, desktop }: { port: SentinelPort; desktop: b
           { id: 'visao', label: 'Visão geral' },
           { id: 'processos', label: `Processos (${processes.length})` },
           { id: 'rede', label: `Rede (${flows.length})` },
-          { id: 'integridade', label: 'Integridade' },
+          {
+            id: 'persistencia',
+            label: `Persistência (${(integrity?.startup_entries.length ?? 0) + (integrity?.scheduled_tasks?.length ?? 0)})`,
+          },
+          { id: 'integridade', label: 'Sistema & Integridade' },
           { id: 'timeline', label: 'Timeline e caso' },
         ]}
       />
@@ -210,19 +225,29 @@ export function SentinelPage({ port, desktop }: { port: SentinelPort; desktop: b
         />
       )}
 
-      {tab === 'rede' && <NetworkView processes={processes} flows={flows} />}
+      {tab === 'rede' && <NetworkView processes={processes} flows={flows} dnsCache={snapshot?.dns_cache} />}
+
+      {tab === 'persistencia' && (integrity ? (
+        <PersistenceView integrity={integrity} />
+      ) : (
+        <div id="persistencia-panel" role="tabpanel" aria-labelledby="persistencia-tab">
+          <Empty title="Persistência ainda não coletada">Capture um snapshot para listar Registro, Startup, Tarefas Agendadas e WMI.</Empty>
+        </div>
+      ))}
 
       {tab === 'integridade' && (integrity ? (
         <IntegrityView
           integrity={integrity}
+          drivers={snapshot?.drivers}
           busy={integrityBusy}
           status={baselineStatus}
           verify={port.verifyComponent ? check => void verify(check) : undefined}
           baseline={port.baseline ? select => void compareBaseline(select) : undefined}
+          openPersistence={() => setTab('persistencia')}
         />
       ) : (
         <div id="integridade-panel" role="tabpanel" aria-labelledby="integridade-tab">
-          <Empty title="Postura ainda não coletada">Capture um snapshot para ler firewall, Defender, inicialização automática e baseline.</Empty>
+          <Empty title="Postura ainda não coletada">Capture um snapshot para ler firewall, Defender, drivers e baseline.</Empty>
         </div>
       ))}
 
@@ -233,6 +258,7 @@ export function SentinelPage({ port, desktop }: { port: SentinelPort; desktop: b
           loading={loading}
           openSaved={id => void openSaved(id)}
           replay={port.replay ? () => void runReplay() : undefined}
+          queryEventLog={port.queryEventLog ? channel => void runEventLog(channel) : undefined}
         />
       )}
     </>

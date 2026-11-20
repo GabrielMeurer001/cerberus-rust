@@ -240,3 +240,27 @@ test('projetos agrupam por alvo, aceitam projeto manual e persistem a organizaç
   await expect(page.getByRole('link', { name: /orbit-launcher\.exe/ })).toBeVisible()
   await expect(page.getByRole('link', { name: /Mods de verão/ })).toHaveCount(0)
 })
+
+test('explorador do Sentinel: processos com módulos, rede/DNS, persistência e drivers acessíveis', async ({ page }) => {
+  await page.goto('/#/sentinel')
+  await expect(page.getByRole('heading', { name: /Sentinel/ })).toBeVisible()
+  expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()).violations).toEqual([])
+
+  await page.getByRole('tab', { name: /Processos/ }).click()
+  await page.getByRole('button', { name: 'aurora-updater.exe' }).click()
+  await expect(page.getByText('mod_hook_dx11.dll', { exact: true })).toBeVisible()
+  expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()).violations).toEqual([])
+
+  await page.getByRole('tab', { name: /Rede/ }).click()
+  await expect(page.getByText('cdn.orbit.exemplo', { exact: true })).toBeVisible()
+
+  await page.getByRole('tab', { name: /Persistência/ }).click()
+  await expect(page.getByText('OrbitUpdater', { exact: true })).toBeVisible()
+  await expect(page.getByText('AuroraSync', { exact: true })).toBeVisible()
+  await expect(page.getByText('SCM Event Log Consumer', { exact: true })).toBeVisible()
+  expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()).violations).toEqual([])
+
+  await page.getByRole('tab', { name: /Sistema & Integridade/ }).click()
+  await expect(page.getByText('OrbitFilterDrv', { exact: true })).toBeVisible()
+  expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()).violations).toEqual([])
+})

@@ -21,7 +21,7 @@ import {
 import { clock, number } from '../../ui/format'
 import { Badge, Empty, Metric, PanelTitle } from '../../ui/primitives'
 
-export type SentinelTab = 'visao' | 'processos' | 'rede' | 'integridade' | 'timeline'
+export type SentinelTab = 'visao' | 'processos' | 'rede' | 'persistencia' | 'integridade' | 'timeline'
 
 /** Cobertura de coleta usa a mesma textura da cobertura de leitura (cv-*), nunca cor de avaliação. */
 export const accessCoverage: Record<CollectionAccess, string> = {
@@ -53,6 +53,9 @@ function FactBadge({ fact }: { fact: ReviewFact }) {
     case 'signature': return <Badge>{fact.status === 'unsigned' ? 'Sem assinatura' : `Assinatura: ${fact.status}`}</Badge>
     case 'flow': return <Badge tone="info">{protocolLabels[fact.flow.protocol]} {flowState(fact.flow)} → {endpoint(fact.flow)}</Badge>
     case 'startup': return <Badge tone="purple">Inicia com o Windows</Badge>
+    case 'task': return <Badge tone={fact.hidden ? 'warning' : 'purple'}>{fact.hidden ? 'Tarefa oculta' : 'Tarefa agendada'}</Badge>
+    case 'wmi': return <Badge tone="warning">WMI · {fact.consumerKind}</Badge>
+    case 'driver': return <Badge tone="warning">Driver fora de System32</Badge>
     case 'baseline': return <Badge tone="warning">{baselineChangeLabels[fact.change]}</Badge>
   }
 }
@@ -133,7 +136,9 @@ export function SentinelOverview({ snapshot, integrity, caseData, open, inspect 
                   </div>
                   {pid !== undefined
                     ? <button type="button" className="button secondary compact" onClick={() => inspect(pid)}>Inspecionar</button>
-                    : <button type="button" className="button secondary compact" onClick={() => open('integridade')}>Ver em Integridade</button>}
+                    : item.facts.some(f => f.kind === 'startup' || f.kind === 'task' || f.kind === 'wmi')
+                      ? <button type="button" className="button secondary compact" onClick={() => open('persistencia')}>Ver em Persistência</button>
+                      : <button type="button" className="button secondary compact" onClick={() => open('integridade')}>Ver em Sistema</button>}
                 </li>
               })}
             </ol>

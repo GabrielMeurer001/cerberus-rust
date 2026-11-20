@@ -21,6 +21,7 @@
     "allow-sentinel-baseline",
     "allow-sentinel-inspect-pid",
     "allow-sentinel-scan-pid",
-    "allow-sentinel-integrity"
+    "allow-sentinel-integrity",
+    "allow-sentinel-eventlog"
   ]
 }

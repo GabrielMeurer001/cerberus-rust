@@ -79,6 +79,24 @@ const SEED_PROCESSES: ProcessRecord[] = [
       signature_status: 'unsigned',
       disk_modified_after_start: true,
     },
+    unbacked_exec_regions: 2,
+    rwx_regions: 1,
+    modules: [
+      {
+        name: 'aurora-updater.exe',
+        path: 'C:\\Games\\Orbit\\mods\\aurora-updater.exe',
+        base_addr: '0x7ff612000000',
+        size_bytes: 1_104_896,
+        signature_status: 'unsigned',
+      },
+      {
+        name: 'mod_hook_dx11.dll',
+        path: 'C:\\Games\\Orbit\\mods\\mod_hook_dx11.dll',
+        base_addr: '0x7ff844000000',
+        size_bytes: 245_760,
+        signature_status: 'unsigned',
+      },
+    ],
   },
   {
     key: { host_id: 'CERBERUS-PC', boot_id: 179500000, pid: 2910, created_at_unix_ms: 0 },
@@ -141,10 +159,33 @@ export class SentinelSimulator implements SentinelPort {
         { name: 'WinDefend', display_name: 'Microsoft Defender Antivirus Service', state: 'running', pid: 2910 },
       ],
       flows: SEED_FLOWS.map(f => ({ ...f })),
+      drivers: [
+        {
+          name: 'afd',
+          display_name: 'Driver de função auxiliar para Winsock',
+          state: 'running',
+          image_path: 'C:\\Windows\\System32\\drivers\\afd.sys',
+          source: 'scm:EnumServicesStatusExW',
+        },
+        {
+          name: 'OrbitFilterDrv',
+          display_name: 'Orbit Mod Overlay Driver',
+          state: 'running',
+          image_path: 'C:\\Games\\Orbit\\bin\\orbit_drv.sys',
+          signature_status: 'unsigned',
+          source: 'scm:EnumServicesStatusExW',
+        },
+      ],
+      dns_cache: [
+        { name: 'cdn.orbit.exemplo', record_type: 1, flags: 8192, source: 'dnsapi:DnsGetCacheDataTable' },
+        { name: 'api.thunderstore.io', record_type: 1, flags: 8192, source: 'dnsapi:DnsGetCacheDataTable' },
+      ],
       stages: [
         { stage: 'process_snapshot', status: 'completed', detail: '5 processos enumerados via Toolhelp32' },
         { stage: 'service_inventory', status: 'completed', detail: '2 serviços críticos consultados' },
         { stage: 'network_snapshot', status: 'completed', detail: '3 endpoints TCP/UDP coletados via IP Helper' },
+        { stage: 'driver_inventory', status: 'completed', detail: '2 drivers enumerados via SCM (2 em execução)' },
+        { stage: 'dns_cache', status: 'completed', detail: '2 entrada(s) no cache DNS local' },
       ],
       gaps: [
         'cobertura parcial de processos: 1 com acesso negado, 1 de kernel/protegido, 0 encerrados durante a leitura',
@@ -264,6 +305,43 @@ export class SentinelSimulator implements SentinelPort {
           target_path: 'C:\\Users\\Gamer\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs\\Startup\\OrbitHelper.lnk',
           sha256: '4a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b',
           signature_status: 'unsigned',
+        },
+        {
+          location: 'reg:HKCU\\Run',
+          name: 'OrbitUpdater',
+          target_path: 'C:\\Games\\Orbit\\mods\\aurora-updater.exe',
+          arguments_redacted: '--background --token [REDACTED]',
+          sha256: '1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d',
+          signature_status: 'unsigned',
+        },
+        {
+          location: 'reg:HKLM\\Winlogon',
+          name: 'Shell',
+          target_path: 'C:\\Windows\\explorer.exe',
+          signature_status: 'valid',
+        },
+      ],
+      scheduled_tasks: [
+        {
+          path: '\\Orbit\\AuroraSync',
+          name: 'AuroraSync',
+          enabled: true,
+          state: 'ready',
+          hidden: true,
+          action_path: 'C:\\Games\\Orbit\\mods\\aurora-updater.exe',
+          arguments_redacted: '--sync',
+          author: 'Orbit Studio',
+          signature_status: 'unsigned',
+        },
+      ],
+      wmi_subscriptions: [
+        {
+          filter_name: 'SCM Event Log Filter',
+          query_redacted: 'SELECT * FROM MSFT_SCMEventLogEvent',
+          consumer_name: 'SCM Event Log Consumer',
+          consumer_kind: 'NTEventLogEventConsumer',
+          target_redacted: 'Service Control Manager',
+          binding_present: true,
         },
       ],
       baseline_diffs: [

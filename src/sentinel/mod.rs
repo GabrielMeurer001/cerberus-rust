@@ -5,8 +5,11 @@
 pub mod correlation;
 pub mod integrity;
 pub mod network;
+pub mod persistence;
 pub mod process;
 pub mod timeline;
+#[cfg(windows)]
+mod win_dyn;
 
 use std::path::Path;
 use std::time::Instant;
@@ -18,9 +21,10 @@ use crate::domain::sentinel::{
 };
 use crate::scan::{Engines, Isolation, ToolSet, scan_paths_with_tools};
 
-use self::network::collect_network_flows;
+use self::network::{collect_dns_cache, collect_network_flows};
 use self::process::{
-    collect_processes, collect_services, host_identity, inspect_process_artifact, now_unix_ms,
+    collect_drivers, collect_process_modules_and_memory, collect_processes, collect_services,
+    host_identity, inspect_process_artifact, now_unix_ms,
 };
 
 /// Captura um snapshot completo sob demanda de processos, serviços e conexões TCP/UDP (`S1`).
@@ -32,6 +36,8 @@ pub fn capture_snapshot() -> EndpointSnapshot {
     let (processes, proc_stage, mut gaps) = collect_processes(&host_id, boot_id);
     let (mut services, svc_stage, svc_gaps) = collect_services();
     let (mut flows, net_stage, net_gaps) = collect_network_flows(observed_at_unix_ms);
+    let (drivers, drv_stage, drv_gaps) = collect_drivers();
+    let (dns_cache, dns_stage, dns_gaps) = collect_dns_cache();
 
     if !services
         .iter()
@@ -41,6 +47,8 @@ pub fn capture_snapshot() -> EndpointSnapshot {
     }
     gaps.extend(svc_gaps);
     gaps.extend(net_gaps);
+    gaps.extend(drv_gaps);
+    gaps.extend(dns_gaps);
 
     link_flows_and_services(&processes, &mut flows, &mut services);
 
@@ -53,13 +61,16 @@ pub fn capture_snapshot() -> EndpointSnapshot {
         processes,
         services,
         flows,
-        stages: vec![proc_stage, svc_stage, net_stage],
+        drivers,
+        dns_cache,
+        stages: vec![proc_stage, svc_stage, net_stage, drv_stage, dns_stage],
         gaps,
     }
 }
 
 /// Inspeciona sob demanda um processo específico pelo PID: anexa `ArtifactRef` (SHA-256, tamanho,
-/// assinatura Authenticode via `WinVerifyTrust` e flag `disk_modified_after_start`) e suas conexões.
+/// assinatura Authenticode via `WinVerifyTrust` e flag `disk_modified_after_start`), módulos
+/// carregados, regiões executáveis e suas conexões.
 pub fn inspect_pid(pid: u32) -> Result<(ProcessRecord, Vec<NetworkFlow>), String> {
     inspect_instance(pid, None)
 }
@@ -86,6 +97,11 @@ pub fn inspect_instance(
             Err(e) => proc.gaps.push(e),
         }
     }
+    let (modules, unbacked_exec, rwx_regions, mod_gaps) = collect_process_modules_and_memory(pid);
+    proc.modules = modules;
+    proc.unbacked_exec_regions = unbacked_exec;
+    proc.rwx_regions = rwx_regions;
+    proc.gaps.extend(mod_gaps);
 
     let flows: Vec<NetworkFlow> = snapshot
         .flows
@@ -145,16 +161,28 @@ pub fn scan_inspected(
     Ok((proc, report))
 }
 
-/// Reconstitui o caso do arquivo escolhido. O host que importa nunca vira a origem.
+/// Reconstitui o caso do arquivo escolhido (`.xml` ou `.evtx`). O host que importa nunca vira a origem.
 pub fn replay_export(
     path: &Path,
     db: Option<&Path>,
 ) -> Result<crate::domain::sentinel::InvestigationCase, String> {
     use sha2::{Digest, Sha256};
-    let xml = timeline::read_export(path)?;
+    let is_evtx = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| e.eq_ignore_ascii_case("evtx"));
+    let xml = if is_evtx {
+        timeline::read_evtx_xml(path)?
+    } else {
+        timeline::read_export(path)?
+    };
     let digest = format!("{:x}", Sha256::digest(xml.as_bytes()));
     let source = format!("origem-desconhecida-{digest}");
-    let mut batch = timeline::replay_sysmon_xml(&xml, &source, 0, None)?;
+    let mut batch = if is_evtx {
+        timeline::replay_eventlog_xml(&xml, &source, 0, None)?
+    } else {
+        timeline::replay_sysmon_xml(&xml, &source, 0, None)?
+    };
     if let Some(db) = db {
         let gaps = crate::store::sentinel::SqliteSentinelStore::open(db)
             .map_err(|e| e.to_string())?
@@ -166,4 +194,38 @@ pub fn replay_export(
         correlation::build_investigation_case(&format!("case-{digest}"), None, &batch.events, &[]);
     case.limitations.extend(batch.gaps);
     Ok(case)
+}
+
+/// Consulta sob demanda um canal ao vivo do Windows Event Log via `wevtapi.dll` sob orçamento.
+pub fn query_eventlog_channel(
+    channel: &str,
+    max_events: usize,
+    db: Option<&Path>,
+) -> Result<
+    (
+        timeline::TimelineBatch,
+        crate::domain::sentinel::InvestigationCase,
+    ),
+    String,
+> {
+    use sha2::{Digest, Sha256};
+    let xml = timeline::query_live_channel_xml(channel, max_events)?;
+    let (host_id, boot_id) = host_identity();
+    let mut batch = timeline::replay_eventlog_xml(&xml, &host_id, boot_id, None)?;
+    if let Some(db) = db {
+        let gaps = crate::store::sentinel::SqliteSentinelStore::open(db)
+            .map_err(|e| e.to_string())?
+            .import_replay(&batch.events)
+            .map_err(|e| e.to_string())?;
+        batch.gaps.extend(gaps);
+    }
+    let digest = format!("{:x}", Sha256::digest(xml.as_bytes()));
+    let mut case = correlation::build_investigation_case(
+        &format!("evtlog-{channel}-{digest}"),
+        None,
+        &batch.events,
+        &[],
+    );
+    case.limitations.extend(batch.gaps.clone());
+    Ok((batch, case))
 }

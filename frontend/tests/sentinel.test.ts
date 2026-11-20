@@ -22,6 +22,7 @@ vi.mock('@tauri-apps/api/core', () => ({
     }
     if (cmd === 'sentinel_inspect_pid') return await sim.inspectPid((args?.key as { pid: number }).pid)
     if (cmd === 'sentinel_integrity') return await sim.collectIntegrity()
+    if (cmd === 'sentinel_eventlog') return await sim.loadCase()
     if (cmd === 'sentinel_list') return ['snap-sim-01']
     return null
   }),
@@ -108,6 +109,9 @@ describe('domínio e simulador do Sentinel', () => {
           ['orbit-launcher.exe', 'explorer.exe', ['signature', 'flow', 'flow']],
           ['aurora-updater.exe', 'orbit-launcher.exe', ['disk_modified', 'signature', 'flow']],
           ['OrbitHelper.lnk', undefined, ['signature', 'startup']],
+          ['OrbitUpdater', undefined, ['signature', 'startup']],
+          ['AuroraSync', undefined, ['signature', 'task']],
+          ['OrbitFilterDrv', undefined, ['signature', 'driver']],
           ['config.ini', undefined, ['baseline']],
         ],
       },
@@ -121,6 +125,9 @@ describe('domínio e simulador do Sentinel', () => {
           ['orbit-launcher.exe', 'explorer.exe', ['signature', 'flow', 'flow']],
           ['aurora-updater.exe', undefined, ['disk_modified', 'signature', 'flow']],
           ['OrbitHelper.lnk', undefined, ['signature', 'startup']],
+          ['OrbitUpdater', undefined, ['signature', 'startup']],
+          ['AuroraSync', undefined, ['signature', 'task']],
+          ['OrbitFilterDrv', undefined, ['signature', 'driver']],
           ['config.ini', undefined, ['baseline']],
         ],
       },
@@ -130,10 +137,10 @@ describe('domínio e simulador do Sentinel', () => {
       const items = reviewItems(c.snap, integrity)
       expect(items.map(i => [i.subject, i.parentName, i.facts.map(f => f.kind)]), c.name).toEqual(c.expected)
     }
-    expect(reviewItems({ ...snap, flows: [] }).every(i => i.pid !== undefined)).toBe(true)
+    expect(reviewItems({ ...snap, flows: [], drivers: [] }).every(i => i.pid !== undefined)).toBe(true)
   })
 
-  it('adaptador Tauri abre o caso pelo ID da captura salva e revalida ProcessKey', async () => {
+  it('adaptador Tauri abre o caso pelo ID da captura salva, consulta Event Log e revalida ProcessKey', async () => {
     const { invoke } = await import('@tauri-apps/api/core')
     const port = new TauriSentinelPort()
     const snap = await port.captureSnapshot()
@@ -143,5 +150,7 @@ describe('domínio e simulador do Sentinel', () => {
     const key = snap.processes[1].key
     await port.inspectPid(key.pid, key)
     expect(invoke).toHaveBeenCalledWith('sentinel_inspect_pid', { key })
+    await port.queryEventLog('System')
+    expect(invoke).toHaveBeenCalledWith('sentinel_eventlog', { channel: 'System', limit: 100 })
   })
 })

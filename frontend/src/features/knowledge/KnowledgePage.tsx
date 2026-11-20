@@ -117,7 +117,7 @@ export function KnowledgePage({ history, currentPacket, chat, font, catId = 'mom
               </select>
             </label>}
           </div>
-          <p>O chat explica resultados em modo somente leitura.</p>
+          <p>Protótipo local determinístico (sem LLM ativa): o chat explica resultados em modo somente leitura.</p>
         </details>
         {scope && <div className="chat-notice" role="status">
           {scope.status === 'loading' && 'Carregando análise…'}
