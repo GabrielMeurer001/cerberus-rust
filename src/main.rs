@@ -20,6 +20,7 @@ const USAGE: &str = "uso:
   cerberus history graph <banco.sqlite> <scan_id> [--after <seq>]
   cerberus history show <banco.sqlite> <scan_id>
   cerberus history hash <banco.sqlite> <sha256>
+  cerberus history clear <banco.sqlite> --yes   (apaga todas as análises e regrava o arquivo)
   cerberus eval <manifesto.json> [--out <pasta>] [--hashes <lista.json>]... [--rules <regras.yar>]... [--model <modelo.json>]   (padrão: runs/)
   cerberus eval compare <rodada-antes.json> <rodada-depois.json>
   cerberus eval import <banco-de-engenharia.sqlite> <rodada.json>...   (separado do histórico)
@@ -268,7 +269,7 @@ fn main() -> ExitCode {
             if !path.is_file() {
                 return fail(&format!("histórico inexistente: {db}"));
             }
-            let store = match SqliteHistory::open(path) {
+            let mut store = match SqliteHistory::open(path) {
                 Ok(store) => store,
                 Err(e) => return fail(&format!("histórico: {e}")),
             };
@@ -304,6 +305,10 @@ fn main() -> ExitCode {
                 })(),
                 ("show", [scan_id]) => history::show(&store, scan_id)
                     .map(|r| r.map(|r| r.to_json()))
+                    .map_err(|e| e.to_string()),
+                // Irreversível: exige --yes explícito.
+                ("clear", ["--yes"]) => history::clear(&mut store)
+                    .map(|n| Some(format!("{n} análises apagadas")))
                     .map_err(|e| e.to_string()),
                 ("hash", [sha256]) => history::find_by_sha256(&store, sha256)
                     .map(|s| Some(pretty(&s)))

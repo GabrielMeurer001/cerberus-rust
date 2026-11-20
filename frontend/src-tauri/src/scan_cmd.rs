@@ -6,7 +6,7 @@ use cerberus::domain::budget::Budget;
 use cerberus::domain::contract::ScanReport;
 use cerberus::engines::hash::HashIndex;
 use cerberus::engines::yara::RuleSet;
-use cerberus::scan::{Engines, Isolation, expand_selection, scan_paths_with};
+use cerberus::scan::{Engines, Isolation, expand_selection, scan_paths_with_tools, tool_set_for};
 
 use crate::history_cmd::{history_path, record};
 
@@ -33,34 +33,52 @@ pub fn valid_scan_id(id: &str) -> bool {
         && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
 }
 
-/// Analisa os arquivos escolhidos no diálogo do sistema com as mesmas funções da CLI.
-pub fn scan(paths: &[String], worker: PathBuf, scan_id: &str) -> Result<ScanReport, String> {
+/// Motores da janela mais os modelos que o usuário instalou (`cerberus models install`). Um
+/// modelo instalado adulterado recusa a análise em vez de rodar sem ele em silêncio.
+pub fn engines_with_models(models_root: Option<&Path>) -> Result<Engines, String> {
+    let mut engines = engines()?;
+    if let Some(root) = models_root {
+        engines.model = cerberus::models::installed(root)?;
+    }
+    Ok(engines)
+}
+
+/// Analisa os arquivos escolhidos no diálogo do sistema com as mesmas funções da CLI: mesmo
+/// `tool_set_for` para o perfil e os mesmos modelos que `--model` carregaria.
+pub fn scan(
+    paths: &[String],
+    isolation: &Isolation,
+    scan_id: &str,
+    profile: &str,
+    models_root: Option<&Path>,
+) -> Result<ScanReport, String> {
     if paths.is_empty() {
         return Err("nenhum arquivo selecionado".into());
     }
     if !valid_scan_id(scan_id) {
         return Err(format!("identificador de análise inválido: {scan_id}"));
     }
-    let engines = engines()?;
+    let tools = tool_set_for(profile, &[])?;
+    let engines = engines_with_models(models_root)?;
     // Pastas viram os arquivos dentro delas, como na CLI.
     let selected: Vec<&Path> = paths.iter().map(Path::new).collect();
     let expanded = expand_selection(&selected)?;
     let paths: Vec<&Path> = expanded.iter().map(PathBuf::as_path).collect();
-    let mut report = scan_paths_with(
+    let mut report = scan_paths_with_tools(
         &paths,
         Budget::default(),
-        &Isolation::Worker(worker),
+        isolation,
         &engines,
+        tools.as_ref(),
     );
     report.scan_id = scan_id.to_string();
     Ok(report)
 }
 
-/// Remove campos pesados de detalhe técnico (`pe`, `worker`, `scanned_by`) que a interface
-/// desktop não consome no IPC; o relatório canônico integral continua gravado no SQLite.
+/// Remove detalhe técnico que a interface desktop não consome no IPC (`worker`, `scanned_by`); a
+/// estrutura PE (`pe`) e as etapas seguem para o Inspetor. O relatório integral fica no SQLite.
 pub fn strip_for_desktop(mut report: ScanReport) -> ScanReport {
     for subject in &mut report.subjects {
-        subject.pe = None;
         subject.worker = None;
         subject.scanned_by.clear();
     }
@@ -81,11 +99,23 @@ pub fn desktop_analysis(report: ScanReport) -> DesktopAnalysis {
 }
 
 #[tauri::command]
-pub async fn scan_files(paths: Vec<String>, scan_id: String) -> Result<DesktopAnalysis, String> {
+pub async fn scan_files(
+    paths: Vec<String>,
+    scan_id: String,
+    profile: Option<String>,
+) -> Result<DesktopAnalysis, String> {
     let worker = std::env::current_exe().map_err(|e| format!("executável do worker: {e}"))?;
+    let profile = profile.unwrap_or_else(|| "rapido".into());
     // A análise bloqueia por arquivo: fica fora da thread da interface.
     tauri::async_runtime::spawn_blocking(move || {
-        let report = scan(&paths, worker, &scan_id)?;
+        let models = cerberus::models::default_root().ok();
+        let report = scan(
+            &paths,
+            &Isolation::Worker(worker),
+            &scan_id,
+            &profile,
+            models.as_deref(),
+        )?;
         if let Ok(db) = history_path() {
             record(&db, &report);
         }
@@ -93,4 +123,86 @@ pub async fn scan_files(paths: Vec<String>, scan_id: String) -> Result<DesktopAn
     })
     .await
     .map_err(|e| format!("análise interrompida: {e}"))?
+}
+
+#[derive(serde::Serialize)]
+pub struct ToolOption {
+    id: String,
+    name: String,
+    version: String,
+    /// `ready`, `missing` ou `hash_mismatch` (como em `cerberus tools list`).
+    state: &'static str,
+}
+
+#[derive(serde::Serialize)]
+pub struct ModelOption {
+    domain: String,
+    id: String,
+    /// `decides` só para booster em `VALIDATED_ML`; o resto fica em `shadow`.
+    effect: &'static str,
+}
+
+/// O que a janela pode oferecer: perfis, ferramentas instaladas e modelos instalados. Só leitura.
+#[derive(serde::Serialize)]
+pub struct ScanOptions {
+    pub profiles: Vec<&'static str>,
+    pub tools: Vec<ToolOption>,
+    pub models: Vec<ModelOption>,
+    pub models_error: Option<String>,
+}
+
+pub fn scan_options_at(tools_root: Option<&Path>, models_root: Option<&Path>) -> ScanOptions {
+    let tools = cerberus::tools::manifest()
+        .into_iter()
+        .map(|spec| {
+            let state = match tools_root.map(|r| cerberus::tools::installed(r, &spec)) {
+                Some(cerberus::tools::Installed::Ready) => "ready",
+                Some(cerberus::tools::Installed::HashMismatch) => "hash_mismatch",
+                _ => "missing",
+            };
+            ToolOption {
+                id: spec.tool_id,
+                name: spec.name,
+                version: spec.version,
+                state,
+            }
+        })
+        .collect();
+    let (models, models_error) = match models_root.map(cerberus::models::installed) {
+        Some(Err(e)) => (Vec::new(), Some(e)),
+        Some(Ok(Some(model))) => (
+            model
+                .boosters()
+                .into_iter()
+                .map(|(domain, id)| ModelOption {
+                    effect: if cerberus::domain::policy::VALIDATED_ML.contains(&id.as_str()) {
+                        "decides"
+                    } else {
+                        "shadow"
+                    },
+                    domain,
+                    id,
+                })
+                .collect(),
+            None,
+        ),
+        _ => (Vec::new(), None),
+    };
+    ScanOptions {
+        profiles: cerberus::scan::PROFILES.to_vec(),
+        tools,
+        models,
+        models_error,
+    }
+}
+
+#[tauri::command]
+pub async fn scan_options() -> Result<ScanOptions, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let tools = cerberus::tools::default_root().ok();
+        let models = cerberus::models::default_root().ok();
+        scan_options_at(tools.as_deref(), models.as_deref())
+    })
+    .await
+    .map_err(|e| e.to_string())
 }

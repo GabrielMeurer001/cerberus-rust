@@ -18,9 +18,12 @@ fn main() -> ExitCode {
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
             scan_cmd::scan_files,
+            scan_cmd::scan_options,
             history_cmd::history_list,
             history_cmd::history_show,
             history_cmd::history_graph,
+            history_cmd::history_find_hash,
+            history_cmd::history_clear,
             sentinel_cmd::sentinel_snapshot,
             sentinel_cmd::sentinel_case,
             sentinel_cmd::sentinel_list,
@@ -38,16 +41,99 @@ fn main() -> ExitCode {
 
 #[cfg(test)]
 mod tests {
-    use std::path::{Path, PathBuf};
+    use std::path::Path;
 
     use cerberus::domain::budget::Budget;
     use cerberus::history;
+    use cerberus::scan::{Isolation, scan_paths_with_tools};
     use cerberus::store::sqlite::SqliteHistory;
 
     use crate::history_cmd::{history_rows, record};
     use crate::scan_cmd::{
-        EMPTY_HASHES, desktop_analysis, engines, scan, strip_for_desktop, valid_scan_id,
+        EMPTY_HASHES, desktop_analysis, engines, engines_with_models, scan, scan_options_at,
+        strip_for_desktop, valid_scan_id,
     };
+
+    /// Paridade CLI/GUI com perfil e modelo: o desktop, com o modelo instalado e o perfil escolhido,
+    /// produz o mesmo relatório que `cerberus scan --model <manifesto> --profile <perfil>`.
+    #[test]
+    fn t_gui_02_perfil_e_modelos_iguais_aos_da_cli() {
+        let dir = std::env::temp_dir().join(format!("cerberus-t-gui-02-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let models = dir.join("models");
+        std::fs::create_dir_all(&models).unwrap();
+        let fixture =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/ml/modelo.json");
+        cerberus::models::install(&fixture, &models).unwrap();
+
+        // opcoes: perfis, ferramenta do manifesto e o modelo instalado em shadow.
+        let options = scan_options_at(None, Some(&models));
+        assert_eq!(options.profiles.len(), 4, "T-GUI-02/perfis");
+        assert!(
+            !options.tools.is_empty(),
+            "T-GUI-02/ferramentas-do-manifesto"
+        );
+        assert_eq!(options.models.len(), 1, "T-GUI-02/modelo-instalado");
+        assert!(
+            options.models_error.is_none(),
+            "T-GUI-02/sem-erro-de-modelo"
+        );
+
+        // paridade: mesmo arquivo, mesmo perfil, mesmo modelo, mesma resposta.
+        let text = dir.join("notas.txt");
+        std::fs::write(&text, b"texto inerte").unwrap();
+        let path = text.to_string_lossy().into_owned();
+        let gui = scan(
+            &[path],
+            &Isolation::InProcess,
+            "scan-2-1",
+            "rapido",
+            Some(&models),
+        )
+        .unwrap();
+        let mut cli_engines = engines().unwrap();
+        cli_engines.model = Some(cerberus::scan::load_model(&fixture).unwrap());
+        let mut cli = scan_paths_with_tools(
+            &[text.as_path()],
+            Budget::default(),
+            &Isolation::InProcess,
+            &cli_engines,
+            None,
+        );
+        cli.scan_id = gui.scan_id.clone();
+        cli.started_unix_ms = gui.started_unix_ms;
+        cli.duration_ms = gui.duration_ms;
+        assert_eq!(gui, cli, "T-GUI-02/paridade-com-modelo");
+        assert_eq!(
+            gui.profile.as_deref(),
+            Some("rapido"),
+            "T-GUI-02/perfil-no-relatorio"
+        );
+
+        // perfil-invalido e modelo-adulterado: a análise é recusada, nunca roda pela metade.
+        let file = text.to_string_lossy().into_owned();
+        assert!(
+            scan(
+                std::slice::from_ref(&file),
+                &Isolation::InProcess,
+                "scan-2-2",
+                "turbo",
+                None
+            )
+            .is_err(),
+            "T-GUI-02/perfil-invalido"
+        );
+        std::fs::write(models.join("ml").join("modelo.txt"), b"tree\n").unwrap();
+        assert!(
+            engines_with_models(Some(&models)).is_err(),
+            "T-GUI-02/modelo-adulterado"
+        );
+        assert!(
+            scan_options_at(None, Some(&models)).models_error.is_some(),
+            "T-GUI-02/modelo-adulterado-visivel"
+        );
+        let _ = std::fs::remove_dir_all(dir);
+    }
 
     /// Paridade CLI/GUI: o shell usa os mesmos motores que `cerberus scan --rules
     /// rules/cerberus-base.yar --hashes <lista vazia>`, com o mesmo identificador de regras.
@@ -71,7 +157,7 @@ mod tests {
             "T-GUI-01/lista-de-hashes"
         );
         assert!(
-            scan(&[], PathBuf::new(), "scan-1").is_err(),
+            scan(&[], &Isolation::InProcess, "scan-1", "rapido", None).is_err(),
             "T-GUI-01/selecao-vazia-recusada"
         );
         // id-da-sessao: só o formato da CLI (`scan-...`) entra no relatório.
@@ -104,7 +190,11 @@ mod tests {
         let mut heavy = report.clone();
         heavy.subjects[0].scanned_by.push("yara-x".into());
         let slim = strip_for_desktop(heavy);
-        assert!(slim.subjects[0].pe.is_none() && slim.subjects[0].worker.is_none());
+        assert!(slim.subjects[0].worker.is_none());
+        assert_eq!(
+            slim.subjects[0].pe, report.subjects[0].pe,
+            "T-GUI-01/pe-chega-ao-inspetor"
+        );
         assert!(slim.subjects[0].scanned_by.is_empty());
         assert_eq!(slim.subjects[0].locator, report.subjects[0].locator);
         assert_eq!(slim.findings.len(), report.findings.len());

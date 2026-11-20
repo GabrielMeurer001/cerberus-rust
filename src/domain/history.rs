@@ -73,4 +73,6 @@ pub trait HistoryStore {
     fn page(&self, offset: usize, limit: usize) -> Result<Vec<ScanRecord>, StoreError>;
     /// Página de fatos estruturais sem desserializar `report_json`.
     fn page_facts(&self, offset: usize, limit: usize) -> Result<Vec<ScanFacts>, StoreError>;
+    /// Apaga todas as análises de uma vez (tudo ou nada). Devolve quantas havia.
+    fn clear(&mut self) -> Result<usize, StoreError>;
 }

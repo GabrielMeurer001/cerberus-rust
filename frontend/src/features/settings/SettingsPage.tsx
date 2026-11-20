@@ -1,6 +1,7 @@
 import { Home, MessageSquare, Monitor, RotateCcw, Tv } from 'lucide-react'
 import type { ChatFont } from '../../domain/chat'
 import { PageHeading, PanelTitle } from '../../ui/primitives'
+import { LocalDataPanel, type LocalData } from './LocalDataPanel'
 
 export type MotionSetting = 'system' | 'reduced' | 'off'
 const movement: { id: MotionSetting; label: string; detail: string }[] = [
@@ -21,6 +22,7 @@ export function Settings({
   chatFont,
   onChangeChatFont,
   chatFontTemporary,
+  localData,
 }: {
   value: MotionSetting
   change: (value: MotionSetting) => void
@@ -33,6 +35,7 @@ export function Settings({
   chatFont: ChatFont
   onChangeChatFont: (font: ChatFont) => void
   chatFontTemporary: boolean
+  localData?: LocalData
 }) {
   return <>
     <PageHeading title="Configurações" />
@@ -94,6 +97,7 @@ export function Settings({
           </div>
         </div>
       </section>
+      {localData && <LocalDataPanel data={localData} />}
     </div>
     <p className="settings-version">Cerberus UI <span className="mono">0.2.0</span> · Protótipo offline</p>
   </>

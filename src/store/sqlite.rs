@@ -244,6 +244,26 @@ fn decode(report_sha256: String, canonical_json: String) -> Result<ScanRecord, S
 }
 
 impl HistoryStore for SqliteHistory {
+    /// Apaga filhos antes dos pais numa transação (sem CASCADE: a ordem fica em Rust, ADR-001) e
+    /// depois reescreve o arquivo com `secure_delete` e `VACUUM`, para os caminhos apagados não
+    /// sobrarem em páginas livres nem no WAL (SEC-02).
+    fn clear(&mut self) -> Result<usize, StoreError> {
+        let tx = self.conn.transaction().map_err(backend)?;
+        let n: i64 = tx
+            .query_row("SELECT count(*) FROM scans", [], |r| r.get(0))
+            .map_err(backend)?;
+        tx.execute_batch(
+            "DELETE FROM findings; DELETE FROM evidence; DELETE FROM subjects;
+             DELETE FROM graph_cursors; DELETE FROM scans;",
+        )
+        .map_err(backend)?;
+        tx.commit().map_err(backend)?;
+        self.conn
+            .execute_batch("PRAGMA secure_delete = ON; VACUUM; PRAGMA wal_checkpoint(TRUNCATE);")
+            .map_err(backend)?;
+        Ok(n as usize)
+    }
+
     fn get(&self, scan_id: &str) -> Result<Option<ScanRecord>, StoreError> {
         self.conn
             .query_row(

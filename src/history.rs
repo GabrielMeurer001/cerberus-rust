@@ -200,6 +200,11 @@ pub fn show(store: &impl HistoryStore, scan_id: &str) -> Result<Option<ScanRepor
     Ok(store.get(scan_id)?.map(|r| r.report))
 }
 
+/// Apaga o histórico inteiro. Irreversível: quem chama confirma com o usuário antes.
+pub fn clear(store: &mut impl HistoryStore) -> Result<usize, HistoryError> {
+    Ok(store.clear()?)
+}
+
 pub fn list(
     store: &impl HistoryStore,
     offset: usize,

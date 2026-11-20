@@ -2,7 +2,7 @@ import { invoke } from '@tauri-apps/api/core'
 import { open } from '@tauri-apps/plugin-dialog'
 import {
   adaptReport, fileName, isActive, STREAM_VERSION, summarize,
-  type Packet, type ScanReport, type Session,
+  type Assessment, type Packet, type Profile, type ScanReport, type Session,
 } from '../domain/contracts'
 import type { ScanPort } from '../domain/port'
 import type { Scenario } from './simulator'
@@ -24,6 +24,24 @@ function snapshotGraph(analysis: DesktopAnalysis, scanId: string) {
     throw new Error('Snapshot de grafo incompatível com a análise.')
   }
   return { nodes: g.nodes, relations: g.relations }
+}
+
+/** `scan_options`: perfis, ferramentas e modelos instalados, lidos pelo núcleo. */
+export interface ScanOptions {
+  profiles: Profile[]
+  tools: { id: string; name: string; version: string; state: 'ready' | 'missing' | 'hash_mismatch' }[]
+  models: { domain: string; id: string; effect: 'shadow' | 'decides' }[]
+  models_error: string | null
+}
+
+/** Ocorrência de um SHA-256 no histórico local (`history_find_hash`). */
+export interface Sighting {
+  scan_id: string
+  started_unix_ms: number
+  subject_id: string
+  locator: string
+  assessment: Assessment | null
+  policy_version: string | null
 }
 
 /** Linha de `history_list`: contagens calculadas no núcleo sobre os valores gravados. */
@@ -58,6 +76,27 @@ export class TauriScanPort implements ScanPort<Scenario> {
   private runs = new Map<string, Run>()
   private loading = new Map<string, Promise<Run>>()
   private id = 0
+  /** Perfil das próximas análises; o núcleo valida e o grava no relatório (0.11.0). */
+  profile: Profile = 'rapido'
+
+  options() {
+    return invoke<ScanOptions>('scan_options')
+  }
+
+  /** O núcleo valida o hash (64 hexadecimais) e devolve só fatos gravados. */
+  findHash(sha256: string) {
+    return invoke<Sighting[]>('history_find_hash', { sha256: sha256.trim() })
+  }
+
+  /** Apaga o histórico local inteiro. Quem chama confirma com o usuário antes. */
+  async clearHistory() {
+    if (Array.from(this.runs.values()).some(run => isActive(run.data.session))) {
+      throw new Error('Espere a análise em andamento terminar.')
+    }
+    const removed = await invoke<number>('history_clear')
+    this.runs.clear()
+    return removed
+  }
 
   /** Diálogo do sistema: a interface nunca recebe caminhos digitados. Pastas o núcleo abre. */
   async pickFiles(kind: 'files' | 'folders' = 'files'): Promise<string[]> {
@@ -140,7 +179,7 @@ export class TauriScanPort implements ScanPort<Scenario> {
     this.publish(run, { state: 'running', phase: 'Análise estática' }, 'Análise iniciada',
       `${paths.length} arquivo(s) enviados ao núcleo, um por vez, no worker contido.`)
     try {
-      const analysis = await invoke<DesktopAnalysis>('scan_files', { paths, scanId: run.data.session.id })
+      const analysis = await invoke<DesktopAnalysis>('scan_files', { paths, scanId: run.data.session.id, profile: this.profile })
       const report = adaptReport(analysis.report)
       run.report = report
       const failed = report.subjects.some(s => s.read_status === 'io_error' || s.read_status === 'parser_error')

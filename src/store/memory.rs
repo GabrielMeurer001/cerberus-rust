@@ -19,6 +19,12 @@ impl MemoryHistory {
 }
 
 impl HistoryStore for MemoryHistory {
+    fn clear(&mut self) -> Result<usize, StoreError> {
+        let n = self.records.len();
+        self.records.clear();
+        Ok(n)
+    }
+
     fn get(&self, scan_id: &str) -> Result<Option<ScanRecord>, StoreError> {
         Ok(self.records.get(scan_id).cloned())
     }

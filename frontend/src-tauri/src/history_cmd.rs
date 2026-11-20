@@ -3,6 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use cerberus::domain::contract::{Assessment, ReadStatus, ScanReport};
+use cerberus::domain::history::Sighting;
 use cerberus::history;
 use cerberus::store::sqlite::SqliteHistory;
 
@@ -97,6 +98,31 @@ pub async fn history_graph(
         Ok(history::show(&store, &scan_id)
             .map_err(|e| e.to_string())?
             .map(|r| cerberus::domain::graph::replay(&r, Some(after))))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn history_find_hash(sha256: String) -> Result<Vec<Sighting>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let db = history_path()?;
+        if !db.is_file() {
+            return Ok(Vec::new());
+        }
+        let store = SqliteHistory::open(&db).map_err(|e| e.to_string())?;
+        history::find_by_sha256(&store, &sha256).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Apaga o histórico local inteiro (pendência do ADR-014). A janela confirma antes de chamar.
+#[tauri::command]
+pub async fn history_clear() -> Result<usize, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let mut store = SqliteHistory::open(&history_path()?).map_err(|e| e.to_string())?;
+        history::clear(&mut store).map_err(|e| e.to_string())
     })
     .await
     .map_err(|e| e.to_string())?

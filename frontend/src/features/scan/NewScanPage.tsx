@@ -1,8 +1,9 @@
 import { ArrowRight, Crosshair, FileBox, FileText, FolderOpen, ScanLine, SlidersHorizontal } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { examples } from '../../adapters/fixtures'
 import type { Scenario } from '../../adapters/simulator'
-import { fileName } from '../../domain/contracts'
+import type { ScanOptions } from '../../adapters/tauri-scan'
+import { fileName, profileLabels, type Profile } from '../../domain/contracts'
 import { Banner, Empty, FileIcon, PageHeading, PanelTitle } from '../../ui/primitives'
 
 const scenarios: { id: Scenario; label: string }[] = [
@@ -17,13 +18,43 @@ const scenarios: { id: Scenario; label: string }[] = [
 
 type Start = (selected: string[], scenario: Scenario) => Promise<void>
 type Pick = (kind: 'files' | 'folders') => Promise<string[]>
+/** Perfis oferecidos na janela; `personalizado` exige escolher ferramentas e fica na CLI. */
+const desktopProfiles: Profile[] = ['rapido', 'inteligente', 'completo']
+const profileHelp: Record<Profile, string> = {
+  rapido: 'Hash, regras e modelos instalados. Nenhuma ferramenta externa.',
+  inteligente: 'Ferramentas externas só onde a política vê um gatilho.',
+  completo: 'Todas as ferramentas externas instaladas, em cada arquivo.',
+  personalizado: 'Só as ferramentas escolhidas.',
+}
+export interface DesktopOptions { load: () => Promise<ScanOptions>; profile: Profile; setProfile: (profile: Profile) => void }
 
-export function NewScan({ start, pickFiles }: { start: Start, pickFiles?: Pick }) {
-  return pickFiles ? <DesktopScan start={start} pickFiles={pickFiles} /> : <ExampleScan start={start} />
+export function NewScan({ start, pickFiles, desktop }: { start: Start, pickFiles?: Pick, desktop?: DesktopOptions }) {
+  return pickFiles ? <DesktopScan start={start} pickFiles={pickFiles} desktop={desktop} /> : <ExampleScan start={start} />
+}
+
+function ProfileChoice({ desktop }: { desktop: DesktopOptions }) {
+  const [profile, setProfile] = useState(desktop.profile)
+  const [options, setOptions] = useState<ScanOptions>()
+  useEffect(() => { void desktop.load().then(setOptions).catch(() => setOptions(undefined)) }, [desktop])
+  const ready = options?.tools.filter(tool => tool.state === 'ready') ?? []
+  return <fieldset className="profile-choice">
+    <legend>Perfil da análise</legend>
+    {desktopProfiles.map(id => <label key={id}>
+      <input type="radio" name="profile" value={id} checked={profile === id}
+        onChange={() => { setProfile(id); desktop.setProfile(id) }} />
+      <span><strong>{profileLabels[id]}</strong><small>{profileHelp[id]}</small></span>
+    </label>)}
+    {options && profile !== 'rapido' && !ready.length &&
+      <Banner tone="warning">Nenhuma ferramenta externa instalada: as etapas delas aparecerão como indisponíveis.</Banner>}
+    {options?.models_error && <Banner tone="danger">Modelo instalado inválido: {options.models_error}</Banner>}
+    {options && <small>{options.models.length
+      ? `Modelos instalados: ${options.models.map(m => `${m.domain} (${m.effect === 'decides' ? 'decide até suspeito em DLL .NET' : 'shadow'})`).join(', ')}.`
+      : 'Nenhum modelo instalado (cerberus models install).'}</small>}
+  </fieldset>
 }
 
 /** Aplicativo desktop (F4): arquivos reais escolhidos no diálogo do sistema e analisados pelo núcleo. */
-function DesktopScan({ start, pickFiles }: { start: Start, pickFiles: Pick }) {
+function DesktopScan({ start, pickFiles, desktop }: { start: Start, pickFiles: Pick, desktop?: DesktopOptions }) {
   const [chosen, setChosen] = useState<string[]>([])
   const [folders, setFolders] = useState<string[]>([])
   const [pending, setPending] = useState(false)
@@ -60,6 +91,7 @@ function DesktopScan({ start, pickFiles }: { start: Start, pickFiles: Pick }) {
           <FolderOpen aria-hidden="true" />Escolher pasta…
         </button>
         {chosen.length > 0 && <button className="button" type="button" disabled={pending} onClick={() => { setChosen([]); setFolders([]) }}>Limpar seleção</button>}
+        {desktop && <ProfileChoice desktop={desktop} />}
       </section>
       <section className="panel scope">
         <PanelTitle title="Escopo da análise" icon={<Crosshair size={20} aria-hidden="true" />} />

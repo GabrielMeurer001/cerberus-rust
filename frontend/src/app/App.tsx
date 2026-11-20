@@ -7,7 +7,7 @@ import { SentinelSimulator } from '../adapters/sentinel-simulator'
 import { Simulator, type Scenario } from '../adapters/simulator'
 import { isDesktop, TauriScanPort } from '../adapters/tauri-scan'
 import { TauriSentinelPort } from '../adapters/tauri-sentinel'
-import { isActive } from '../domain/contracts'
+import { isActive, type Profile } from '../domain/contracts'
 import type { ChatFont } from '../domain/chat'
 import type { AskScope } from '../domain/knowledge'
 import { organize, type Project } from '../domain/projects'
@@ -39,6 +39,11 @@ const tipOfDay = tips[Math.floor(Date.now() / 86_400_000) % tips.length]
 // No shell desktop (F4) a análise é real; no navegador continua o simulador do protótipo.
 const desktop = isDesktop() ? new TauriScanPort() : undefined
 const sentinelPort = isDesktop() ? new TauriSentinelPort() : new SentinelSimulator()
+const desktopOptions = desktop && {
+  load: () => desktop.options(),
+  get profile() { return desktop.profile },
+  setProfile: (profile: Profile) => { desktop.profile = profile },
+}
 const controller = new ScanController<Scenario>(desktop ?? new Simulator(historyMode === 'vazio' ? 'empty' : historyMode === 'erro' ? 'error' : 'seed'))
 const chat = new ChatController(new KnowledgeSimulator(), controller.port, new IndexedChatStore(), new MemoryChatStore())
 const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)')
@@ -242,7 +247,7 @@ export function App() {
       return <ScanPage key={session.id} session={session} data={view.data} sync={view.sync} syncError={view.syncError}
         animateBatch={view.renderSource === 'delta'} retry={() => void controller.resync()} cancel={() => controller.port.cancel(session.id)} inspect={inspect} />
     }
-    if (section === 'varreduras') return <NewScan start={start} pickFiles={desktop && (kind => desktop.pickFiles(kind))} />
+    if (section === 'varreduras') return <NewScan start={start} pickFiles={desktop && (kind => desktop.pickFiles(kind))} desktop={desktopOptions} />
     if (section === 'resultado' && id) return <ResultPage key={id} id={id} port={controller.port} inspect={inspect} desktop={Boolean(desktop)} />
     if (section === 'quarentena') return <QuarantinePage />
     if (section === 'sentinel') return <Suspense fallback={<Loading label="Abrindo Sentinel…" />}><SentinelPage port={sentinelPort} desktop={Boolean(desktop)} /></Suspense>
@@ -266,6 +271,11 @@ export function App() {
       chatFont={chatFont}
       onChangeChatFont={changeChatFont}
       chatFontTemporary={chatFontTemporary}
+      localData={desktop && { findHash: sha => desktop.findHash(sha), clear: async () => {
+        const removed = await desktop.clearHistory()
+        void controller.loadHistory()
+        return removed
+      } }}
     />
     return <><PageHeading title="Página indisponível" /><section className="panel"><Empty title="Destino indisponível"
       action={<a className="button secondary compact" href="#/inicio">Voltar ao Dashboard</a>}>As sessões desta demonstração existem durante a visita atual.</Empty></section></>
