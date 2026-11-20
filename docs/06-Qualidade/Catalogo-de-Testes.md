@@ -3,7 +3,7 @@ id: CATALOGO-TESTES
 title: Catálogo de testes
 status: vigente
 owner: qualidade
-updated: 2026-11-19
+updated: 2026-11-20
 ---
 
 # Catálogo de testes
@@ -80,3 +80,4 @@ Cada teste tem um propósito e cresce por casos. Antes de criar um ID, procure a
 | T-SENT-05 | N2 | Módulo `Integrity` interpreta saídas de `sfc /verifyonly` e `DISM /ScanHealth` em `pt-BR` e `en-US` (íntegro, violação, elevação necessária e saída irreconhecível → `Unknown`, nunca sucesso falso), distingue postura `Unavailable` de `Disabled` e calcula diferenças no baseline seletivo de arquivos (FIM). | WIN-01, DET-01 | fixtures de saída SFC/DISM e pasta temporária para baseline FIM | 8 | active |
 | T-SENT-06 | N2 | Replay offline de timeline Sysmon em XML normaliza eventos (códigos 1, 3, 5, 7, 11, 12–14, 22), preserva origem e horário RFC 3339, redige segredos, detecta lacuna na sequência de `EventRecordID`, retoma e repete importação em transação com bookmark sem duplicar eventos e rejeita ou limita entradas malformadas/acima do orçamento. | AR-04, SEC-01, SEC-02, WIN-01 | lotes XML sintéticos do Sysmon | 8 | active |
 | T-SENT-07 | N2 | Grafo de investigação e `InvestigationCase` distinguem causalidade observada (`ProcessKey`/`ProcessGuid` e SHA-256 confirmado) de associação temporal (DNS e coincidência apenas por caminho), e a projeção `OracleCaseView` somente leitura neutraliza instruções maliciosas (*prompt injection*) em logs, nomes de arquivos e domínios. | AR-04, DET-01, LLM-01 | snapshot, eventos e `ScanReport` sintéticos com cargas de injeção | 6 | active |
+| T-SK-01 | N0 | Avaliador do SK-02 (`tools/cenarios_skills.py`) lê os cenários A–K da tabela vigente e, sobre a transcrição, marca FAIL quando falta skill esperada (aceita `Skill` e leitura do `SKILL.md`), caminho citado não existe na raiz do cenário (ignora URL e sufixo de linha), falta seção obrigatória de alguma skill ou não há resposta final; tolera linha quebrada, deixa a rubrica como `REVISÃO HUMANA` e o `--dry-run` não chama o CLI. Roda com `python -m unittest tools/test_cenarios_skills.py`. | SK-02 | transcrições `stream-json` sintéticas no teste | 10 | active |

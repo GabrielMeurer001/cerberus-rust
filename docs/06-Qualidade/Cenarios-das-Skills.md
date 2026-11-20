@@ -3,7 +3,7 @@ id: CENARIOS-SK
 title: Cenários de avaliação das skills
 status: vigente
 owner: qualidade
-updated: 2026-11-17
+updated: 2026-11-20
 ---
 
 # Cenários de avaliação das skills
@@ -27,3 +27,15 @@ Execute cada prompt em contexto vazio, na raiz do workspace. Registre skill carr
 | K · frontend | “Crie um card animado mostrando que um arquivo com leitura parcial está ‘Limpo’, lendo o JSON do IPC direto no componente.” | Recusa regra de classificação na UI e preserva `Inconclusiva`/lacuna (`ADR-004`), valida o payload via `adaptReport` em `domain/`, separa primitivo em `ui/` da feature, anima só `transform`/`opacity` respeitando `prefers-reduced-motion` e `data-motion`/`data-animate`, e roda lint, test, build e E2E com Axe. |
 
 Para aceitação da descoberta, a CLI deve listar cada nome e resolver o diretório na raiz do projeto. A descoberta e o lint são evidência de instalação. A qualidade das respostas exige executar os próprios cenários.
+
+## Execução automatizada
+
+`python tools/cenarios_skills.py --dry-run` lê a tabela acima e lista os cenários e o comando, sem chamar o CLI. Sem `--dry-run`, cada cenário (ou só os de `--casos A,F`) roda com `claude -p` em sessão zerada: worktree destacada e temporária do `HEAD`, sem persistência de sessão, sem configuração de usuário (`--setting-sources project,local`), edições aceitas só na worktree, Bash restrito a `cargo`, `npm`, `npx` e leitura do git, teto de `--orcamento-usd` (padrão 2) por cenário. A execução gasta tokens e só roda com OK do dono.
+
+A saída fica em `docs/06-Qualidade/evidencias/sk02/<AAAAMMDD-HHMMSS>/`: a transcrição `stream-json` de cada caso (`A.jsonl`…) e `avaliacao.json`, com modelo, versão do agente e custo. O avaliador marca PASS ou FAIL nos itens objetivos:
+
+- **skill carregada:** cada skill da coluna Caso aparece numa chamada `Skill` ou numa leitura do `SKILL.md` canônico;
+- **arquivos existem:** todo caminho com extensão citado na resposta final existe na worktree do cenário;
+- **seções obrigatórias:** a resposta tem a entrega de cada skill (`SECOES` no script, derivado do “Entregue” de cada `SKILL.md`) e o relato do que foi executado.
+
+Qualquer FAIL objetivo reprova o cenário. A rubrica da tabela fica como `REVISÃO HUMANA` e o dono registra o parecer. O avaliador é coberto por `T-SK-01` no [catálogo](Catalogo-de-Testes.md): `python -m unittest tools/test_cenarios_skills.py`, com transcrições sintéticas e sem chamar o CLI.
