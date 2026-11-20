@@ -341,6 +341,17 @@ pub enum EventQuality {
     ClockSkew,
 }
 
+/// Perfil de coleta do snapshot. `Light` é o "Gaming Mode" do Volume 05: mantém processos, serviços
+/// e conexões e pula inventário de drivers e cache DNS, que custam mais e mudam pouco. O que fica de
+/// fora vira etapa `disabled`, nunca ausência silenciosa (COV-01).
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum CaptureProfile {
+    #[default]
+    Full,
+    Light,
+}
+
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum SysmonEventKind {

@@ -17,7 +17,8 @@ use std::time::Instant;
 use crate::domain::budget::Budget;
 use crate::domain::contract::ScanReport;
 use crate::domain::sentinel::{
-    EndpointSnapshot, NetworkFlow, ProcessRecord, SENTINEL_SCHEMA_VERSION, link_flows_and_services,
+    CaptureProfile, EndpointSnapshot, NetworkFlow, ProcessRecord, SENTINEL_SCHEMA_VERSION,
+    link_flows_and_services,
 };
 use crate::scan::{Engines, Isolation, ToolSet, scan_paths_with_tools};
 
@@ -29,6 +30,22 @@ use self::process::{
 
 /// Captura um snapshot completo sob demanda de processos, serviços e conexões TCP/UDP (`S1`).
 pub fn capture_snapshot() -> EndpointSnapshot {
+    capture_snapshot_with(CaptureProfile::Full)
+}
+
+/// Etapa pulada pelo perfil leve: registrada como `disabled`, com o motivo.
+fn skipped(stage: &str) -> crate::domain::contract::StageRecord {
+    crate::domain::contract::StageRecord {
+        stage: stage.into(),
+        status: crate::domain::contract::StageStatus::Disabled,
+        detail: Some("pulada pelo perfil leve (Gaming Mode)".into()),
+        tool_version: None,
+        duration_ms: None,
+    }
+}
+
+/// Snapshot no perfil pedido (`Full` ou `Light`).
+pub fn capture_snapshot_with(profile: CaptureProfile) -> EndpointSnapshot {
     let started = Instant::now();
     let observed_at_unix_ms = now_unix_ms();
     let (host_id, boot_id) = host_identity();
@@ -36,8 +53,13 @@ pub fn capture_snapshot() -> EndpointSnapshot {
     let (processes, proc_stage, mut gaps) = collect_processes(&host_id, boot_id);
     let (mut services, svc_stage, svc_gaps) = collect_services();
     let (mut flows, net_stage, net_gaps) = collect_network_flows(observed_at_unix_ms);
-    let (drivers, drv_stage, drv_gaps) = collect_drivers();
-    let (dns_cache, dns_stage, dns_gaps) = collect_dns_cache();
+    let ((drivers, drv_stage, drv_gaps), (dns_cache, dns_stage, dns_gaps)) = match profile {
+        CaptureProfile::Full => (collect_drivers(), collect_dns_cache()),
+        CaptureProfile::Light => (
+            (Vec::new(), skipped("driver_inventory"), Vec::new()),
+            (Vec::new(), skipped("dns_cache"), Vec::new()),
+        ),
+    };
 
     if !services
         .iter()

@@ -1327,3 +1327,41 @@ fn t_sent_05_antivirus_pela_central_de_seguranca() {
         );
     }
 }
+
+#[test]
+fn t_sent_02_perfil_leve_pula_drivers_e_dns_explicitamente() {
+    use cerberus::domain::contract::StageStatus;
+    use cerberus::domain::sentinel::CaptureProfile;
+    use cerberus::sentinel::capture_snapshot_with;
+    let light = capture_snapshot_with(CaptureProfile::Light);
+    // processos-e-rede-mantidos: o perfil leve continua vendo processos.
+    assert!(
+        !light.processes.is_empty(),
+        "T-SENT-02/leve-mantem-processos"
+    );
+    // pulados-como-disabled: o que não foi coletado aparece como etapa desligada, nunca some.
+    for stage in ["driver_inventory", "dns_cache"] {
+        let record = light
+            .stages
+            .iter()
+            .find(|s| s.stage == stage)
+            .unwrap_or_else(|| panic!("T-SENT-02/{stage}-presente"));
+        assert_eq!(
+            record.status,
+            StageStatus::Disabled,
+            "T-SENT-02/{stage}-disabled"
+        );
+    }
+    assert!(
+        light.drivers.is_empty() && light.dns_cache.is_empty(),
+        "T-SENT-02/leve-sem-coleta"
+    );
+    // completo-nao-desliga: o perfil padrão não marca nada como desligado.
+    let full = capture_snapshot_with(CaptureProfile::Full);
+    assert!(
+        full.stages
+            .iter()
+            .all(|s| s.status != StageStatus::Disabled),
+        "T-SENT-02/completo-sem-disabled"
+    );
+}

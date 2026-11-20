@@ -107,7 +107,18 @@ def main(argv: list[str] | None = None) -> int:
     dom_p.add_argument("--challenge-type", default="Win32")
     dom_p.add_argument("--benign-dir", type=Path, default=REPO_ROOT / "corpus" / "local" / "benign_gaming")
 
+    sw_p = sub.add_parser("sentinel-windows", help="S5: janelas agregadas de uma cópia do sentinel.sqlite (sem treino)")
+    sw_p.add_argument("db", type=Path)
+    sw_p.add_argument("--window-ms", type=int, default=5 * 60 * 1000)
+
     args = parser.parse_args(argv)
+    if args.cmd == "sentinel-windows":
+        from cerberus_lab.sentinel import read_events, windows
+
+        for row in windows(read_events(args.db), window_ms=args.window_ms):
+            print(json.dumps(row, ensure_ascii=False))
+        return 0
+
     if args.cmd == "check-contract":
         ctr = load_contract()
         print(

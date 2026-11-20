@@ -30,7 +30,7 @@ const USAGE: &str = "uso:
   cerberus models list
   cerberus tools list
   cerberus tools install <ferramenta> <pacote-oficial.zip>   (confere o SHA-256 do manifesto)
-  cerberus sentinel snapshot [--db <sentinel.sqlite>]
+  cerberus sentinel snapshot [--db <sentinel.sqlite>] [--profile completo|leve]   (leve: Gaming Mode, sem drivers nem cache DNS)
   cerberus sentinel inspect <pid>
   cerberus sentinel scan <pid> [--hashes <lista.json>]... [--rules <regras.yar>]... [--model <modelo.json>]
   cerberus sentinel integrity
@@ -438,11 +438,16 @@ fn main() -> ExitCode {
         }
         ["sentinel", "snapshot", rest @ ..] => {
             let run = || -> Result<ExitCode, String> {
-                let (positional, options) = split_options(rest, &["--db"])?;
+                let (positional, options) = split_options(rest, &["--db", "--profile"])?;
                 if !positional.is_empty() {
                     return Err(USAGE.to_string());
                 }
-                let snap = sentinel::capture_snapshot();
+                let profile = match values(&options, "--profile").last().copied() {
+                    None | Some("completo") => cerberus::domain::sentinel::CaptureProfile::Full,
+                    Some("leve") => cerberus::domain::sentinel::CaptureProfile::Light,
+                    Some(other) => return Err(format!("perfil de captura desconhecido: {other}")),
+                };
+                let snap = sentinel::capture_snapshot_with(profile);
                 println!("{}", snap.to_json());
                 if let Some(db) = values(&options, "--db").last() {
                     let mut store =

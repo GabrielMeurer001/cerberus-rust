@@ -38,6 +38,8 @@ uv run cerberus-lab materialize --subset Dot_Net --workers 6 --out-dir ../corpus
 uv run cerberus-lab train-g1 --splits-dir ../corpus/local/ember2024/splits_dotnet_v1 --models lgbm --domain dotnet --name ember2024-dotnet-lgbm --export-dir ../models/lgbm-ember2024-dotnet-g1
 uv run cerberus-lab calibrate ../models/lgbm-ember2024-dotnet-g1/manifest.json --splits-dir ../corpus/local/ember2024/splits_dotnet_v1 --training-scope ember2024/Dot_Net_train
 uv run cerberus-lab eval-domain ../models/lgbm-ember2024-dotnet-g1/manifest.json --pe-kind DOTNET --training-scope ember2024/Dot_Net_train --challenge-type Dot_Net
+# S5 (Sentinel, sem treino): janelas agregadas de uma cópia do sentinel.sqlite, uma por linha em JSON:
+uv run cerberus-lab sentinel-windows caminho/da/copia/sentinel.sqlite --window-ms 300000
 # A3/A4: ablação das 174 colunas e hiperparâmetros oficiais, contra a base no mesmo val:
 uv run cerberus-lab materialize --unmasked --splits train,val --out-dir ../corpus/local/ember2024/splits_v1_full
 uv run cerberus-lab train-variants
