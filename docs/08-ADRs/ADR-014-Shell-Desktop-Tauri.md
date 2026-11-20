@@ -16,7 +16,7 @@ updated: 2026-11-18
 
 - **Onde.** O shell fica em `frontend/src-tauri/` (layout padrão da CLI do Tauri), com `[workspace]` próprio e lockfile próprio, iniciado do lockfile da raiz para herdar o `rsa` fixado. O CI do núcleo não compila o shell. A interface é o mesmo React de `frontend/`, servido de `frontend/dist` dentro do WebView2.
 - **Um executável, dois papéis.** `cerberus-desktop.exe` é a janela e também o worker contido. Com o argumento `worker` ele chama `cerberus::worker::serve()`, o mesmo do `cerberus worker`, então o AppContainer em LPAC, o Job Object e a validação da resposta (ADR-009 e ADR-013) valem iguais.
-- **Comando de varredura.** `scan_files(paths)` chama `scan_paths_with` da biblioteca, com o worker contido, o pacote `cerberus-base.yar` embutido e uma lista de hashes vazia. A configuração é a mesma de `cerberus scan --rules rules/cerberus-base.yar --hashes <lista vazia>` (`T-GUI-01`). A análise roda fora da thread da interface (`spawn_blocking`). A GUI não monta relatório próprio: recebe o `ScanReport`, valida pelo `adaptReport` e deriva o grafo só do que ele traz.
+- **Comando de varredura.** `scan_files(paths, scan_id, profile)` chama `scan_paths_with_tools` da biblioteca com o mesmo `scan::tool_set_for` da CLI e os modelos instalados por `cerberus models install` (`T-GUI-02`); sem perfil, usa `rapido`. Roda com o worker contido, o pacote `cerberus-base.yar` embutido e uma lista de hashes vazia. A configuração é a mesma de `cerberus scan --rules rules/cerberus-base.yar --hashes <lista vazia>` (`T-GUI-01`). A análise roda fora da thread da interface (`spawn_blocking`). A GUI não monta relatório próprio: recebe o `ScanReport`, valida pelo `adaptReport` e deriva o grafo só do que ele traz.
 - **Seleção.** Só pelo diálogo de abrir do sistema (`tauri-plugin-dialog`). A interface não tem campo para digitar caminho.
 - **Fronteira da janela.**
   - Capacidades: `core:default` e `dialog:allow-open`; sem salvar, sem shell, sem sistema de arquivos e sem rede.
@@ -34,7 +34,7 @@ updated: 2026-11-18
   - Cada análise da janela vai para `%LOCALAPPDATA%\Cerberus\historico.sqlite` pelo mesmo `record_scan` da CLI, e a lista conta achados e leituras completas em Rust.
   - O banco guarda caminhos de arquivo. Ele fica só neste computador e nunca é transmitido. Na CLI o histórico continua opcional (`--history`).
   - O ADR-011 pede revisão de `SEC-02` antes de o histórico virar padrão: fica para o mantenedor confirmar.
-  - Falta, na janela, um botão para apagar o histórico.
+  - Desde 20/11/2026, Configurações › Dados locais apaga o histórico inteiro com confirmação (`history_clear`: filhos antes dos pais, `secure_delete` e `VACUUM`, `T-HIST-05`).
 - **WebView2 em Windows 10 antigo.** O executável sem instalador não instala o WebView2, que já vem no Windows 11.
 
 **Verificação.**
