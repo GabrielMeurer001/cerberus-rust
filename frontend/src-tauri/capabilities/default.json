@@ -13,6 +13,7 @@
     "allow-history-find-hash",
     "allow-history-clear",
     "allow-history-export",
+    "allow-studio-catalog",
     "allow-scan-options",
     "allow-sentinel-snapshot",
     "allow-sentinel-case",

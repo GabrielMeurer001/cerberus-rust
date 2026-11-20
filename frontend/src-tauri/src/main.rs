@@ -8,6 +8,7 @@ use std::process::ExitCode;
 mod history_cmd;
 mod scan_cmd;
 mod sentinel_cmd;
+mod studio_cmd;
 
 fn main() -> ExitCode {
     if std::env::args().nth(1).as_deref() == Some("worker") {
@@ -24,6 +25,7 @@ fn main() -> ExitCode {
             history_cmd::history_find_hash,
             history_cmd::history_clear,
             history_cmd::history_export,
+            studio_cmd::studio_catalog,
             sentinel_cmd::sentinel_snapshot,
             sentinel_cmd::sentinel_case,
             sentinel_cmd::sentinel_list,

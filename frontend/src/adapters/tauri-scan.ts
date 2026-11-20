@@ -95,6 +95,11 @@ export class TauriScanPort implements ScanPort<Scenario> {
     return adaptReport(report)
   }
 
+  /** Documentos studio-v1 lidos pelo núcleo dos modelos instalados e do manifesto de ferramentas. */
+  studioCatalog() {
+    return invoke<{ documents: unknown[]; errors: string[] }>('studio_catalog')
+  }
+
   /** Apaga o histórico local inteiro. Quem chama confirma com o usuário antes. */
   async clearHistory() {
     if (Array.from(this.runs.values()).some(run => isActive(run.data.session))) {

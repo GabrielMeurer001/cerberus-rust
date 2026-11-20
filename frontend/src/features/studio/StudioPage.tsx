@@ -18,6 +18,7 @@ import {
   downloadText,
   loadWorkspace,
   mergeDocuments,
+  withRealDocuments,
   packageText,
   readPackage,
   saveWorkspace,
@@ -144,6 +145,14 @@ export function StudioPage({ section, source }: { section?: string; source: Repo
   useEffect(() => {
     let live = true
     loadWorkspace()
+      .then(async (w) => {
+        if (!source.catalog) return w
+        const real = await source.catalog()
+        const merged = await withRealDocuments(w, real.documents)
+        const note = real.documents.length + ' documento(s) lido(s) dos modelos instalados e do manifesto de ferramentas.'
+        const ignored = real.errors.length ? ' Ignorados: ' + real.errors.join(' · ') : ''
+        return { ...merged, warning: [w.warning, note + ignored].filter(Boolean).join(' ') }
+      })
       .then((w) => {
         if (live) setWorkspace(w)
       })
@@ -153,7 +162,7 @@ export function StudioPage({ section, source }: { section?: string; source: Repo
     return () => {
       live = false
     }
-  }, [])
+  }, [source])
   const area = areas.find((a) => a.kind === section)
   const active = workspace?.items.find((r) => keyOf(r.doc) === workspace.active)
   const activePreview = workspace && active ? profilePreview(workspace.items, active.doc) : null

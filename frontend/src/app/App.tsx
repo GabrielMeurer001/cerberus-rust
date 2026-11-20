@@ -1,5 +1,5 @@
 import { ChevronRight, Lightbulb, Radio } from 'lucide-react'
-import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { IndexedChatStore, MemoryChatStore } from '../adapters/chat-store'
 import { KnowledgeSimulator } from '../adapters/knowledge-simulator'
 import { LocalProjectStore } from '../adapters/project-store'
@@ -105,6 +105,12 @@ export function App() {
   const route = useSyncExternalStore(routeSubscription, getRoute)
   const systemReduced = useSyncExternalStore(systemSubscription, () => motionQuery.matches)
   const view = useSyncExternalStore(controller.subscribe, controller.getView)
+  // Estável entre renders: o Studio recarrega catálogo e relatório só quando o histórico muda.
+  const studioSource = useMemo(() => ({
+    history: view.history, port: controller.port, desktop: Boolean(desktop),
+    redacted: desktop && ((id: string) => desktop.redactedReport(id)),
+    catalog: desktop && (() => desktop.studioCatalog()),
+  }), [view.history])
   const [setting, setSetting] = useState(initialMotion)
   const [appearance, setAppearance] = useState(readAppearance)
   useEffect(() => {
@@ -251,7 +257,7 @@ export function App() {
     if (section === 'resultado' && id) return <ResultPage key={id} id={id} port={controller.port} inspect={inspect} desktop={Boolean(desktop)} />
     if (section === 'quarentena') return <QuarantinePage />
     if (section === 'sentinel') return <Suspense fallback={<Loading label="Abrindo Sentinel…" />}><SentinelPage port={sentinelPort} desktop={Boolean(desktop)} /></Suspense>
-    if (section === 'studio') return <Suspense fallback={<Loading label="Abrindo Studio…" />}><StudioPage section={id} source={{ history: view.history, port: controller.port, desktop: Boolean(desktop), redacted: desktop && (id => desktop.redactedReport(id)) }} /></Suspense>
+    if (section === 'studio') return <Suspense fallback={<Loading label="Abrindo Studio…" />}><StudioPage section={id} source={studioSource} /></Suspense>
     if (section === 'knowledge') return <KnowledgePage
       history={view.history}
       currentPacket={view.data}

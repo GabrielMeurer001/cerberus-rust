@@ -10,6 +10,8 @@ export interface ReportSource {
   desktop: boolean
   /** Desktop: relatório já redigido pelo núcleo; o que aparece aqui é o que sai no arquivo. */
   redacted?: (id: string) => Promise<ScanReport>
+  /** Desktop: documentos studio-v1 que o núcleo leu dos arquivos reais (modelos e ferramentas). */
+  catalog?: () => Promise<{ documents: unknown[]; errors: string[] }>
 }
 const escapeHtml = (v: string) =>
   v.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!)

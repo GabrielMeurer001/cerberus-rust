@@ -9,6 +9,7 @@ fn main() {
         "history_find_hash",
         "history_clear",
         "history_export",
+        "studio_catalog",
         "scan_options",
         "sentinel_snapshot",
         "sentinel_case",

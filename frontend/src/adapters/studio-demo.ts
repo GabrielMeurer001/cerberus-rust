@@ -142,6 +142,15 @@ export async function mergeDocuments(current: Revision[], docs: StudioDocument[]
   if (byKey.size > 200) throw new Error('O catálogo de demonstração comporta 200 revisões.')
   return [...byKey.values()]
 }
+/** Junta ao catálogo local os documentos lidos dos arquivos reais. O arquivo é a fonte da verdade:
+ *  a mesma chave é substituída. Cada documento passa pelo schema em `mergeDocuments`. */
+export async function withRealDocuments(workspace: Workspace, docs: unknown[]): Promise<Workspace> {
+  const parsed = docs.map(readDocument)
+  const keys = new Set(parsed.map(keyOf))
+  const items = await mergeDocuments(workspace.items.filter((r) => !keys.has(keyOf(r.doc))), parsed)
+  return { ...workspace, items }
+}
+
 export async function loadWorkspace(): Promise<Workspace> {
   if (temporary) return temporary
   try {

@@ -28,6 +28,7 @@ const USAGE: &str = "uso:
       (padrão: benign, corpus/local/manifest.json)
   cerberus models install <manifest.json>   (confere o SHA-256 do booster; um modelo por domínio)
   cerberus models list
+  cerberus studio catalog [--models <pasta>]   (documentos studio-v1 dos modelos e ferramentas; só leitura)
   cerberus tools list
   cerberus tools install <ferramenta> <pacote-oficial.zip>   (confere o SHA-256 do manifesto)
   cerberus sentinel snapshot [--db <sentinel.sqlite>] [--profile completo|leve]   (leve: Gaming Mode, sem drivers nem cache DNS)
@@ -200,6 +201,27 @@ fn main() -> ExitCode {
                 }
                 Err(e) => fail(&e),
             }
+        }
+        ["studio", "catalog", rest @ ..] => {
+            let root = match rest {
+                [] => cerberus::models::default_root(),
+                ["--models", dir] => Ok(PathBuf::from(dir)),
+                _ => return fail(USAGE),
+            };
+            let root = match root {
+                Ok(r) => r,
+                Err(e) => return fail(&e),
+            };
+            let (docs, errors) = cerberus::studio::catalog(
+                &root,
+                &cerberus::tools::manifest(),
+                cerberus::tools::MANIFEST,
+            );
+            println!("{}", pretty(&docs));
+            for e in &errors {
+                eprintln!("ignorado: {e}");
+            }
+            ExitCode::SUCCESS
         }
         ["models", "list"] => {
             let loaded = cerberus::models::default_root()

@@ -19,6 +19,8 @@ pub mod sentinel;
 pub mod signature;
 /// Adaptadores de persistência do histórico (F3, ADR-001).
 pub mod store;
+/// Catálogo do Studio em leitura, a partir dos arquivos reais (ADR-019, etapa Fundação).
+pub mod studio;
 /// Ferramentas externas contidas, instaladas pelo usuário (ADR-016).
 pub mod tools;
 /// Worker isolado para interpretar bytes não confiáveis (F1b).
