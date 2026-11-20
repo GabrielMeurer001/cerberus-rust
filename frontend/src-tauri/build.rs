@@ -13,6 +13,7 @@ fn main() {
         "knowledge_list",
         "knowledge_ask",
         "scan_options",
+        "scan_cancel",
         "sentinel_snapshot",
         "sentinel_case",
         "sentinel_list",

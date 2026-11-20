@@ -152,9 +152,11 @@ export class TauriScanPort implements ScanPort<Scenario> {
     return session
   }
 
-  async cancel() {
-    // AR-02: o núcleo ainda não tem cancelamento; a análise termina sozinha no prazo do worker.
-    throw new Error('Cancelar ainda não está disponível no aplicativo desktop.')
+  /** AR-02: o núcleo para antes do próximo arquivo; a análise cancelada não vai ao histórico. */
+  async cancel(id: string) {
+    const run = this.runs.get(id)
+    if (!run || !isActive(run.data.session)) return
+    await invoke('scan_cancel')
   }
 
   async snapshot(id: string) {
@@ -204,7 +206,12 @@ export class TauriScanPort implements ScanPort<Scenario> {
       failed ? 'warning' : 'success')
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error)
-      this.publish(run, { state: 'failed', reason }, 'Falha na análise', reason, undefined, 'danger')
+      if (reason.includes('cancelada')) {
+        this.publish(run, { state: 'cancelled', reason: 'A análise foi cancelada a pedido do usuário.' },
+          'Análise cancelada', 'Nada desta análise foi gravado no histórico.', undefined, 'warning')
+      } else {
+        this.publish(run, { state: 'failed', reason }, 'Falha na análise', reason, undefined, 'danger')
+      }
     }
   }
 

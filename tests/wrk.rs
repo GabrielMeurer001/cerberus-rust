@@ -250,3 +250,77 @@ fn t_wrk_03_worker_sem_acesso_a_arquivos_e_rede_do_usuario() {
     );
     let _ = std::fs::remove_dir_all(dir);
 }
+
+#[test]
+fn t_wrk_04_cancelamento_para_entre_arquivos_sem_relatorio_parcial() {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::time::{Duration, Instant};
+
+    use cerberus::scan::{Cancelled, scan_paths_cancellable};
+
+    let dir = workdir("t-wrk-04");
+    let paths: Vec<PathBuf> = (0..120)
+        .map(|i| {
+            let p = dir.join(format!("notas-{i}.txt"));
+            std::fs::write(&p, format!("texto inerte {i}")).unwrap();
+            p
+        })
+        .collect();
+    let refs: Vec<&Path> = paths.iter().map(PathBuf::as_path).collect();
+    let run = |cancel: &AtomicBool| {
+        scan_paths_cancellable(
+            &refs,
+            Budget::default(),
+            &worker(),
+            &Engines::default(),
+            None,
+            cancel,
+        )
+    };
+
+    // pedido-antes: com o pedido já feito, nenhum arquivo é lido.
+    assert_eq!(
+        run(&AtomicBool::new(true)).err(),
+        Some(Cancelled),
+        "T-WRK-04/pedido-antes"
+    );
+
+    // sem-pedido: o mesmo relatório da análise comum (todos os arquivos).
+    let full = run(&AtomicBool::new(false)).expect("T-WRK-04/sem-pedido");
+    assert_eq!(
+        full.subjects.len(),
+        refs.len(),
+        "T-WRK-04/sem-pedido-completo"
+    );
+
+    // latencia: pedido no meio da análise com o worker contido; mede do pedido até a volta.
+    let mut waits = Vec::new();
+    for delay_ms in [30u64, 60, 90, 120, 150, 180, 210, 240] {
+        let cancel = Arc::new(AtomicBool::new(false));
+        let asked = Arc::new(std::sync::Mutex::new(None));
+        let (c, a) = (cancel.clone(), asked.clone());
+        let trigger = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(delay_ms));
+            *a.lock().unwrap() = Some(Instant::now());
+            c.store(true, Ordering::Relaxed);
+        });
+        let result = run(&cancel);
+        let returned = Instant::now();
+        trigger.join().unwrap();
+        assert_eq!(
+            result.err(),
+            Some(Cancelled),
+            "T-WRK-04/cancelada-{delay_ms}ms"
+        );
+        let asked_at = asked.lock().unwrap().expect("pedido feito");
+        waits.push(returned.saturating_duration_since(asked_at));
+    }
+    waits.sort();
+    let p95 = waits[(waits.len() * 95).div_ceil(100) - 1];
+    eprintln!("T-WRK-04 espera após o pedido: {waits:?}");
+    assert!(
+        p95 <= Duration::from_millis(500),
+        "T-WRK-04/p95-ate-500ms: {waits:?}"
+    );
+}

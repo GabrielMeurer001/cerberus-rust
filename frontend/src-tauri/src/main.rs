@@ -20,6 +20,7 @@ fn main() -> ExitCode {
         .invoke_handler(tauri::generate_handler![
             scan_cmd::scan_files,
             scan_cmd::scan_options,
+            scan_cmd::scan_cancel,
             history_cmd::history_list,
             history_cmd::history_show,
             history_cmd::history_graph,
@@ -48,6 +49,7 @@ fn main() -> ExitCode {
 #[cfg(test)]
 mod tests {
     use std::path::Path;
+    use std::sync::atomic::AtomicBool;
 
     use cerberus::domain::budget::Budget;
     use cerberus::history;
@@ -121,6 +123,7 @@ mod tests {
             "scan-2-1",
             "rapido",
             Some(&models),
+            &AtomicBool::new(false),
         )
         .unwrap();
         let mut cli_engines = engines().unwrap();
@@ -142,6 +145,31 @@ mod tests {
             "T-GUI-02/perfil-no-relatorio"
         );
 
+        // cancelada-sem-relatorio: com o pedido feito, a análise volta como erro e nada é devolvido
+        // para gravar; uma segunda análise simultânea é recusada.
+        let canceled = scan(
+            std::slice::from_ref(&text.to_string_lossy().into_owned()),
+            &Isolation::InProcess,
+            "scan-2-3",
+            "rapido",
+            None,
+            &AtomicBool::new(true),
+        );
+        assert!(
+            canceled.as_ref().is_err_and(|e| e.contains("cancelada")),
+            "T-GUI-02/cancelada-sem-relatorio: {canceled:?}"
+        );
+        let first = crate::scan_cmd::take_slot().expect("vaga livre");
+        assert!(
+            crate::scan_cmd::take_slot().is_none(),
+            "T-GUI-02/uma-analise-por-vez"
+        );
+        drop(first);
+        assert!(
+            crate::scan_cmd::take_slot().is_some(),
+            "T-GUI-02/vaga-liberada"
+        );
+
         // perfil-invalido e modelo-adulterado: a análise é recusada, nunca roda pela metade.
         let file = text.to_string_lossy().into_owned();
         assert!(
@@ -150,7 +178,8 @@ mod tests {
                 &Isolation::InProcess,
                 "scan-2-2",
                 "turbo",
-                None
+                None,
+                &AtomicBool::new(false),
             )
             .is_err(),
             "T-GUI-02/perfil-invalido"
@@ -189,7 +218,15 @@ mod tests {
             "T-GUI-01/lista-de-hashes"
         );
         assert!(
-            scan(&[], &Isolation::InProcess, "scan-1", "rapido", None).is_err(),
+            scan(
+                &[],
+                &Isolation::InProcess,
+                "scan-1",
+                "rapido",
+                None,
+                &AtomicBool::new(false)
+            )
+            .is_err(),
             "T-GUI-01/selecao-vazia-recusada"
         );
         // id-da-sessao: só o formato da CLI (`scan-...`) entra no relatório.

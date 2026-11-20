@@ -146,6 +146,23 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
     await page.getByRole('log').getByText(/Por que mods e launchers geram falsos positivos/).first().waitFor({ timeout: 15_000 })
     check('chat da Biblioteca responde pela busca real', true)
 
+    // AR-02: cancelar uma análise de pasta grande volta como cancelada e não grava no histórico.
+    const big = path.join(local, 'pasta-grande')
+    fs.mkdirSync(big, { recursive: true })
+    for (let i = 0; i < 400; i++) fs.writeFileSync(path.join(big, `notas-${i}.txt`), `texto inerte ${i}`)
+    const cancelled = await page.evaluate(async folder => {
+      const invoke = window.__TAURI_INTERNALS__.invoke
+      const before = (await invoke('history_list')).length
+      const scan = invoke('scan_files', { paths: [folder], scanId: 'scan-1-9', profile: null }).then(() => 'terminou', e => String(e))
+      await new Promise(r => setTimeout(r, 400))
+      const asked = Date.now()
+      await invoke('scan_cancel')
+      const outcome = await scan
+      return { outcome, waitMs: Date.now() - asked, same: (await invoke('history_list')).length === before }
+    }, big)
+    check('cancelar análise de pasta grande (AR-02)', /cancelada/.test(cancelled.outcome) && cancelled.same && cancelled.waitMs <= 500,
+      `${cancelled.outcome}; ${cancelled.waitMs} ms após o pedido; histórico ${cancelled.same ? 'igual' : 'mudou'}`)
+
     await page.evaluate(() => { window.location.hash = '/sentinel' })
     await page.getByRole('button', { name: 'Capturar e salvar snapshot' }).click()
     await page.getByRole('tab', { name: /Timeline/i }).click({ timeout: 60000 })

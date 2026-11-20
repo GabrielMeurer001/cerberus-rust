@@ -29,7 +29,7 @@ updated: 2026-11-18
 **Riscos aceitos.**
 - **Árvore de dependências grande.** O SBOM do shell lista 426 componentes (`tools/package_release.ps1`); a revisão de licenças deles fica para a F5.
 - **WebView2 é superfície extra.** Mitigada pela CSP e pelas capacidades mínimas. Desde a F4.4, os comandos do app (`scan_files`, `history_list`, `history_show`) são declarados no `build.rs`, viram permissões, e a janela só chama o que a capacidade libera.
-- **Sem cancelamento (`AR-02`).** A análise termina no prazo do worker.
+- **Cancelamento e uma análise por vez (`AR-02`, 20/11/2026).** A janela aceita uma análise por vez (a segunda é recusada) e o comando `scan_cancel` para a análise antes do próximo arquivo ou ferramenta; a cancelada não grava no histórico (`T-WRK-04`, `T-GUI-02`). Não há fila.
 - **Histórico ligado por padrão no desktop (F4.3).**
   - Cada análise da janela vai para `%LOCALAPPDATA%\Cerberus\historico.sqlite` pelo mesmo `record_scan` da CLI, e a lista conta achados e leituras completas em Rust.
   - O banco guarda caminhos de arquivo. Ele fica só neste computador e nunca é transmitido. Na CLI o histórico continua opcional (`--history`).

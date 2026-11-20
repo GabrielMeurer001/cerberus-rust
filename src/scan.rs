@@ -3,6 +3,7 @@
 use std::fs::File;
 use std::io::Read;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use sha2::{Digest, Sha256};
@@ -248,6 +249,32 @@ pub fn scan_paths_with_tools(
     engines: &Engines,
     tools: Option<&ToolSet>,
 ) -> ScanReport {
+    let never = AtomicBool::new(false);
+    scan_paths_cancellable(paths, budget, isolation, engines, tools, &never)
+        .expect("sem pedido de cancelamento a análise sempre termina")
+}
+
+/// A análise foi cancelada a pedido; não há relatório parcial (AR-02).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Cancelled;
+
+impl std::fmt::Display for Cancelled {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("análise cancelada a pedido do usuário")
+    }
+}
+
+/// Como `scan_paths_with_tools`, parando quando `cancel` vira `true`. O pedido é conferido antes de
+/// cada arquivo e de cada ferramenta: a espera máxima é o arquivo ou a ferramenta em andamento, que
+/// já têm prazo próprio. Cancelada, a análise não devolve relatório parcial, e nada vai ao histórico.
+pub fn scan_paths_cancellable(
+    paths: &[&Path],
+    budget: Budget,
+    isolation: &Isolation,
+    engines: &Engines,
+    tools: Option<&ToolSet>,
+    cancel: &AtomicBool,
+) -> Result<ScanReport, Cancelled> {
     let started = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_millis() as u64)
@@ -255,6 +282,9 @@ pub fn scan_paths_with_tools(
     let clock = Instant::now();
     let mut out = Collected::default();
     for (index, path) in paths.iter().enumerate() {
+        if cancel.load(Ordering::Relaxed) {
+            return Err(Cancelled);
+        }
         scan_file(
             path,
             &format!("s{index}"),
@@ -273,7 +303,17 @@ pub fn scan_paths_with_tools(
     record_ml_stage(&mut out, engines.model.as_ref().map(Model::engine_id));
     // Depois do ML: o score é um dos gatilhos do perfil inteligente.
     if let Some(tools) = tools {
-        run_tools(paths, &budget, engines.model.as_ref(), tools, &mut out);
+        run_tools(
+            paths,
+            &budget,
+            engines.model.as_ref(),
+            tools,
+            &mut out,
+            cancel,
+        );
+    }
+    if cancel.load(Ordering::Relaxed) {
+        return Err(Cancelled);
     }
     let hash_engines = engines.hashes.engine_ids();
     let mut findings: Vec<_> = out
@@ -291,7 +331,7 @@ pub fn scan_paths_with_tools(
         })
         .collect();
     propagate_to_containers(&out.subjects, &mut findings);
-    ScanReport {
+    Ok(ScanReport {
         schema_version: SCHEMA_VERSION.to_string(),
         profile: Some(tools.map_or("rapido", |t| t.profile).to_string()),
         scan_id: format!("scan-{started}"),
@@ -302,7 +342,7 @@ pub fn scan_paths_with_tools(
         subjects: out.subjects,
         evidence: out.evidence,
         findings,
-    }
+    })
 }
 
 fn scan_file(
@@ -480,9 +520,13 @@ fn run_tools(
     model: Option<&Model>,
     tools: &ToolSet,
     out: &mut Collected,
+    cancel: &AtomicBool,
 ) {
     let mut routed = 0usize;
     for (index, path) in paths.iter().enumerate() {
+        if cancel.load(Ordering::Relaxed) {
+            return;
+        }
         let id = format!("s{index}");
         let Some(subject) = out.subjects.iter().find(|s| s.subject_id == id) else {
             continue;
