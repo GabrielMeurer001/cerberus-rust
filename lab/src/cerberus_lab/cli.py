@@ -91,6 +91,9 @@ def main(argv: list[str] | None = None) -> int:
     calib_p.add_argument("--training-scope", required=True)
     calib_p.add_argument("--low-fnr", type=float, default=0.01, help="Fração de maliciosos abaixo da faixa")
 
+    game_p = sub.add_parser("eval-game", help="GAME-01: FP do ML roteado por domínio, por categoria e grupo")
+    game_p.add_argument("--benign-dir", type=Path, action="append", required=True)
+
     sealed_p = sub.add_parser("eval-sealed", help="ML-02: avaliação única do teste selado (protocolo pré-registrado)")
     sealed_p.add_argument("--unseal-test", action="store_true", help="Abre o teste selado uma única vez")
 
@@ -175,6 +178,16 @@ def main(argv: list[str] | None = None) -> int:
             args.manifest, args.splits_dir, training_scope=args.training_scope, low_fnr_target=args.low_fnr
         )
         print(json.dumps(report, indent=2))
+        return 0
+
+    if args.cmd == "eval-game":
+        from cerberus_lab.evaluation.game_eval import run_game_eval
+
+        report = run_game_eval(args.benign_dir)
+        for cat, st in report["by_category"].items():
+            print(f"{cat:16s} arq {st['n_files']:6d} fp {st['fp_files']:3d} | grupos {st['n_groups']:5d} fp {st['fp_groups']:2d} "
+                  f"lim {st['upper95_groups'] * 100:6.3f}% | autores {st['n_authors']:5d} lim {st['upper95_authors'] * 100:6.3f}% | {st['verdict']}")
+        print(json.dumps(report["false_positives"], indent=1, ensure_ascii=False))
         return 0
 
     if args.cmd == "eval-sealed":

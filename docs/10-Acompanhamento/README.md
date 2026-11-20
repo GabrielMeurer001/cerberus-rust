@@ -82,7 +82,8 @@ Caixas marcadas indicam entregas ou verificações com evidência registrada, de
 - [x] **H4 · .NET** Modelo LightGBM para PE .NET treinado no EMBER2024 Dot_Net, calibrado, com domínio `dotnet` no núcleo: PE .NET de 32 ou 64 bits só vai para ele. No challenge .NET, 60% de recall no limiar, contra 0,1% do Win32; nos benignos, 1 FP em 23.861 .NET (processo auxiliar do launcher Hydra). Em shadow. [EXP-11](../09-Experimentos/Modelo-DotNet.md)
 - [x] **H4 · ML-01 e ML-03** Auditoria de similaridade e proveniência nos três subconjuntos (0 grupos proibidos), reprodução bit a bit da inferência, treino reproduzível, overhead de p95 de 8% depois de acelerar a extração e paralelizá-la no worker. [EXP-12](../09-Experimentos/Fechamento-ML.md)
 - [x] **H4 · ML-02** Protocolo pré-registrado e abertura única do teste selado: G1, Win32 e .NET aprovados (recall 87%, 89% e 79%; FPR 0,09%, 0,11% e 0,13%), com o braço sem ML como "nenhuma detecção". [EXP-13](../09-Experimentos/Protocolo-ML-02.md)
-- [ ] **H4 · resto** `GAME-01` por grupo de produto (bloqueia o ML de influenciar a avaliação), recalibrar o limiar do Win32 pela deriva, G2/G3 só com ganho pareado.
+- [x] **H4 · `GAME-01` rodada 2** 6.000 pacotes Thunderstore sorteados (binários apagados depois da extração) e avaliação por domínio. O modelo .NET passa em mods: 3.175 pacotes, 0 FP, limite de 0,094%. Mods somando os domínios falham por 1 FP do G1 numa DLL nativa de Debug vazia; categorias de jogos nativos seguem insuficientes. [EXP-09](../09-Experimentos/Gaming-Benchmark.md)
+- [ ] **H4 · resto** fonte de produtos de jogos nativos com volume para o `GAME-01` (o ML segue em shadow até lá), recalibrar o limiar do Win32 pela deriva, G2/G3 só com ganho pareado.
 - [ ] **H5 a H9** capa e FLOSS, Structure e fusão, emulação, LLM e relatórios de laboratório, cada um com seu gate no plano.
 
 ### P2 · Health e sensores — planejada

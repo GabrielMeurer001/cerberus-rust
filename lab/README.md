@@ -44,6 +44,10 @@ uv run cerberus-lab train-variants
 # EXP-09: benignos por origem (só leitura; retomável) e FP do G1/oficial por categoria:
 uv run cerberus-lab collect-benign --source game="C:/Program Files (x86)/Steam/steamapps/common"@1 --source mod=../corpus/local/download/thunderstore
 uv run cerberus-lab eval-benign
+# GAME-01 (EXP-09, rodada 2): amostra Thunderstore, features e veredito por categoria no modelo de cada domínio:
+python -I ../tools/ml/baixar_amostra_thunderstore.py ../corpus/local/benign_thunderstore --n 6000
+uv run cerberus-lab collect-benign --source mod=../corpus/local/benign_thunderstore@2 --out-dir ../corpus/local/benign_game01 --workers 6
+uv run cerberus-lab eval-game --benign-dir ../corpus/local/benign_gaming --benign-dir ../corpus/local/benign_game01
 ```
 
 Extras opcionais por gate:

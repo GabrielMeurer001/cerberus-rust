@@ -3,7 +3,7 @@ id: EXP-09
 title: Cerberus Gaming Benchmark
 status: vigente
 owner: deteccao
-updated: 2026-11-19
+updated: 2026-11-20
 ---
 
 # Cerberus Gaming Benchmark
@@ -118,18 +118,55 @@ As regras não sinalizam os PyInstaller do Heroic que o G1 sinaliza. Os 13 incon
 - **7 acima do orçamento de parsing de 64 MiB.** São `GameAssembly.dll` (BloonsTD6, Phasmophobia), dois do RE Requiem, um do RetroArch, `vgk.sys` (Vanguard) e um do Riot Client.
 - **6 com erro do goblin.** São 2 DLLs do Riot Client (Voicemod), com `cannot map exception_rva`, e 4 executáveis do Ubisoft Connect, com `cannot map tls callback`. Todos são PEs legítimos: o diretório de exceções ou a tabela TLS aponta para fora das seções mapeadas, e o modo estrito do goblin derrubava o PE inteiro. **Corrigido no mesmo dia:** como o Cerberus não usa essas duas tabelas, o leitor repete o parse estrito numa cópia com os dois diretórios zerados e só aceita o resultado se o resto do PE for válido (`T-PE-01`). Na nova passada, os 6 ficaram completos e sem evidência: 1.879 completos, 7 parciais por orçamento e 0 suspeitos. Os 171 casos com SHA-256 divergente nessa passada são arquivos que os launchers atualizaram depois da coleta, não mudanças de avaliação.
 
+## Rodada 2 · 2026-11-20 · mods do Thunderstore e veredito por domínio
+
+**Por que.** Na rodada 1, as categorias ligadas a jogos ficaram com 2 a 14 grupos. Os 422 PEs de mods do EXP-05 viravam um grupo só, porque o produto era a pasta da comunidade. Para chegar perto dos 2.995 grupos que um limite de 0,1% exige com zero FP, a rodada 2 sorteia pacotes independentes.
+
+### Coleta
+
+- **Amostra:** 6.000 pacotes sorteados com semente 20261119 entre os 83.813 do índice público do Thunderstore (`/api/experimental/package-index/`, SHA-256 `c3d1b0f6…`, 133.699 pacotes). Entraram só a última versão de cada pacote e só pacotes de até 2 MiB. O script é `tools/ml/baixar_amostra_thunderstore.py`, com 2 requisições por segundo e User-Agent genérico.
+- **Resultado:** 6.000 baixados e 0 erros. O manifesto `corpus/local/benign_thunderstore/manifesto.jsonl` guarda o índice, a amostra e o URL, os bytes e o SHA-256 de cada pacote.
+- **Leitura inerte:** `collect-benign --source mod=…@2` leu os membros dos zips em memória. O produto é `autor/pacote`. Depois da extração, os zips foram apagados (1,5 GB); ficam o manifesto e as features.
+- **Volume:** 2.893 pacotes de 2.280 autores tinham pelo menos um PE, num total de 3.378 PEs. Os demais pacotes são só assets, configuração ou modpacks. Por domínio, são 3.352 .NET, 24 PE64 nativos e 2 PE32 nativos; 26 já estavam no EMBER2024 e saíram.
+
+### Avaliação
+
+`cerberus-lab eval-game` pontua cada benigno no modelo do seu domínio, como o núcleo faz, no limiar do manifesto: .NET no `lgbm-ember2024-dotnet-g1`, PE64 nativo no G1 e PE32 nativo no Win32. O limite de 95% vem por arquivo, por grupo (categoria + produto) e por autor. As rodadas 1 e 2 entram juntas, deduplicadas por SHA-256. Saíram 2.482 hashes presentes em algum zip do EMBER2024; o índice agora inclui os subconjuntos Win32 e Dot_Net, por isso o número subiu em relação à rodada 1. Na rodada 1, os pacotes Thunderstore do EXP-05 foram reagrupados um por pacote, pelo nome do zip.
+
+| Categoria | Arquivos | FP | Grupos | FP grupos | Limite 95% (grupos) | Veredito |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| Windows | 34.109 | 0 | 13.421 | 0 | 0,022% | pass |
+| **Mods .NET** | 3.666 | 0 | 3.175 (2.409 autores) | 0 | **0,094%** | **pass** |
+| Mods nativos (PE64 e PE32) | 28 | 1 | 25 | 1 | 18% | insuficiente |
+| Mods (todos os domínios) | 3.694 | 1 | 3.184 | 1 | 0,149% | fail |
+| Aplicativos | 28.955 | 6 | 96 | 4 | 9,3% | insuficiente |
+| Launchers | 817 | 0 | 14 | 0 | 19% | insuficiente |
+| Jogos instalados | 542 | 0 | 10 | 0 | 26% | insuficiente |
+| Emuladores (OSS) | 389 | 0 | 9 | 0 | 28% | insuficiente |
+| Ferramentas de jogo (OSS) | 339 | 6 | 6 | 2 | 73% | insuficiente |
+| Jogos, engines e anticheats | 289 | 0 | 2 cada | 0 | 78% | insuficiente |
+
+**O FP novo, revisado:** `BuyableShotgun0.dll`, do pacote `sweaty_bois/BuyableShotgun_for_0_Credits` 1.0.1, com score 0,9997 no G1 e 59 KiB. É uma DLL nativa x64 em build de Debug do MSVC (`VCRUNTIME140D`, `ucrtbased`, `.textbss`, `.msvcjmc`). Não tem exports nem assinatura. As strings são só as do runtime de verificação do Debug e o caminho do PDB do autor. É um template vazio de projeto C++, publicado por engano no lugar de um plugin BepInEx. Não faz nada, mas é benigno pela origem e pelo conteúdo lido. A classe é a mesma dos *stubs* do Heroic: PE pequeno, sem assinatura, de toolchain atípica.
+
+Os outros 12 FP são os da rodada 1: os seis PE64 do Heroic e do RivaTuner (tabela acima), três do AutoHotkey (PE32, um deles assinado), o desinstalador NSIS do Unity, o `usvfs_proxy_x86.exe` do MO2 e o `hydra-epic-process.exe` do EXP-11.
+
+**Risco de superajuste.** Nenhum limiar, regra ou exceção foi ajustado depois de ver estes FPs. Qualquer tratamento futuro dessas classes (PyInstaller, *stubs*, builds de Debug) precisa ser validado numa coleta nova, não nesta.
+
 ## Conclusões
 
 - **G1 em PE64 nativo fora de jogos está dentro de 0,1%** por arquivo (Windows 0,019%, aplicativos 0,076%). No agregado de 23.470 arquivos, o limite é 0,050%.
 - **Em software ligado a jogos, o G1 falha o `GAME-01`.** São 5 FP em 1.654 arquivos, todos de um único produto (Heroic). Mesmo sem eles, 1.649 arquivos dão no máximo um limite de 0,18% por arquivo, e as categorias têm de 2 a 12 grupos, longe dos cerca de 3.000 grupos que um limite de 0,1% exige.
 - **PyInstaller sem assinatura é a classe de FP a tratar** antes de o ML sair do shadow. Os caminhos são o roteador da H3, que reconhece o empacotador pelo DiE e trata o score do PE externo como pouco confiável, e a análise do conteúdo empacotado. Baixar o limiar não resolve: os scores passam de 0,99.
+- **Rodada 2: o modelo .NET passa o `GAME-01` em mods.** São 3.175 pacotes independentes, 0 FP e limite de 0,094%. É o único domínio de software de jogos com volume suficiente. Mods nativos são raros (25 de 3.184 pacotes), e um deles é FP do G1; a categoria inteira, somando os domínios, falha por esse caso (0,149%).
+- **Categorias de jogos nativos continuam insuficientes.** Launchers, jogos, anticheats, emuladores e engines têm de 2 a 14 grupos. Uma máquina e as releases oficiais não chegam a cerca de 3.000 produtos; isso pede outra fonte, não mais arquivos.
 - **O ML continua em shadow**, sem efeito em veredito. O resultado não muda nenhuma avaliação entregue ao usuário.
 - **As regras de produção ficam em 0 de 1.886.** O número sustenta o `DET-02` em software de jogos, mas com poucos grupos: 33 grupos dão limite de 8,7%.
 - **Achado de cobertura, já corrigido:** diretórios de exceções e TLS inválidos derrubavam a estrutura de PEs legítimos de launchers. Como o leitor ignora essas tabelas, que não usa, os 6 casos foram recuperados. Os 7 parciais restantes passam do orçamento de parsing de 64 MiB, que é um limite deliberado.
 
 ## Limitações
 
-- Uma máquina e uma rodada. As categorias de jogo têm poucos grupos independentes. Volume suficiente pede mais produtos, não mais arquivos do mesmo produto.
+- A rodada 2 só cobre mods do Thunderstore, quase todos BepInEx para Unity. Mods de outras plataformas e de jogos nativos não estão representados. Os termos do Thunderstore não foram verificados; os binários foram apagados e só o hash e as features ficam.
+- Uma máquina e uma rodada para as categorias de jogos nativos. As categorias de jogo têm poucos grupos independentes. Volume suficiente pede mais produtos, não mais arquivos do mesmo produto.
 - A Steam mostra só 31 pastas, e várias são demos ou atalhos sem binário. Anticheats e mods em PE64 nativo são quase inexistentes, porque os mods BepInEx são .NET.
 - O DiE, o capa, o Structure e a fusão não rodaram: a H3 ainda não existe, e o DiE roda só em `--profile completo`.
 - O agrupamento por pasta não separa versões dentro de uma mesma pasta, e o agrupamento do `WinSxS` é otimista.
@@ -142,11 +179,15 @@ python -I tools/ml/baixar_benignos_jogos.py corpus/local/benign_downloads
 cd lab
 uv run cerberus-lab collect-benign --source game=<pasta>@1 ... --out-dir ../corpus/local/benign_gaming
 uv run cerberus-lab eval-benign --mlflow-uri sqlite:///mlflow.db
+# rodada 2:
+python -I tools/ml/baixar_amostra_thunderstore.py corpus/local/benign_thunderstore --n 6000
+uv run cerberus-lab collect-benign --source mod=../corpus/local/benign_thunderstore@2 --out-dir ../corpus/local/benign_game01 --workers 6
+uv run cerberus-lab eval-game --benign-dir ../corpus/local/benign_gaming --benign-dir ../corpus/local/benign_game01
 cd ..
 cerberus eval corpus/local/manifest_exp09.json --out corpus/local/runs_exp09 --hashes <lista vazia> --rules rules/cerberus-base.yar
 ```
 
-Saída: `lab/artifacts/external/benign_eval.json` e o MLflow `cerberus-lab-benign`. Os caminhos e os vetores ficam fora do git.
+Saída: `lab/artifacts/external/benign_eval.json`, `lab/artifacts/game01_eval.json` e o MLflow `cerberus-lab-benign`. Os caminhos e os vetores ficam fora do git.
 
 ## Critério
 

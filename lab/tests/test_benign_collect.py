@@ -36,3 +36,34 @@ def test_upper95_matches_rule_of_three_and_counts_events() -> None:
     assert upper95(0, 0) == 1.0
     assert upper95(2, 1000) > upper95(0, 1000)
     assert upper95(5, 5) == 1.0
+
+
+def test_game_eval_regroups_thunderstore_and_judges_volume() -> None:
+    import polars as pl
+
+    from cerberus_lab.evaluation.game_eval import regroup, stratum, sufficient_groups
+
+    need = sufficient_groups()
+    assert 2990 <= need <= 3000
+    df = pl.DataFrame(
+        {
+            "origin": [
+                r"C:\c\download\thunderstore\repo__Ako-FunnyItems-1.3.0.zip!a.dll",
+                r"C:\c\download\thunderstore\repo__Ako-FunnyItems-1.4.0.zip!a.dll",
+                r"C:\c\download\thunderstore\valheim__Bob-Thing-2.0.zip!b.dll",
+                r"C:\c\benign_thunderstore\Ako\Other\1.0.0.zip!c.dll",
+            ],
+            "product": ["thunderstore", "thunderstore", "thunderstore", "Ako/Other"],
+        }
+    )
+    out = regroup(df)
+    assert out["product"].to_list() == ["Ako/FunnyItems", "Ako/FunnyItems", "Bob/Thing", "Ako/Other"]
+    assert out["author"].to_list() == ["Ako", "Ako", "Bob", "Ako"]
+
+    small = pl.DataFrame({"category": ["mod"] * 3, "product": ["a", "b", "c"], "author": ["x", "x", "y"], "fp": [False] * 3})
+    assert stratum(small)["verdict"] == "insuficiente"
+    big = pl.DataFrame({"category": ["mod"] * need, "product": [str(i) for i in range(need)],
+                        "author": [str(i) for i in range(need)], "fp": [False] * need})
+    assert stratum(big)["verdict"] == "pass"
+    flagged = big.with_columns(pl.Series("fp", [True] + [False] * (need - 1)))
+    assert stratum(flagged)["verdict"] == "fail"
