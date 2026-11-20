@@ -76,7 +76,8 @@ export function SentinelOverview({ snapshot, integrity, caseData, open, inspect 
     ['Domínio', integrity.firewall_domain],
     ['Privado', integrity.firewall_private],
     ['Público', integrity.firewall_public],
-    ['Defender', integrity.defender_status],
+    // Antivírus pela Central de Segurança quando disponível: cobre outro fornecedor ativo.
+    ['Antivírus', integrity.antivirus_health ?? integrity.defender_status],
   ] as const) : []
   const active = posture.filter(([, state]) => state === 'active').length
   const gaps = (snapshot.gaps?.length ?? 0) + (integrity?.gaps.length ?? 0)

@@ -234,6 +234,8 @@ export interface IntegrityReport {
   firewall_private: ProtectionState
   firewall_public: ProtectionState
   defender_status: ProtectionState
+  /** Antivírus registrado na Central de Segurança (WSC), qualquer fornecedor. */
+  antivirus_health?: ProtectionState
   components: ComponentCheck[]
   startup_entries: StartupEntry[]
   scheduled_tasks?: ScheduledTaskRecord[]

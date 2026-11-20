@@ -422,7 +422,8 @@ export function IntegrityView({ integrity, drivers = [], busy, status, verify, b
     ['Firewall · perfil', 'Domínio', integrity.firewall_domain],
     ['Firewall · perfil', 'Privado', integrity.firewall_private],
     ['Firewall · perfil', 'Público', integrity.firewall_public],
-    ['Antivírus', 'Defender', integrity.defender_status],
+    ...(integrity.antivirus_health ? [['Antivírus', 'Central de Segurança', integrity.antivirus_health] as const] : []),
+    ['Antivírus', 'Serviço do Defender', integrity.defender_status],
     ...(integrity.firewall_service ? [['Serviço', 'Firewall do Windows', integrity.firewall_service] as const] : []),
   ] as const
   const active = posture.filter(([, , state]) => state === 'active').length

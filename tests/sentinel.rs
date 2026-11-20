@@ -491,6 +491,7 @@ fn t_sent_03_persistencia_paridade_esquema_estrito_e_retencao() {
     assert_eq!(
         tables,
         [
+            "sentinel_baseline",
             "sentinel_bookmarks",
             "sentinel_events",
             "sentinel_flows",
@@ -1169,4 +1170,160 @@ fn t_sent_07_correlacao_grafo_causalidade_e_protecao_oracle() {
     let case_json = case.to_json();
     let reparsed = InvestigationCase::from_json(&case_json).unwrap();
     assert_eq!(reparsed, case);
+}
+
+#[test]
+fn t_sent_07_caso_da_captura_escolhe_janela_e_executaveis() {
+    use cerberus::sentinel::correlation::{
+        CASE_WINDOW_AFTER_MS, CASE_WINDOW_BEFORE_MS, case_inputs,
+    };
+    let batch = replay_sysmon_xml(SAMPLE_SYSMON_XML, "host-1", 77, None).unwrap();
+    let base = batch.events[0].observed_at_unix_ms;
+    let proc_ = sample_process(4200, None, base, "Installer.exe");
+    let snap = EndpointSnapshot {
+        schema_version: SENTINEL_SCHEMA_VERSION.into(),
+        snapshot_id: "snap-janela".into(),
+        observed_at_unix_ms: base,
+        duration_ms: 5,
+        processes: vec![proc_],
+        services: Vec::new(),
+        flows: Vec::new(),
+        drivers: Vec::new(),
+        dns_cache: Vec::new(),
+        stages: Vec::new(),
+        gaps: Vec::new(),
+    };
+    let mut old = batch.events[0].clone();
+    old.observed_at_unix_ms = base - CASE_WINDOW_BEFORE_MS - 1;
+    let mut late = batch.events[0].clone();
+    late.observed_at_unix_ms = base + 5 + CASE_WINDOW_AFTER_MS + 1;
+    let mut events = batch.events.clone();
+    events.extend([old, late]);
+    let report_for = |locator: &str| {
+        let mut r = cerberus::scan::scan_paths(&[], Budget::default());
+        r.subjects.push(cerberus::domain::contract::Subject::new(
+            "s0", None, locator,
+        ));
+        r
+    };
+    let reports = [
+        report_for(r"c:\apps\INSTALLER.EXE"),
+        report_for(r"C:\Outro\nada.exe"),
+    ];
+    let (picked_events, picked_reports) = case_inputs(&snap, &events, &reports);
+    // janela: eventos fora de [-24 h, +1 h] em volta da captura ficam fora do caso.
+    assert_eq!(
+        picked_events.len(),
+        batch.events.len(),
+        "T-SENT-07/janela-do-caso"
+    );
+    // executavel-da-captura: só a análise do executável de um processo da captura, sem caixa.
+    assert_eq!(picked_reports.len(), 1, "T-SENT-07/analise-do-executavel");
+    assert_eq!(
+        picked_reports[0].subjects[0].locator, r"c:\apps\INSTALLER.EXE",
+        "T-SENT-07/caminho-sem-caixa"
+    );
+}
+
+#[test]
+fn t_sent_03_baseline_persistida_e_migracao_v1() {
+    use cerberus::domain::sentinel::BaselineFileState;
+    use cerberus::store::sentinel::MAX_BASELINE_FILES;
+    let dir = temp_dir("t-sent-03-baseline");
+    let db = dir.join("sentinel.sqlite");
+    let file = |n: usize| BaselineFileState {
+        locator: format!("C:/fim/{n}.dll"),
+        size: n as u64,
+        sha256: format!("{n:064x}"),
+        modified_unix_ms: 1,
+    };
+
+    // reabre-com-a-baseline: gravada numa sessão, lida na próxima.
+    let mut store = SqliteSentinelStore::open(&db).unwrap();
+    store.save_baseline(&[file(2), file(1)]).unwrap();
+    drop(store);
+    let store = SqliteSentinelStore::open(&db).unwrap();
+    assert_eq!(
+        store.baseline().unwrap(),
+        vec![file(1), file(2)],
+        "T-SENT-03/baseline-reaberta"
+    );
+    drop(store);
+
+    // troca-inteira e teto: a nova baseline substitui a antiga; acima do teto nada muda.
+    let mut store = SqliteSentinelStore::open(&db).unwrap();
+    store.save_baseline(&[file(3)]).unwrap();
+    let too_many: Vec<_> = (0..=MAX_BASELINE_FILES).map(file).collect();
+    assert!(
+        store.save_baseline(&too_many).is_err(),
+        "T-SENT-03/baseline-teto"
+    );
+    assert_eq!(
+        store.baseline().unwrap(),
+        vec![file(3)],
+        "T-SENT-03/baseline-troca-inteira"
+    );
+    drop(store);
+
+    // migracao-v1-v2: banco da versão anterior ganha a tabela e mantém os dados.
+    let conn = rusqlite::Connection::open(&db).unwrap();
+    conn.execute_batch("DROP TABLE sentinel_baseline; PRAGMA user_version = 1;")
+        .unwrap();
+    drop(conn);
+    let store = SqliteSentinelStore::open(&db).unwrap();
+    assert_eq!(
+        store.baseline().unwrap(),
+        vec![],
+        "T-SENT-03/migracao-v1-v2"
+    );
+    drop(store);
+    let version: i64 = rusqlite::Connection::open(&db)
+        .unwrap()
+        .query_row("PRAGMA user_version", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(version, SENTINEL_DB_SCHEMA, "T-SENT-03/migracao-versao");
+}
+
+#[test]
+fn t_sent_05_antivirus_pela_central_de_seguranca() {
+    use cerberus::sentinel::integrity::wsc_health_state;
+    // (caso, código WSC, estado)
+    let cases = [
+        ("bom-vira-ativo", Some(0), ProtectionState::Active),
+        (
+            "nao-monitorado-vira-desconhecido",
+            Some(1),
+            ProtectionState::Unknown,
+        ),
+        ("ruim-vira-desligado", Some(2), ProtectionState::Disabled),
+        ("adiado-vira-desligado", Some(3), ProtectionState::Disabled),
+        (
+            "codigo-novo-vira-desconhecido",
+            Some(9),
+            ProtectionState::Unknown,
+        ),
+        (
+            "falha-vira-indisponivel",
+            None,
+            ProtectionState::Unavailable,
+        ),
+    ];
+    for (name, code, expected) in cases {
+        assert_eq!(wsc_health_state(code), expected, "T-SENT-05/{name}");
+    }
+    // leitura-real: na máquina de referência a postura traz o antivírus, ou uma lacuna explicando.
+    if cfg!(windows) {
+        let report = cerberus::sentinel::integrity::collect_integrity_posture();
+        let av = report
+            .antivirus_health
+            .expect("T-SENT-05/antivirus-presente");
+        assert!(
+            av != ProtectionState::Unavailable
+                || report
+                    .gaps
+                    .iter()
+                    .any(|g| g.contains("Central de Segurança")),
+            "T-SENT-05/indisponivel-com-lacuna"
+        );
+    }
 }

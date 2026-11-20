@@ -10,7 +10,13 @@ use cerberus::scan::Isolation;
 use cerberus::sentinel;
 use cerberus::store::sentinel::{SqliteSentinelStore, record_snapshot};
 
+use cerberus::history;
+use cerberus::store::sqlite::SqliteHistory;
+
 use crate::history_cmd::{history_path, record};
+
+/// Eventos gravados lidos para montar um caso; a janela da captura filtra depois.
+const MAX_CASE_EVENTS: usize = 5_000;
 use crate::scan_cmd::{engines_with_models, strip_for_desktop};
 
 #[derive(serde::Serialize)]
@@ -66,15 +72,34 @@ pub async fn sentinel_case(snapshot_id: String) -> Result<CaseBundle, String> {
             .get_snapshot(&snapshot_id)
             .map_err(|e| e.to_string())?
             .ok_or("captura não encontrada")?;
+        let store = sentinel_store()?;
+        let events: Vec<_> = store
+            .list_events(0, MAX_CASE_EVENTS)
+            .map_err(|e| e.to_string())?
+            .into_iter()
+            .map(|r| r.event)
+            .collect();
+        // Só leitura do histórico, em conexão própria (ADR-020): bancos nunca se misturam.
+        let reports = match history_path() {
+            Ok(db) if db.is_file() => SqliteHistory::open(&db)
+                .map_err(|e| e.to_string())
+                .and_then(|h| history::list(&h, 0, history::MAX_PAGE).map_err(|e| e.to_string()))?,
+            _ => Vec::new(),
+        };
+        let (events, reports) =
+            sentinel::correlation::case_inputs(&record.snapshot, &events, &reports);
+        let empty = events.is_empty();
         let mut case_data = sentinel::correlation::build_investigation_case(
             &snapshot_id,
             Some(&record.snapshot),
-            &[],
-            &[],
+            &events,
+            &reports,
         );
-        case_data
-            .limitations
-            .push("Timeline vazia: esta captura contém apenas observações do snapshot.".into());
+        if empty {
+            case_data
+                .limitations
+                .push("Timeline vazia: esta captura contém apenas observações do snapshot.".into());
+        }
         let oracle_view = sentinel::correlation::project_case_for_oracle(&case_data);
         Ok(CaseBundle {
             case_data,
@@ -191,9 +216,6 @@ pub async fn sentinel_verify(
         .map_err(|e| e.to_string())?
 }
 
-#[derive(Default)]
-pub struct Baseline(std::sync::Mutex<Vec<cerberus::domain::sentinel::BaselineFileState>>);
-
 #[derive(serde::Serialize)]
 pub struct BaselineResult {
     files: usize,
@@ -206,11 +228,11 @@ pub async fn sentinel_baseline(
     app: tauri::AppHandle,
     select: bool,
 ) -> Result<Option<BaselineResult>, String> {
-    use tauri::Manager;
     use tauri_plugin_dialog::DialogExt;
     tauri::async_runtime::spawn_blocking(move || {
-        let state = app.state::<Baseline>();
-        let mut baseline = state.0.try_lock().map_err(|_| "baseline em uso")?;
+        // Persistida em sentinel.sqlite (esquema v2): o diff sobrevive a fechar o app.
+        let mut store = sentinel_store()?;
+        let mut baseline = store.baseline().map_err(|e| e.to_string())?;
         let paths: Vec<PathBuf> = if select {
             let Some(files) = app
                 .dialog()
@@ -220,8 +242,11 @@ pub async fn sentinel_baseline(
             else {
                 return Ok(None);
             };
-            if files.len() > 32 {
-                return Err("selecione até 32 arquivos".into());
+            if files.len() > cerberus::store::sentinel::MAX_BASELINE_FILES {
+                return Err(format!(
+                    "selecione até {} arquivos",
+                    cerberus::store::sentinel::MAX_BASELINE_FILES
+                ));
             }
             files
                 .into_iter()
@@ -233,7 +258,8 @@ pub async fn sentinel_baseline(
         let refs: Vec<_> = paths.iter().map(PathBuf::as_path).collect();
         let (current, gaps) = sentinel::integrity::compute_file_baseline(&refs);
         let diffs = if select {
-            *baseline = current;
+            store.save_baseline(&current).map_err(|e| e.to_string())?;
+            baseline = current;
             Vec::new()
         } else {
             // Uma leitura negada não prova remoção. Só NotFound permite essa conclusão.

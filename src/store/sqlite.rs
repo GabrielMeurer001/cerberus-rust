@@ -119,9 +119,9 @@ pub(crate) fn open_versioned(
     open_migrating(path, migration, schema, marker, kind, None)
 }
 
-type Migration = fn(&Connection) -> Result<(), StoreError>;
+pub(crate) type Migration = fn(&Connection) -> Result<(), StoreError>;
 
-fn open_migrating(
+pub(crate) fn open_migrating(
     path: &Path,
     migration: &str,
     schema: i64,

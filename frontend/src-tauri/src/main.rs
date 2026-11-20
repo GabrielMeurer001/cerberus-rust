@@ -14,7 +14,6 @@ fn main() -> ExitCode {
         return cerberus::worker::serve();
     }
     tauri::Builder::default()
-        .manage(sentinel_cmd::Baseline::default())
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
             scan_cmd::scan_files,

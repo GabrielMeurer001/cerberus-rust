@@ -27,6 +27,50 @@ fn process_node_id(key: &ProcessKey) -> String {
     }
 }
 
+/// Janela do caso em torno da captura: eventos de até 24 h antes até 1 h depois.
+/// shortcut: janela fixa, trocar por escolha do usuário quando a timeline tiver filtro de período.
+pub const CASE_WINDOW_BEFORE_MS: u64 = 24 * 60 * 60 * 1000;
+pub const CASE_WINDOW_AFTER_MS: u64 = 60 * 60 * 1000;
+
+/// Escolhe, do que já está gravado, o que entra no caso de uma captura: eventos dentro da janela e
+/// análises do histórico cujo objeto de topo é o executável de algum processo da captura (mesmo
+/// caminho, sem diferenciar maiúsculas). A correlação decide depois se o vínculo é por SHA-256
+/// (observado) ou só por caminho (associação temporal).
+pub fn case_inputs(
+    snapshot: &EndpointSnapshot,
+    events: &[EventEnvelope],
+    reports: &[ScanReport],
+) -> (Vec<EventEnvelope>, Vec<ScanReport>) {
+    let start = snapshot
+        .observed_at_unix_ms
+        .saturating_sub(CASE_WINDOW_BEFORE_MS);
+    let end = snapshot
+        .observed_at_unix_ms
+        .saturating_add(snapshot.duration_ms)
+        .saturating_add(CASE_WINDOW_AFTER_MS);
+    let in_window = events
+        .iter()
+        .filter(|e| (start..=end).contains(&e.observed_at_unix_ms))
+        .cloned()
+        .collect();
+    let images: Vec<String> = snapshot
+        .processes
+        .iter()
+        .filter_map(|p| p.image_path.as_deref())
+        .map(str::to_lowercase)
+        .collect();
+    let related = reports
+        .iter()
+        .filter(|r| {
+            r.subjects
+                .iter()
+                .any(|s| s.parent_id.is_none() && images.contains(&s.locator.to_lowercase()))
+        })
+        .cloned()
+        .collect();
+    (in_window, related)
+}
+
 /// Constrói um `InvestigationCase` correlacionando snapshot opcional, eventos de timeline e
 /// relatórios do Binary Inspector (`ScanReport`), preservando origem, horário e cobertura.
 pub fn build_investigation_case(

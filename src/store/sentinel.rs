@@ -10,14 +10,29 @@ use sha2::{Digest, Sha256};
 
 use crate::domain::history::StoreError;
 use crate::domain::sentinel::{
-    EndpointSnapshot, EventEnvelope, EventRecord, SENTINEL_SCHEMA_VERSION, SentinelStore,
-    SnapshotRecord, TimelineBookmark,
+    BaselineFileState, EndpointSnapshot, EventEnvelope, EventRecord, SENTINEL_SCHEMA_VERSION,
+    SentinelStore, SnapshotRecord, TimelineBookmark,
 };
 use crate::history::{HistoryError, Recorded};
-use crate::store::sqlite::{backend, int, name, open_versioned};
+use crate::store::sqlite::{backend, int, name, open_migrating};
 
-/// Versão do esquema do banco `sentinel.sqlite` em `PRAGMA user_version`.
-pub const SCHEMA: i64 = 1;
+/// Versão do esquema do banco `sentinel.sqlite` em `PRAGMA user_version`. A v2 acrescenta a
+/// baseline de integridade de arquivos (FIM), que antes vivia só na memória da janela.
+pub const SCHEMA: i64 = 2;
+
+/// Teto de arquivos na baseline; acima disso a gravação é recusada.
+pub const MAX_BASELINE_FILES: usize = 32;
+
+const BASELINE: &str = "CREATE TABLE sentinel_baseline (
+    locator TEXT NOT NULL PRIMARY KEY,
+    size INTEGER NOT NULL,
+    sha256 TEXT NOT NULL,
+    modified_unix_ms INTEGER NOT NULL
+) STRICT;";
+
+fn migrate_baseline(conn: &Connection) -> Result<(), StoreError> {
+    conn.execute_batch(BASELINE).map_err(backend)
+}
 
 const MIGRATION_1: &str = "
 CREATE TABLE sentinel_snapshots (
@@ -146,14 +161,60 @@ pub struct SqliteSentinelStore {
 
 impl SqliteSentinelStore {
     pub fn open(path: &Path) -> Result<Self, StoreError> {
-        let conn = open_versioned(
+        let conn = open_migrating(
             path,
             MIGRATION_1,
             SCHEMA,
             "sentinel_snapshots",
             "telemetria do Sentinel",
+            Some(migrate_baseline),
         )?;
         Ok(Self { conn })
+    }
+
+    /// Troca a baseline inteira numa transação (tudo ou nada). O teto vem do domínio (Rust), não
+    /// do SQL (ADR-001).
+    pub fn save_baseline(&mut self, files: &[BaselineFileState]) -> Result<(), StoreError> {
+        if files.len() > MAX_BASELINE_FILES {
+            return Err(backend(format!(
+                "baseline com {} arquivos; o teto é {MAX_BASELINE_FILES}",
+                files.len()
+            )));
+        }
+        let tx = self.conn.transaction().map_err(backend)?;
+        tx.execute("DELETE FROM sentinel_baseline", [])
+            .map_err(backend)?;
+        for f in files {
+            tx.execute(
+                "INSERT INTO sentinel_baseline (locator, size, sha256, modified_unix_ms)
+                 VALUES (?1, ?2, ?3, ?4)",
+                params![f.locator, int(f.size)?, f.sha256, int(f.modified_unix_ms)?],
+            )
+            .map_err(backend)?;
+        }
+        tx.commit().map_err(backend)
+    }
+
+    /// Baseline gravada, por caminho.
+    pub fn baseline(&self) -> Result<Vec<BaselineFileState>, StoreError> {
+        let mut stmt = self
+            .conn
+            .prepare(
+                "SELECT locator, size, sha256, modified_unix_ms FROM sentinel_baseline
+                 ORDER BY locator",
+            )
+            .map_err(backend)?;
+        let rows = stmt
+            .query_map([], |r| {
+                Ok(BaselineFileState {
+                    locator: r.get(0)?,
+                    size: r.get::<_, i64>(1)? as u64,
+                    sha256: r.get(2)?,
+                    modified_unix_ms: r.get::<_, i64>(3)? as u64,
+                })
+            })
+            .map_err(backend)?;
+        rows.collect::<Result<_, _>>().map_err(backend)
     }
 
     /// Limita o número de páginas (`PRAGMA max_page_count`) para testar falha de espaço (`DB-02`).

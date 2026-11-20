@@ -319,6 +319,54 @@ fn collect_startup_entries_with_cache(
 }
 
 /// Coleta o relatório imediato de integridade e postura sem executar comandos pesados de sistema.
+/// Traduz `WSC_SECURITY_PROVIDER_HEALTH` (`wscapi.h`): 0 bom, 1 não monitorado, 2 ruim, 3 adiado.
+/// `None` é chamada que falhou: indisponível, nunca "desligado".
+pub fn wsc_health_state(code: Option<i32>) -> ProtectionState {
+    match code {
+        Some(0) => ProtectionState::Active,
+        Some(2 | 3) => ProtectionState::Disabled,
+        Some(_) => ProtectionState::Unknown,
+        None => ProtectionState::Unavailable,
+    }
+}
+
+/// Saúde do antivírus pela Central de Segurança, só leitura e sem elevação.
+#[cfg(windows)]
+fn query_antivirus_health() -> (ProtectionState, Option<String>) {
+    use super::win_dyn::{load_dll, resolve, to_wide};
+    type WscHealthFn = unsafe extern "system" fn(u32, *mut i32) -> i32;
+    const WSC_SECURITY_PROVIDER_ANTIVIRUS: u32 = 0x4;
+    // SAFETY: wscapi.dll vem de System32 e a assinatura segue `WscGetSecurityProviderHealth`.
+    let code = unsafe {
+        load_dll(&to_wide("wscapi.dll"))
+            .and_then(|dll| resolve::<WscHealthFn>(dll, c"WscGetSecurityProviderHealth"))
+            .and_then(|f| {
+                let mut health = 0i32;
+                let hr = f(WSC_SECURITY_PROVIDER_ANTIVIRUS, &mut health);
+                if hr >= 0 {
+                    Ok(health)
+                } else {
+                    Err(format!("HRESULT 0x{hr:08x}"))
+                }
+            })
+    };
+    match code {
+        Ok(h) => (wsc_health_state(Some(h)), None),
+        Err(e) => (
+            wsc_health_state(None),
+            Some(format!("Central de Segurança indisponível: {e}")),
+        ),
+    }
+}
+
+#[cfg(not(windows))]
+fn query_antivirus_health() -> (ProtectionState, Option<String>) {
+    (
+        wsc_health_state(None),
+        Some("Central de Segurança existe só no Windows".into()),
+    )
+}
+
 pub fn collect_integrity_posture() -> IntegrityReport {
     let observed_at_unix_ms = now_unix_ms();
     let (services, svc_stage, mut gaps) = collect_services();
@@ -330,6 +378,8 @@ pub fn collect_integrity_posture() -> IntegrityReport {
     let defender = service_protection_state(&services, "WinDefend", inv_ok);
     let ((firewall_domain, firewall_private, firewall_public), fw_gaps) = query_firewall_profiles();
     gaps.extend(fw_gaps);
+    let (antivirus_health, av_gap) = query_antivirus_health();
+    gaps.extend(av_gap);
 
     let mut cache = ArtifactCache::new();
     let mut budget = MAX_PERSISTENCE_ARTIFACTS;
@@ -352,6 +402,7 @@ pub fn collect_integrity_posture() -> IntegrityReport {
         firewall_private,
         firewall_public,
         defender_status: defender,
+        antivirus_health: Some(antivirus_health),
         components: Vec::new(),
         startup_entries,
         scheduled_tasks,

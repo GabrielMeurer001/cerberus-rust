@@ -278,6 +278,7 @@ export class SentinelSimulator implements SentinelPort {
       firewall_private: 'active',
       firewall_public: 'active',
       defender_status: 'active',
+      antivirus_health: 'active',
       components: [
         {
           component: 'sfc',

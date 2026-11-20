@@ -317,6 +317,10 @@ pub struct IntegrityReport {
     pub firewall_private: ProtectionState,
     pub firewall_public: ProtectionState,
     pub defender_status: ProtectionState,
+    /// Saúde do antivírus registrado na Central de Segurança (WSC), seja ele qual for: Defender
+    /// desligado com outro antivírus ativo não é máquina desprotegida.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub antivirus_health: Option<ProtectionState>,
     pub components: Vec<ComponentCheck>,
     pub startup_entries: Vec<StartupEntry>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
