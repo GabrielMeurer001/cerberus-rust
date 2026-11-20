@@ -12,6 +12,8 @@ pub mod knowledge;
 /// Modelos de ML instalados pelo usuário, fora do pacote (ADR-015).
 pub mod models;
 pub mod parsers;
+/// Quarentena real: cofre local, restauração e exclusão conferidas por SHA-256 (ADR-022).
+pub mod quarantine;
 /// Extração de RAR com o UnRAR numa pasta de rascunho (ADR-013).
 pub mod rar;
 pub mod scan;

@@ -7,6 +7,7 @@ use std::process::ExitCode;
 
 mod history_cmd;
 mod knowledge_cmd;
+mod quarantine_cmd;
 mod scan_cmd;
 mod sentinel_cmd;
 mod studio_cmd;
@@ -30,6 +31,9 @@ fn main() -> ExitCode {
             studio_cmd::studio_catalog,
             knowledge_cmd::knowledge_list,
             knowledge_cmd::knowledge_ask,
+            quarantine_cmd::quarantine_list,
+            quarantine_cmd::quarantine_restore,
+            quarantine_cmd::quarantine_delete,
             sentinel_cmd::sentinel_snapshot,
             sentinel_cmd::sentinel_case,
             sentinel_cmd::sentinel_list,
@@ -61,6 +65,47 @@ mod tests {
         EMPTY_HASHES, desktop_analysis, engines, engines_with_models, scan, scan_options_at,
         strip_for_desktop, valid_scan_id,
     };
+
+    /// Quarentena automática na janela: um arquivo inerte cujo hash está numa lista de maliciosos
+    /// conhecidos vira "ameaça identificada" e vai para o cofre; o suspeito/limpo fica no lugar.
+    #[test]
+    fn t_gui_04_quarentena_automatica_so_move_ameaca() {
+        use cerberus::engines::hash::HashIndex;
+        let dir = std::env::temp_dir().join(format!("cerberus-t-gui-04-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let bad = dir.join("marcado.bin");
+        let ok = dir.join("limpo.txt");
+        std::fs::write(&bad, b"inerte, mas com hash na lista de teste").unwrap();
+        std::fs::write(&ok, b"texto inerte").unwrap();
+        // O hash vem de uma primeira análise do próprio arquivo (sem a lista).
+        let sha = cerberus::scan::scan_paths(&[bad.as_path()], Budget::default()).subjects[0]
+            .sha256
+            .clone()
+            .unwrap();
+        let list = format!(
+            r#"{{"name":"teste","version":"1","entries":[{{"sha256":"{sha}","verdict":"known_malicious"}}]}}"#
+        );
+        let mut engines = engines().unwrap();
+        engines.hashes = HashIndex::from_sources(&[("teste".into(), list.into_bytes())]).unwrap();
+        let report = scan_paths_with_tools(
+            &[bad.as_path(), ok.as_path()],
+            Budget::default(),
+            &Isolation::InProcess,
+            &engines,
+            None,
+        );
+        let vault = cerberus::quarantine::Vault::at(&dir.join("cofre")).unwrap();
+        let outcomes = crate::quarantine_cmd::auto_quarantine(&vault, &report);
+        assert_eq!(outcomes.len(), 1, "T-GUI-04/so-a-ameaca: {outcomes:?}");
+        assert!(
+            outcomes[0].item_id.is_some(),
+            "T-GUI-04/movido: {outcomes:?}"
+        );
+        assert!(!bad.exists() && ok.exists(), "T-GUI-04/limpo-fica");
+        assert_eq!(vault.list().unwrap().len(), 1, "T-GUI-04/registrado");
+        let _ = std::fs::remove_dir_all(dir);
+    }
 
     /// Knowledge na janela: coleção embutida conferida, índice FTS5 em memória e decisões do núcleo.
     #[test]

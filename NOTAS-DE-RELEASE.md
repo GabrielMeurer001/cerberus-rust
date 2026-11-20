@@ -29,8 +29,11 @@ Modelos de ML não vêm no pacote. Quem quiser usá-los instala com `cerberus mo
 As telas a seguir mostram um selo de prévia ou de simulação:
 - **Sentinel:** processos, rede e integridade, só em leitura. A matriz de builds do Windows ainda não foi testada.
 - **Biblioteca:** busca local na coleção oficial, sem IA. Ainda responde a algumas perguntas fora do escopo que usam o vocabulário dos artigos.
-- **Quarentena:** é uma simulação em memória e não mexe em arquivos.
 - **Studio:** algumas partes são demonstração.
+
+## Quarentena
+
+A quarentena automática vem **desligada**. Ligada em Configurações, ela move ao fim de cada análise só os arquivos com **ameaça identificada** para `%LOCALAPPDATA%\Cerberus\quarentena`, depois de conferir o SHA-256. Suspeitos ficam onde estão. Na tela Quarentena dá para restaurar (recusado se já houver arquivo no caminho original) ou excluir definitivamente, com confirmação.
 
 ## Privacidade
 

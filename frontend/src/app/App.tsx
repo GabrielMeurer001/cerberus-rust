@@ -3,6 +3,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalSt
 import { IndexedChatStore, MemoryChatStore } from '../adapters/chat-store'
 import { KnowledgeSimulator } from '../adapters/knowledge-simulator'
 import { TauriKnowledgePort } from '../adapters/tauri-knowledge'
+import { TauriQuarantinePort } from '../adapters/tauri-quarantine'
 import { LocalProjectStore } from '../adapters/project-store'
 import { SentinelSimulator } from '../adapters/sentinel-simulator'
 import { Simulator, type Scenario } from '../adapters/simulator'
@@ -71,6 +72,16 @@ const initialMotion = (): MotionSetting => {
     return 'system'
   }
 }
+const quarantineKey = 'cerberus.quarantine.auto'
+const quarantinePort = isDesktop() ? new TauriQuarantinePort() : undefined
+// Desligada por padrão: só um "true" gravado pelo próprio usuário liga a quarentena automática.
+const initialAutoQuarantine = () => {
+  try {
+    return localStorage.getItem(quarantineKey) === 'true'
+  } catch {
+    return false
+  }
+}
 const initialCrt = () => {
   try {
     return localStorage.getItem(crtKey) === 'true'
@@ -120,6 +131,8 @@ export function App() {
     return () => window.removeEventListener('studio-appearance', update)
   }, [])
   const [crt, setCrt] = useState(initialCrt)
+  const [autoQuarantine, setAutoQuarantine] = useState(initialAutoQuarantine)
+  useEffect(() => { if (desktop) desktop.autoQuarantine = autoQuarantine }, [autoQuarantine])
   const [catId, setCatId] = useState<CatId>(initialCat)
   const [homeName, setHomeName] = useState(initialHomeName)
   const [chatFont, setChatFont] = useState(initialChatFont)
@@ -165,6 +178,16 @@ export function App() {
       setSettingStatus('Preferência salva.')
     } catch {
       setSettingStatus('Preferência aplicada durante esta sessão. O armazenamento local está indisponível.')
+    }
+  }
+
+  function changeAutoQuarantine(next: boolean) {
+    setAutoQuarantine(next)
+    if (desktop) desktop.autoQuarantine = next
+    try {
+      localStorage.setItem(quarantineKey, String(next))
+    } catch {
+      // ignora erro de armazenamento local
     }
   }
 
@@ -256,7 +279,7 @@ export function App() {
     }
     if (section === 'varreduras') return <NewScan start={start} pickFiles={desktop && (kind => desktop.pickFiles(kind))} desktop={desktopOptions} />
     if (section === 'resultado' && id) return <ResultPage key={id} id={id} port={controller.port} inspect={inspect} desktop={Boolean(desktop)} />
-    if (section === 'quarentena') return <QuarantinePage />
+    if (section === 'quarentena') return <QuarantinePage port={quarantinePort} autoEnabled={autoQuarantine} />
     if (section === 'sentinel') return <Suspense fallback={<Loading label="Abrindo Sentinel…" />}><SentinelPage port={sentinelPort} desktop={Boolean(desktop)} /></Suspense>
     if (section === 'studio') return <Suspense fallback={<Loading label="Abrindo Studio…" />}><StudioPage section={id} source={studioSource} /></Suspense>
     if (section === 'knowledge') return <KnowledgePage
@@ -278,6 +301,7 @@ export function App() {
       chatFont={chatFont}
       onChangeChatFont={changeChatFont}
       chatFontTemporary={chatFontTemporary}
+      quarantine={desktop && { enabled: autoQuarantine, change: changeAutoQuarantine }}
       localData={desktop && { findHash: sha => desktop.findHash(sha), clear: async () => {
         const removed = await desktop.clearHistory()
         void controller.loadHistory()
@@ -324,7 +348,7 @@ export function App() {
         <div className="breadcrumb"><span>{displayHomeName}</span><ChevronRight size={16} aria-hidden="true" /><span>{pageLabel}</span></div>
         <div className="topbar-status">
           {active && <a href={scanHref} className="active-link"><Radio size={18} aria-hidden="true" /> Sessão em andamento</a>}
-          <Badge tone="info">{section === 'studio' ? 'Studio local · fontes identificadas' : desktop ? 'Análise real · chat e quarentena simulados' : 'Dados simulados'}</Badge>
+          <Badge tone="info">{section === 'studio' ? 'Studio local · fontes identificadas' : desktop ? 'Tudo local e real' : 'Dados simulados'}</Badge>
         </div>
       </header>
       <main ref={main} id="conteudo" tabIndex={-1}>

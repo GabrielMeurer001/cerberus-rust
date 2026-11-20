@@ -14,6 +14,7 @@ type Listener = (packet: Packet) => void
 
 interface DesktopAnalysis {
   report: unknown
+  quarantined?: { path: string; item_id: string | null; error: string | null }[]
   graph: Pick<Packet, 'nodes' | 'relations'> & { version: number; scan_id: string; snapshot: boolean; seq: number; watermark: number }
 }
 
@@ -78,6 +79,8 @@ export class TauriScanPort implements ScanPort<Scenario> {
   private id = 0
   /** Perfil das próximas análises; o núcleo valida e o grava no relatório (0.11.0). */
   profile: Profile = 'rapido'
+  /** Quarentena automática de "ameaça identificada" ao fim da análise (ADR-022). Desligada por padrão. */
+  autoQuarantine = false
 
   options() {
     return invoke<ScanOptions>('scan_options')
@@ -193,7 +196,7 @@ export class TauriScanPort implements ScanPort<Scenario> {
     this.publish(run, { state: 'running', phase: 'Análise estática' }, 'Análise iniciada',
       `${paths.length} arquivo(s) enviados ao núcleo, um por vez, no worker contido.`)
     try {
-      const analysis = await invoke<DesktopAnalysis>('scan_files', { paths, scanId: run.data.session.id, profile: this.profile })
+      const analysis = await invoke<DesktopAnalysis>('scan_files', { paths, scanId: run.data.session.id, profile: this.profile, autoQuarantine: this.autoQuarantine })
       const report = adaptReport(analysis.report)
       run.report = report
       const failed = report.subjects.some(s => s.read_status === 'io_error' || s.read_status === 'parser_error')
@@ -204,6 +207,15 @@ export class TauriScanPort implements ScanPort<Scenario> {
       }, failed ? 'Análise concluída com erros' : 'Análise concluída', `${count} objeto(s) examinados. O relatório está disponível.`,
       { subjects: report.subjects, evidence: report.evidence, findings: report.findings, ...graph },
       failed ? 'warning' : 'success')
+      const moved = (analysis.quarantined ?? []).filter(q => q.item_id)
+      const notMoved = (analysis.quarantined ?? []).filter(q => !q.item_id)
+      if (moved.length || notMoved.length) {
+        const detail = [
+          moved.length ? `${moved.length} movido(s) para a quarentena: ${moved.map(q => fileName(q.path)).join(', ')}.` : '',
+          notMoved.length ? `Não movido(s): ${notMoved.map(q => `${fileName(q.path)} (${q.error})`).join('; ')}.` : '',
+        ].filter(Boolean).join(' ')
+        this.publish(run, {}, 'Quarentena automática', detail, undefined, notMoved.length ? 'danger' : 'warning')
+      }
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error)
       if (reason.includes('cancelada')) {

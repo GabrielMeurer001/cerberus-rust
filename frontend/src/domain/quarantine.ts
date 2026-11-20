@@ -1,4 +1,4 @@
-export type QuarantineStatus = 'isolated' | 'restored'
+export type QuarantineStatus = 'isolated' | 'restored' | 'deleted'
 
 export interface QuarantineEvent {
   timestamp: number
@@ -15,12 +15,12 @@ export interface QuarantineItem {
   reason: string
   quarantinedAt: number
   status: QuarantineStatus
-  conflictAtDestination?: string
   trail: QuarantineEvent[]
 }
 
+/** Quarentena real do desktop (ADR-022): o núcleo move, confere o SHA-256 e registra. */
 export interface QuarantinePort {
-  list(): QuarantineItem[]
-  restore(id: string): QuarantineItem[]
-  reisolate(id: string): QuarantineItem[]
+  list(): Promise<QuarantineItem[]>
+  restore(id: string): Promise<QuarantineItem[]>
+  remove(id: string): Promise<QuarantineItem[]>
 }

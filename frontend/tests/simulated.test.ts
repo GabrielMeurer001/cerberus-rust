@@ -6,7 +6,6 @@ import { describe, expect, it } from 'vitest'
 // simulador declara isso na própria interface.
 const features = join(__dirname, '../src/features')
 const labelled: [string, RegExp][] = [
-  ['quarantine/QuarantinePage.tsx', /Simulação em memória/],
   ['knowledge/KnowledgePage.tsx', /Prévia: busca local na coleção oficial/],
   ['studio/PipelineSimulation.tsx', /· simulação/],
   ['studio/IntegrationPreviews.tsx', /· simulação/],

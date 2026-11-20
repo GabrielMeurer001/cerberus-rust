@@ -94,12 +94,16 @@ pub fn strip_for_desktop(mut report: ScanReport) -> ScanReport {
 pub struct DesktopAnalysis {
     pub graph: cerberus::domain::graph::GraphPage,
     pub report: ScanReport,
+    /// Quarentena automática desta análise (vazio quando desligada).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub quarantined: Vec<crate::quarantine_cmd::Outcome>,
 }
 
 pub fn desktop_analysis(report: ScanReport) -> DesktopAnalysis {
     DesktopAnalysis {
         graph: cerberus::domain::graph::replay(&report, None),
         report: strip_for_desktop(report),
+        quarantined: Vec::new(),
     }
 }
 
@@ -137,6 +141,7 @@ pub async fn scan_files(
     paths: Vec<String>,
     scan_id: String,
     profile: Option<String>,
+    auto_quarantine: Option<bool>,
 ) -> Result<DesktopAnalysis, String> {
     let worker = std::env::current_exe().map_err(|e| format!("executável do worker: {e}"))?;
     let profile = profile.unwrap_or_else(|| "rapido".into());
@@ -156,7 +161,16 @@ pub async fn scan_files(
         if let Ok(db) = history_path() {
             record(&db, &report);
         }
-        Ok(desktop_analysis(report))
+        // Desligada por padrão: só move com a opção ligada pelo usuário em Configurações.
+        let quarantined = if auto_quarantine.unwrap_or(false) {
+            crate::quarantine_cmd::quarantine_after_scan(&report)
+        } else {
+            Vec::new()
+        };
+        Ok(DesktopAnalysis {
+            quarantined,
+            ..desktop_analysis(report)
+        })
     })
     .await
     .map_err(|e| format!("análise interrompida: {e}"))?
