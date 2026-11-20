@@ -205,11 +205,12 @@ rule CRB_0010_mod_baixa_e_executa
         $d3 = "GetByteArrayAsync" ascii
         $p1 = "ProcessStartInfo" ascii
         $p2 = "Process" ascii fullword
-        $exe = ".exe" nocase wide
+        $url_exe = /https?:\/\/[^\x00"' ]{4,200}\.exe/ nocase wide
     condition:
         // Baixar texto (DownloadString) e abrir a página do mod no navegador é comum: só conta
-        // download para arquivo ou bytes, junto de processo e de um nome de executável.
-        cerberus_mod_dotnet and any of ($d*) and any of ($p*) and $exe
+        // download para arquivo ou bytes, junto de processo e de um URL que termina em .exe.
+        // Executável auxiliar do próprio pacote, sem URL, não conta (XUnity.AutoTranslator, H5).
+        cerberus_mod_dotnet and any of ($d*) and any of ($p*) and $url_exe
 }
 
 rule CRB_0011_mod_persistencia

