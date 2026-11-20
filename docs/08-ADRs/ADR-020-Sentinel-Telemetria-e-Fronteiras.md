@@ -3,7 +3,7 @@ id: ADR-020
 title: Telemetria local, identidade de processos e fronteiras do Sentinel
 status: provisorio
 owner: arquitetura
-updated: 2026-11-19
+updated: 2026-11-20
 ---
 
 # Telemetria local, identidade de processos e fronteiras do Sentinel
@@ -29,3 +29,5 @@ updated: 2026-11-19
 **Verificação.** `T-SENT-01` a `T-SENT-07` cobrindo `AR-01`, `AR-04`, `DB-01`, `DB-02`, `DET-01`, `WIN-01`, `SEC-01`, `SEC-02` e `LLM-01`.
 
 **Reavaliação.** Ao introduzir coleta contínua por assinatura do Event Log (S3), modelos de anomalia sobre janelas de eventos (S5) ou consumidor ETW opcional (S6).
+
+**Avaliação da S6 (20/11/2026, só documental).** O osquery não entra: sobrepõe a S1 e a S2 e traz um serviço residente extra. O consumidor ETW fica adiado até a medição B7 e o D12. Controlar uma sessão ETW exige administrador, o grupo *Performance Log Users* ou uma conta de serviço, o que contraria o MVP somente leitura sob usuário comum. Se o ETW entrar, será opcional, desligado por padrão e com elevação explícita, e a perda de eventos vira lacuna tipada. Comparação, licenças e fontes no [Plano do Sentinel](../07-Planejamento/Plano-Sentinel.md).

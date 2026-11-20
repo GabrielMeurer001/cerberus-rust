@@ -3,7 +3,7 @@ id: ADR-INDEX
 title: Registro de decisões arquiteturais
 status: vigente
 owner: arquitetura
-updated: 2026-11-19
+updated: 2026-11-20
 ---
 
 # Registro de decisões arquiteturais
@@ -32,5 +32,6 @@ updated: 2026-11-19
 | ADR-018 | [Roteamento adaptativo e fusão de evidências](ADR-018-Roteamento-e-Fusao.md) | DECISÃO PROVISÓRIA | Taxa de escalonamento por perfil (H3) e `FUS-01` (H6). |
 | ADR-019 | [Catálogo local e snapshots do Studio](ADR-019-Catalogo-e-Snapshots-do-Studio.md) | PROPOSTA PARA REVISÃO | Paridade do perfil rápido, DB-01, restauração e recuperação após queda. |
 | ADR-020 | [Telemetria local, identidade de processos e fronteiras do Sentinel](ADR-020-Sentinel-Telemetria-e-Fronteiras.md) | DECISÃO PROVISÓRIA | Snapshots Win32, `DB-01` em `sentinel.sqlite`, `WIN-01` e correlação de timeline (`S1–S4`). |
+| ADR-021 | [Isolamento avançado em laboratório offline (P3)](ADR-021-Isolamento-Avancado-em-Laboratorio.md) | PROPOSTA PARA REVISÃO | Aprovação do mantenedor (D4) e validação da fronteira com sondas benignas na VM (D9). |
 
 Use o [modelo de ADR](../99-Templates/Engenharia.md) quando uma mudança alterar um contrato ou cruzar fronteira de confiança. Mantenha decisões substituídas no histórico com link para a sucessora. IDs deste registro pertencem ao repositório. Os PDFs propõem séries de IDs que servem apenas como referência.
