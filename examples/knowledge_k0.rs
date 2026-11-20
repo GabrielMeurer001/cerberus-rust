@@ -7,7 +7,9 @@
 use std::path::Path;
 use std::time::Instant;
 
-use cerberus::domain::knowledge::{Article, MIN_SCORE, normalize, score, tokenize};
+use cerberus::domain::knowledge::{
+    Article, MIN_SCORE, MIN_TERM_SHARE_DIVISOR, covers, normalize, score, tokenize,
+};
 use cerberus::knowledge::load_collection;
 use cerberus::store::knowledge::KnowledgeIndex;
 use serde::Deserialize;
@@ -33,7 +35,7 @@ fn memory_rank(articles: &[Article], q: &str) -> Vec<String> {
     let mut ranked: Vec<(u32, &Article)> = articles
         .iter()
         .map(|a| (score(a, &tokens, &query), a))
-        .filter(|(s, _)| *s >= MIN_SCORE)
+        .filter(|(s, a)| *s >= MIN_SCORE && covers(a, &tokens))
         .collect();
     ranked.sort_by_key(|r| std::cmp::Reverse(r.0));
     ranked.into_iter().map(|(_, a)| a.id.clone()).collect()
@@ -99,20 +101,34 @@ fn main() {
         std::process::exit(2);
     };
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let fixture: Fixture = serde_json::from_slice(
-        &std::fs::read(root.join("knowledge/perguntas-k0.json")).unwrap(),
-    )
-    .unwrap();
-    let qs: Vec<&Question> = fixture.perguntas.iter().filter(|q| &q.recorte == cut).collect();
+    let fixture: Fixture =
+        serde_json::from_slice(&std::fs::read(root.join("knowledge/perguntas-k0.json")).unwrap())
+            .unwrap();
+    let qs: Vec<&Question> = fixture
+        .perguntas
+        .iter()
+        .filter(|q| &q.recorte == cut)
+        .collect();
     let (articles, manifest_sha) = load_collection(&root.join("knowledge/oficial")).unwrap();
     let db = Path::new(work).join("knowledge-k0.sqlite");
     let _ = std::fs::remove_file(&db);
-    KnowledgeIndex::open(&db).unwrap().rebuild(&articles).unwrap();
+    KnowledgeIndex::open(&db)
+        .unwrap()
+        .rebuild(&articles)
+        .unwrap();
     let index = KnowledgeIndex::open(&db).unwrap();
 
     let memory = metrics("memoria", &qs, &|q| memory_rank(&articles, q));
+    // Braço FTS5: o mesmo piso de cobertura decide se o candidato sustenta resposta.
     let fts = metrics("fts5", &qs, &|q| {
-        index.search(q, 10).unwrap().into_iter().map(|h| h.0).collect()
+        let tokens = tokenize(q);
+        index
+            .search(q, 10)
+            .unwrap()
+            .into_iter()
+            .filter(|(id, _)| articles.iter().any(|a| &a.id == id && covers(a, &tokens)))
+            .map(|h| h.0)
+            .collect()
     });
 
     // Latência na chamada à busca: quente (índice aberto) e fria (reabre o banco a cada consulta).
@@ -136,7 +152,7 @@ fn main() {
             "recorte": cut,
             "perguntas": qs.len(),
             "manifesto_sha256": manifest_sha,
-            "configuracao": { "min_score": MIN_SCORE, "bm25": [0.0, 6.0, 4.0, 2.0, 1.0] },
+            "configuracao": { "min_score": MIN_SCORE, "piso_termos": format!("1/{MIN_TERM_SHARE_DIVISOR}"), "bm25": [0.0, 6.0, 4.0, 2.0, 1.0] },
             "bracos": [memory, fts],
             "latencia_fts5_ms": { "p95_quente": p95(warm), "p95_fria": p95(cold) },
             "indice_bytes": size,

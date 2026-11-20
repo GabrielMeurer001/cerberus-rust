@@ -141,6 +141,27 @@ pub fn score(article: &Article, tokens: &[String], query: &str) -> u32 {
     total
 }
 
+/// Piso de relevância (K0 v2): o artigo precisa conter pelo menos um quarto dos termos da pergunta
+/// (escolhido só no recorte dev entre 1/2, 1/3 e 1/4).
+/// Uma palavra solta em comum ("jogos" numa pergunta sobre o horário de uma loja) não basta.
+pub const MIN_TERM_SHARE_DIVISOR: usize = 4;
+
+/// O artigo cobre termos suficientes da pergunta para sustentar uma resposta?
+pub fn covers(article: &Article, tokens: &[String]) -> bool {
+    if tokens.is_empty() {
+        return false;
+    }
+    let text = normalize(&format!(
+        "{} {} {} {}",
+        article.title,
+        article.keywords.join(" "),
+        article.summary,
+        article.paragraphs.join(" ")
+    ));
+    let matched = tokens.iter().filter(|t| text.contains(t.as_str())).count();
+    matched * MIN_TERM_SHARE_DIVISOR >= tokens.len()
+}
+
 /// Pontuação mínima para responder; abaixo disso, abstenção.
 pub const MIN_SCORE: u32 = 3;
 /// Artigos citados numa resposta.
@@ -227,7 +248,7 @@ pub fn decide_with(question: &str, articles: &[Article], ctx: Option<&AskContext
     let mut ranked: Vec<(u32, &Article)> = articles
         .iter()
         .map(|a| (score(a, &tokens, &query), a))
-        .filter(|(s, _)| *s >= MIN_SCORE)
+        .filter(|(s, a)| *s >= MIN_SCORE && covers(a, &tokens))
         .collect();
     // Estável: empate fica na ordem da coleção.
     ranked.sort_by_key(|r| std::cmp::Reverse(r.0));
