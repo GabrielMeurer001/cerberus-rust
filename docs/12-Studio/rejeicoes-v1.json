@@ -1,0 +1,61 @@
+{
+  "model": {
+    "field": "format",
+    "value": "pickle",
+    "reason": "Serialização fora do formato nativo."
+  },
+  "tool": {
+    "field": "capabilities",
+    "value": [
+      "network"
+    ],
+    "reason": "Rede fora das capacidades declarativas."
+  },
+  "plugin": {
+    "field": "mode",
+    "value": "native_in_process",
+    "reason": "Extensão exige adaptador isolado."
+  },
+  "pipeline": {
+    "field": "nodes",
+    "value": [],
+    "reason": "Pipeline vazio."
+  },
+  "profile": {
+    "field": "pipeline",
+    "value": "latest",
+    "reason": "Referência flutuante."
+  },
+  "policy": {
+    "field": "review_high",
+    "value": 2,
+    "reason": "Limiar acima da escala."
+  },
+  "resources": {
+    "field": "parallelism",
+    "value": 0,
+    "reason": "Paralelismo precisa ser positivo."
+  },
+  "knowledge": {
+    "field": "top_k",
+    "value": 0,
+    "reason": "Recuperação exige quantidade positiva."
+  },
+  "report": {
+    "field": "optional_sections",
+    "value": [
+      "remove_coverage"
+    ],
+    "reason": "As seções obrigatórias não são configuráveis."
+  },
+  "theme": {
+    "field": "motion",
+    "value": "force_animation",
+    "reason": "O tema deve respeitar movimento reduzido."
+  },
+  "benchmark": {
+    "field": "config_sha256",
+    "value": "unknown",
+    "reason": "Digest incompleto impede atribuir a medição."
+  }
+}

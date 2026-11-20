@@ -1,0 +1,52 @@
+{
+  "cases": [
+    {
+      "id": "C-POL-01",
+      "path": "synthetic/texto.txt",
+      "label": "synthetic",
+      "origin": "sintético, gerado para o repositório; conteúdo inerte",
+      "sha256": "01f4e97d8771d302b31dabbfe427643193ff2609087d6cae382a5545c45ca7d0",
+      "expect": {
+        "read_status": "unsupported",
+        "format": "unknown",
+        "assessment": "inconclusive"
+      }
+    },
+    {
+      "id": "C-ZIP-01",
+      "path": "synthetic/vazio.zip",
+      "label": "synthetic",
+      "origin": "sintético, gerado para o repositório; conteúdo inerte",
+      "sha256": "8739c76e681f900923b900c9df0ef75cf421d39cabb54650c4b9ad19b6a76d85",
+      "expect": {
+        "read_status": "complete",
+        "format": "zip",
+        "assessment": "inconclusive"
+      }
+    },
+    {
+      "id": "C-ZIP-02",
+      "path": "synthetic/mod-com-texto.zip",
+      "label": "synthetic",
+      "origin": "sintético, gerado para o repositório; conteúdo inerte",
+      "sha256": "b30f0d35aa9d447f53d143e525b59847b89ce36e88ee67e465f70b11ac9add67",
+      "expect": {
+        "read_status": "complete",
+        "format": "zip",
+        "assessment": "inconclusive"
+      }
+    },
+    {
+      "id": "C-PE-01",
+      "path": "synthetic/pe-truncado.exe",
+      "label": "synthetic",
+      "origin": "sintético, gerado para o repositório; conteúdo inerte",
+      "sha256": "7506929a469ed8eae8f1b1543e8ce78441f24907141a5ca92d668665966bcb3b",
+      "expect": {
+        "read_status": "parser_error",
+        "format": "pe",
+        "assessment": "inconclusive"
+      }
+    }
+  ]
+}

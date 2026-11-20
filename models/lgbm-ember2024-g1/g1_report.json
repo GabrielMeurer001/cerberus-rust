@@ -1,0 +1,68 @@
+{
+  "model": "lightgbm",
+  "best_iteration": 1053,
+  "train_seconds": 506.66,
+  "predict_ms_per_1k": 23.18,
+  "val_metrics": {
+    "n_samples": 80000,
+    "n_malicious": 40000,
+    "n_benign": 40000,
+    "prevalence": 0.5,
+    "pr_auc": 0.9989572149501907,
+    "brier": 0.010430498110056467,
+    "logloss": 0.03923668650918637,
+    "tpr_at_fpr_0_1pct": 0.924225,
+    "threshold_at_fpr_0_1pct": 0.9834567572381472,
+    "observed_fpr_at_0_1pct": 0.001,
+    "tpr_at_fpr_0_01pct": 0.7936,
+    "threshold_at_fpr_0_01pct": 0.9990598931133522,
+    "observed_fpr_at_0_01pct": 0.0001
+  },
+  "threshold_split_raw": {
+    "n_samples": 40000,
+    "n_malicious": 20000,
+    "n_benign": 20000,
+    "prevalence": 0.5,
+    "pr_auc": 0.9980375976986937,
+    "brier": 0.015351451240781943,
+    "logloss": 0.05752597012301354,
+    "tpr_at_fpr_0_1pct": 0.8406,
+    "threshold_at_fpr_0_1pct": 0.993626147001654,
+    "observed_fpr_at_0_1pct": 0.001,
+    "tpr_at_fpr_0_01pct": 0.7618,
+    "threshold_at_fpr_0_01pct": 0.9986137084103266,
+    "observed_fpr_at_0_01pct": 0.0001
+  },
+  "threshold_split_calibrated": {
+    "n_samples": 40000,
+    "n_malicious": 20000,
+    "n_benign": 20000,
+    "prevalence": 0.5,
+    "pr_auc": 0.997726361043539,
+    "brier": 0.01513862178937882,
+    "logloss": 0.05625669611347414,
+    "tpr_at_fpr_0_1pct": 0.8386,
+    "threshold_at_fpr_0_1pct": 0.9918069275497126,
+    "observed_fpr_at_0_1pct": 0.00095,
+    "tpr_at_fpr_0_01pct": 0.6736,
+    "threshold_at_fpr_0_01pct": 0.9997220332052256,
+    "observed_fpr_at_0_01pct": 5e-05
+  },
+  "two_thresholds_calibrated": {
+    "threshold_low": 0.17,
+    "threshold_high": 0.9918069275497126,
+    "observed_high_fpr": 0.00095,
+    "review_band_rate": 0.09995
+  },
+  "local_benign_exp06": {
+    "n_benign_local": 2044,
+    "threshold": 0.993626147001654,
+    "flagged_above_threshold": 2,
+    "fpr_local": 0.0009784735812133072,
+    "score_p50": 0.0015085711017723334,
+    "score_p95": 0.39821165825761373,
+    "score_p99": 0.8564655976997628,
+    "score_max": 0.9969396004389818
+  },
+  "exported_manifest": "..\\models\\lgbm-ember2024-g1\\manifest.json"
+}

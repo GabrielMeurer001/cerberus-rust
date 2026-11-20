@@ -1,0 +1,31 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Janela principal: núcleo da janela, só o diálogo de abrir e os comandos declarados no build.rs (análise, histórico local e Sentinel somente leitura). Sem salvar, sem shell, sem sistema de arquivos, sem rede.",
+  "windows": ["main"],
+  "permissions": [
+    "core:default",
+    "dialog:allow-open",
+    "allow-scan-files",
+    "allow-history-list",
+    "allow-history-show",
+    "allow-history-graph",
+    "allow-history-find-hash",
+    "allow-history-clear",
+    "allow-history-export",
+    "allow-studio-catalog",
+    "allow-knowledge-list",
+    "allow-knowledge-ask",
+    "allow-scan-options",
+    "allow-sentinel-snapshot",
+    "allow-sentinel-case",
+    "allow-sentinel-list",
+    "allow-sentinel-replay",
+    "allow-sentinel-verify",
+    "allow-sentinel-baseline",
+    "allow-sentinel-inspect-pid",
+    "allow-sentinel-scan-pid",
+    "allow-sentinel-integrity",
+    "allow-sentinel-eventlog"
+  ]
+}

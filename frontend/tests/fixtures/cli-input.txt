@@ -1,0 +1,1 @@
+Arquivo de exemplo do contrato do frontend Cerberus.

@@ -1,0 +1,25 @@
+{
+  "format": "cerberus-tools/1",
+  "tools": [
+    {
+      "tool_id": "die",
+      "name": "Detect It Easy",
+      "version": "4.0.0",
+      "source_url": "https://github.com/horsicq/DIE-engine/releases/download/4.0.0/die_win64_4.0.0.zip",
+      "package_sha256": "522a649e795123ab89bb7963e3b7c0b492af5a1ece8052f1dee04f3d5cd58593",
+      "exe": "diec.exe",
+      "exe_sha256": "60e2383d89a9880a520c753b027e8178154077af1883384c3a819c0a89ded8eb",
+      "license": "MIT",
+      "license_review": "2026-11-19: LICENSE.txt do pacote oficial é MIT; o banco de assinaturas vem no mesmo repositório. Não redistribuído pelo Cerberus.",
+      "supported_formats": ["pe"],
+      "schema_version": "die-json/4",
+      "args": ["-j", "{input}"],
+      "timeout_ms": 30000,
+      "max_output_bytes": 16777216,
+      "max_memory_bytes": 1073741824,
+      "max_processes": 1,
+      "lpac": false,
+      "enabled": true
+    }
+  ]
+}

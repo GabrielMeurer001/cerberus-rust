@@ -1,0 +1,32 @@
+name: Proposta de funcionalidade
+description: Apresente o problema antes da solução
+title: "[Proposal] "
+labels: ["proposal", "triage"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problema real
+      description: Qual necessidade concreta motiva a mudança?
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Evidências e alternativas
+      description: Há exemplos, medições ou soluções mais simples?
+    validations:
+      required: true
+  - type: textarea
+    id: approach
+    attributes:
+      label: Solução proposta
+    validations:
+      required: true
+  - type: textarea
+    id: risk
+    attributes:
+      label: Riscos, custo de manutenção e critério de aceite
+      description: Como demonstrar que vale a pena?
+    validations:
+      required: true

@@ -1,0 +1,31 @@
+[package]
+name = "cerberus-desktop"
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+description = "Shell desktop do Cerberus (F4, ADR-014): o protótipo React no WebView2 chamando o núcleo Rust"
+publish = false
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+# O núcleo inteiro, com o mesmo worker contido da CLI (ADR-009).
+cerberus = { path = "../.." }
+# Shell desktop (MIT/Apache-2.0). Janela WebView2, IPC por comandos e ACL de capacidades.
+tauri = { version = "2", features = [] }
+# Diálogo de seleção de arquivos do sistema (MIT/Apache-2.0): a interface nunca recebe caminhos digitados.
+tauri-plugin-dialog = "2"
+# Linhas do histórico enviadas à janela (MIT/Apache-2.0); já vinha como dependência do núcleo.
+serde = { version = "1", features = ["derive"] }
+
+# Crate isolado do pacote principal: o CI do núcleo não compila o shell.
+[workspace]
+members = ["."]
+
+# Mesmo corte de debuginfo do núcleo: o target/debug do shell passava de 9 GB.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false

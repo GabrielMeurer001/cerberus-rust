@@ -1,0 +1,40 @@
+{
+  "formato": "cerberus-knowledge/1",
+  "artigos": [
+    {
+      "id": "kn-coverage-inconclusive",
+      "arquivo": "kn-coverage-inconclusive.md",
+      "sha256": "10b1ba71727fd993fd8dcf285e7bea98f92d22cd262656bbcfff27a8733f34aa"
+    },
+    {
+      "id": "kn-mods-fp",
+      "arquivo": "kn-mods-fp.md",
+      "sha256": "84f3745d65055f7fc888b5e86c0203b7cfba02e9c1ee4ea72be95f2a54b255b3"
+    },
+    {
+      "id": "kn-pe-imports",
+      "arquivo": "kn-pe-imports.md",
+      "sha256": "e50409db241055573da2350ffdfc4729f8ebba2a0423fbc1d54ee6ce1178173c"
+    },
+    {
+      "id": "kn-pup-adware",
+      "arquivo": "kn-pup-adware.md",
+      "sha256": "1289190d53d836969027290e4e8eee4d5821e0a47a27003cb9b10e8b65a7c32b"
+    },
+    {
+      "id": "kn-trojan-dropper",
+      "arquivo": "kn-trojan-dropper.md",
+      "sha256": "62e2af941c8bfb4df954a4264a06665dc2d02d8e5f2ad7eea04ae6e8dad96531"
+    },
+    {
+      "id": "kn-verify-hash",
+      "arquivo": "kn-verify-hash.md",
+      "sha256": "192c8b074d06ac120960fb999234424f68b6f85e2005894ec809c68d1e8158c9"
+    },
+    {
+      "id": "kn-zip-containers",
+      "arquivo": "kn-zip-containers.md",
+      "sha256": "dc7bb5fbdd294a159027fff8fb8ad76c686bdf04b0d09199ac7b0218889ed1bb"
+    }
+  ]
+}
