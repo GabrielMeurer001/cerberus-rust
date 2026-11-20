@@ -12,6 +12,12 @@ cargo-fuzz = true
 libfuzzer-sys = "0.4"
 cerberus = { path = ".." }
 
+# O sevenz-rust2 publicado declara `cdylib`, cujo link quebra com o `/include:main` do libFuzzer
+# no Windows. Cópia da mesma versão do Cargo.lock, só com `crate-type = ["rlib"]`
+# (THIRD_PARTY_NOTICES.md). Ao subir a versão no pacote principal, recopiar.
+[patch.crates-io]
+sevenz-rust2 = { path = "vendor/sevenz-rust2" }
+
 # Crate isolado do pacote principal: `cargo test` na raiz não compila os alvos de fuzzing.
 [workspace]
 members = ["."]
@@ -26,6 +32,20 @@ bench = false
 [[bin]]
 name = "worker_response"
 path = "fuzz_targets/worker_response.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "parse_7z"
+path = "fuzz_targets/parse_7z.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "parse_rar"
+path = "fuzz_targets/parse_rar.rs"
 test = false
 doc = false
 bench = false

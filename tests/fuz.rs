@@ -111,7 +111,7 @@ fn t_fuz_01_parser_mantem_invariantes_sob_mutacao() {
             2000,
         ),
         ("bytes-vazios", Vec::new(), 200),
-        // libFuzzer não compila o sevenz-rust2 (cdylib); o 7z é mutado aqui (ADR-013).
+        // Versão determinística, em todo `cargo test`; o libFuzzer guiado fica em fuzz/ (T-FUZ-03).
         (
             "7z-com-pe",
             common::seven_zip(&[("a.txt", b"texto inerte"), ("m/tool.exe", &pe)]),

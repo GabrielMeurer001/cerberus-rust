@@ -12,6 +12,10 @@ Texto exigido pela licença do UnRAR, reproduzido na íntegra:
 
 Licença completa do UnRAR: `vendor/unrar/license.txt` no pacote `unrar_sys` 0.5.8 em crates.io. Quem redistribui o binário do Cerberus também fica sujeito a esses termos.
 
+## sevenz-rust2 (cópia em `fuzz/vendor/`)
+
+`fuzz/vendor/sevenz-rust2/` é uma cópia do `sevenz-rust2` 0.25.0 de crates.io (mesma versão e checksum do `Cargo.lock`), de [hasenbanck/sevenz-rust2](https://github.com/hasenbanck/sevenz-rust2), sob a Apache License 2.0 (texto em `fuzz/vendor/sevenz-rust2/LICENSE`). Única modificação: `crate-type = ["rlib"]` no `Cargo.toml`, sem `cdylib`, para o alvo de fuzzing ligar com o libFuzzer no Windows; o aviso da mudança está no topo desse arquivo. A cópia só entra no crate de fuzzing, que não é distribuído; o binário do Cerberus usa a crate publicada.
+
 ## CRC32 Slicing-by-8 (Intel), dentro do UnRAR
 
 > Copyright (c) 2004-2006 Intel Corporation.
