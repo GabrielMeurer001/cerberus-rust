@@ -161,8 +161,9 @@ jobs:
       - name: Instalar cargo-deny
         uses: taiki-e/install-action@75a7c0f87bd666af3cdb75c5b9e9d03ab6044e6f # v2.90.6
         with:
-          tool: cargo-deny
+          tool: cargo-deny@0.21
 
       # deny.toml na raiz vale para os dois manifestos (licenças compatíveis, exceção do UnRAR).
       - name: Licenças e advisories
-        run: cargo deny --manifest-path ${{ matrix.manifest }} check --config deny.toml advisories licenses
+        # Desde a 0.20, --config é opção global e vem antes do subcomando; caminho relativo à raiz.
+        run: cargo deny --manifest-path ${{ matrix.manifest }} --config deny.toml check advisories licenses
