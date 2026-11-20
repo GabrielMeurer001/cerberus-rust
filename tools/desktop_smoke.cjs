@@ -4,8 +4,11 @@
 //
 // Uso: node tools/desktop_smoke.cjs <pasta-com-arquivos-inertes>
 // Pré-requisitos: `npx tauri build --no-bundle` em frontend/ e `npm ci` em frontend/.
-// Atenção: a análise de teste fica gravada no histórico local do app (%LOCALAPPDATA%\Cerberus).
+// O app roda com LOCALAPPDATA numa pasta temporária: o histórico real do usuário nunca é lido nem
+// apagado (o teste chama history_clear).
 const path = require('path')
+const fs = require('fs')
+const os = require('os')
 const { spawn } = require('child_process')
 const { chromium } = require(path.join(__dirname, '..', 'frontend', 'node_modules', '@playwright', 'test'))
 
@@ -18,8 +21,9 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
 
 ;(async () => {
   if (!folder) throw new Error('informe uma pasta com arquivos inertes')
+  const local = fs.mkdtempSync(path.join(os.tmpdir(), 'cerberus-smoke-'))
   const app = spawn(exe, [], {
-    env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}` },
+    env: { ...process.env, LOCALAPPDATA: local, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}` },
     stdio: 'ignore',
   })
   let browser
@@ -70,6 +74,29 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
         JSON.stringify(rebuilt.relations) === JSON.stringify(graph.relations)
     })
     check('grafo do histórico reconstruído por cursor', history)
+    // A5–A8: perfis, busca por hash, exportação redigida e apagar histórico, pelo núcleo real.
+    await page.evaluate(() => { window.location.hash = '/varreduras' })
+    await page.getByRole('radio', { name: /Inteligente/ }).waitFor({ timeout: 15_000 })
+    check('seletor de perfil na nova análise', true)
+    const user = os.userInfo().username
+    const local_data = await page.evaluate(async user => {
+      const invoke = window.__TAURI_INTERNALS__.invoke
+      const options = await invoke('scan_options')
+      const [row] = await invoke('history_list')
+      const { report } = await invoke('history_show', { scanId: row.scan_id })
+      const sha = report.subjects.find(s => s.sha256)?.sha256
+      const found = sha ? await invoke('history_find_hash', { sha256: sha }) : []
+      const exported = JSON.stringify(await invoke('history_export', { scanId: row.scan_id }))
+      return {
+        profiles: options.profiles.length === 4,
+        hash: found.some(f => f.scan_id === row.scan_id),
+        redacted: exported.includes('%USERPROFILE%') && !exported.toLowerCase().includes(user.toLowerCase()),
+      }
+    }, user)
+    check('scan_options lista os quatro perfis', local_data.profiles)
+    check('busca por hash acha a análise', local_data.hash)
+    check('exportação redigida sem o nome do usuário', local_data.redacted)
+
     await page.evaluate(() => { window.location.hash = '/sentinel' })
     await page.getByRole('button', { name: 'Capturar e salvar snapshot' }).click()
     await page.getByRole('tab', { name: /Timeline/i }).click({ timeout: 60000 })
@@ -106,10 +133,18 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
     check('fetch externo bloqueado pela CSP', fetched === 'bloqueado')
     const outside = [...hosts].filter(h => h !== 'ipc.localhost' && h !== 'tauri.localhost')
     check('tráfego só local', outside.length === 0, [...hosts].join(', '))
+    const cleared = await page.evaluate(async () => {
+      const invoke = window.__TAURI_INTERNALS__.invoke
+      const removed = await invoke('history_clear')
+      return removed > 0 && (await invoke('history_list')).length === 0
+    })
+    check('apagar histórico esvazia a lista', cleared)
     check('sem erro de página', errors.length === 0, errors.join(' | '))
   } finally {
     await browser?.close().catch(() => {})
     app.kill()
+    await wait(1000)
+    fs.rmSync(local, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 })
   }
   process.exit(results.every(Boolean) ? 0 : 1)
 })().catch(e => { console.error('FAIL', e.message); process.exit(1) })

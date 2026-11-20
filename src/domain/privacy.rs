@@ -16,14 +16,19 @@ pub struct LocalIdentity {
 
 const MIN_LEN: usize = 3;
 
-/// Troca toda ocorrência de `needle`, sem diferenciar maiúsculas ASCII (caminhos do Windows).
-/// `to_ascii_lowercase` preserva o tamanho em bytes, então as posições batem com o original.
+/// Forma de comparação: minúsculas ASCII e `/` como `\` (o Windows aceita os dois separadores).
+/// Troca só bytes ASCII por bytes ASCII, então o tamanho e as posições batem com o original.
+fn fold(text: &str) -> String {
+    text.to_ascii_lowercase().replace('/', "\\")
+}
+
+/// Troca toda ocorrência de `needle`, sem diferenciar maiúsculas ASCII nem o separador de pasta.
 fn replace_ci(text: &str, needle: &str, with: &str) -> String {
     if needle.len() < MIN_LEN {
         return text.to_string();
     }
-    let hay = text.to_ascii_lowercase();
-    let needle = needle.to_ascii_lowercase();
+    let hay = fold(text);
+    let needle = fold(needle);
     let mut out = String::with_capacity(text.len());
     let mut last = 0;
     for (at, _) in hay.match_indices(&needle) {

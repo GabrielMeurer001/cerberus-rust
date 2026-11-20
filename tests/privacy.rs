@@ -35,6 +35,11 @@ fn t_priv_01_exportacao_redige_perfil_usuario_e_maquina() {
             r"\[máquina]\share\[usuário].txt",
         ),
         (
+            "barra-normal-no-caminho",
+            r"C:/Users/Fulana Sentinela/Downloads/mod.zip",
+            r"%USERPROFILE%/Downloads/mod.zip",
+        ),
+        (
             "sem-dados-pessoais",
             r"D:\Jogos\mod.zip",
             r"D:\Jogos\mod.zip",

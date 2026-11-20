@@ -69,14 +69,15 @@ export function KnowledgePage({ history, currentPacket, chat, font, catId = 'mom
   }
 
   return <>
-    <PageHeading title="Biblioteca & Chat" action={
+    <PageHeading title="Biblioteca & Chat" action={<>
+      <Badge tone="purple">Prévia: busca por palavras-chave, sem IA</Badge>
       <button type="button" className="button secondary compact knowledge-library-toggle"
         onClick={() => { setLibraryOpen(!libraryOpen); if (libraryOpen) setMobileTab('kn-chat') }}
         aria-expanded={libraryOpen}>
         {libraryOpen ? <PanelRightClose aria-hidden="true" /> : <PanelRightOpen aria-hidden="true" />}
         {libraryOpen ? 'Focar só no chat' : 'Mostrar biblioteca'}
       </button>
-    } />
+    </>} />
     <div className="knowledge-mobile-tabs">
       <Tabs label="Seções da Biblioteca" value={mobileTab}
         onChange={value => { setMobileTab(value); if (value === 'kn-library') setLibraryOpen(true) }}

@@ -40,8 +40,10 @@ updated: 2026-11-18
 **Verificação.**
 - `T-GUI-01`: os motores da GUI são iguais aos da CLI (mesmo identificador de regras e mesma lista) e seleção vazia é recusada.
 - `tauri-scan.test.ts`: o grafo sai só do relatório; a porta entrega o relatório sem alterar, a sequência de pacotes nunca inverte e o cancelamento falha com mensagem clara.
-- `tools/desktop_smoke.cjs` (9 verificações), no executável de release com depuração do WebView2 só no loopback e o diálogo nativo trocado pela pasta de teste:
+- `tools/desktop_smoke.cjs` (17 verificações em 20/11/2026), no executável de release com depuração do WebView2 só no loopback, `LOCALAPPDATA` numa pasta temporária (o histórico real nunca é lido nem apagado) e o diálogo nativo trocado pela pasta de teste:
   - a análise de pasta termina e o relatório abre;
+  - o seletor de perfil aparece, `scan_options` lista os quatro perfis, a busca por hash acha a análise, a exportação sai sem o nome do usuário e apagar o histórico esvazia a lista;
+  - o caso do Sentinel reabre pela captura salva e a postura, `sfc`/`DISM` sem elevação e o processo encerrado se comportam como o `WIN-01` pede;
   - comandos fora da ACL (`dialog|save`, `dialog|message`, `fs|read_file`) são recusados;
   - `fetch` externo é bloqueado pela CSP;
   - todo o tráfego da página fica em `ipc.localhost`.
