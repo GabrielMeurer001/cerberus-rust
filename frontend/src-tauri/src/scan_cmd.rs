@@ -6,7 +6,9 @@ use cerberus::domain::budget::Budget;
 use cerberus::domain::contract::ScanReport;
 use cerberus::engines::hash::HashIndex;
 use cerberus::engines::yara::RuleSet;
-use cerberus::scan::{Engines, Isolation, expand_selection, scan_paths_with_tools, tool_set_for};
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use cerberus::scan::{Engines, Isolation, expand_selection, scan_paths_cancellable, tool_set_for};
 
 use crate::history_cmd::{history_path, record};
 
@@ -51,6 +53,7 @@ pub fn scan(
     scan_id: &str,
     profile: &str,
     models_root: Option<&Path>,
+    cancel: &AtomicBool,
 ) -> Result<ScanReport, String> {
     if paths.is_empty() {
         return Err("nenhum arquivo selecionado".into());
@@ -64,13 +67,15 @@ pub fn scan(
     let selected: Vec<&Path> = paths.iter().map(Path::new).collect();
     let expanded = expand_selection(&selected)?;
     let paths: Vec<&Path> = expanded.iter().map(PathBuf::as_path).collect();
-    let mut report = scan_paths_with_tools(
+    let mut report = scan_paths_cancellable(
         &paths,
         Budget::default(),
         isolation,
         &engines,
         tools.as_ref(),
-    );
+        cancel,
+    )
+    .map_err(|c| c.to_string())?;
     report.scan_id = scan_id.to_string();
     Ok(report)
 }
@@ -98,6 +103,35 @@ pub fn desktop_analysis(report: ScanReport) -> DesktopAnalysis {
     }
 }
 
+/// Uma análise por vez na janela (AR-02): a segunda é recusada em vez de enfileirada.
+static RUNNING: AtomicBool = AtomicBool::new(false);
+/// Pedido de cancelamento da análise em andamento.
+static CANCEL: AtomicBool = AtomicBool::new(false);
+
+/// Libera a vaga ao terminar, mesmo se a análise falhar ou entrar em pânico.
+struct Slot;
+impl Drop for Slot {
+    fn drop(&mut self) {
+        RUNNING.store(false, Ordering::SeqCst);
+    }
+}
+
+/// Ocupa a vaga de análise; `None` se já houver uma em andamento.
+pub fn take_slot() -> Option<impl Drop> {
+    RUNNING
+        .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+        .ok()
+        .map(|_| {
+            CANCEL.store(false, Ordering::SeqCst);
+            Slot
+        })
+}
+
+#[tauri::command]
+pub fn scan_cancel() {
+    CANCEL.store(true, Ordering::SeqCst);
+}
+
 #[tauri::command]
 pub async fn scan_files(
     paths: Vec<String>,
@@ -108,13 +142,16 @@ pub async fn scan_files(
     let profile = profile.unwrap_or_else(|| "rapido".into());
     // A análise bloqueia por arquivo: fica fora da thread da interface.
     tauri::async_runtime::spawn_blocking(move || {
+        let _slot = take_slot().ok_or("já existe uma análise em andamento")?;
         let models = cerberus::models::default_root().ok();
+        // Cancelada, a análise volta como erro e não chega ao histórico.
         let report = scan(
             &paths,
             &Isolation::Worker(worker),
             &scan_id,
             &profile,
             models.as_deref(),
+            &CANCEL,
         )?;
         if let Ok(db) = history_path() {
             record(&db, &report);

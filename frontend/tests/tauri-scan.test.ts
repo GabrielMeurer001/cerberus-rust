@@ -4,6 +4,9 @@ import cliReport from './fixtures/cli-report.json'
 // O comando do núcleo é simulado devolvendo um relatório real da CLI 0.7.0 (paridade de contrato).
 // Como o núcleo, devolve o relatório com o ID que a janela enviou.
 const graph = { nodes: [{ id: 'subject:s1', subjectId: 's1', kind: 'file', label: 'mod.rar' }], relations: [] }
+// Análise retida até o pedido de cancelamento, como o núcleo faz entre arquivos.
+const held: { release?: () => void } = {}
+let holdNextScan = false
 const saved = { ...JSON.parse(JSON.stringify(cliReport)), scan_id: 'scan-9-9', started_unix_ms: 1 }
 vi.mock('@tauri-apps/api/core', () => ({
   invoke: vi.fn(async (cmd: string, args: { scanId: string }) => {
@@ -13,6 +16,12 @@ vi.mock('@tauri-apps/api/core', () => ({
     if (cmd === 'history_export') return args.scanId === 'scan-9-9' ? saved : null
     if (cmd === 'history_find_hash') return []
     if (cmd === 'history_clear') return 1
+    if (cmd === 'scan_cancel') { held.release?.(); return null }
+    if (cmd === 'scan_files' && holdNextScan) {
+      holdNextScan = false
+      await new Promise<void>(resolve => { held.release = resolve })
+      throw 'análise cancelada a pedido do usuário'
+    }
     if (cmd === 'history_show') return args.scanId === 'scan-9-9' ? { report: saved, graph: { ...graph, version: 1, scan_id: saved.scan_id, snapshot: true, seq: 1, watermark: 1 } } : null
     return { report: { ...JSON.parse(JSON.stringify(cliReport)), scan_id: args.scanId }, graph: { ...graph, version: 1, scan_id: args.scanId, snapshot: true, seq: 1, watermark: 1 } }
   }),
@@ -38,7 +47,8 @@ describe('porta do aplicativo desktop', () => {
     const history = await port.list()
     expect(history.map(h => h.session.id)).toEqual([session.id, 'scan-9-9'])
     expect(history[0].count).toBe(cliReport.subjects.length)
-    await expect(port.cancel()).rejects.toThrow('Cancelar')
+    // Cancelar uma análise já terminada não faz nada (e não incomoda o núcleo).
+    await expect(port.cancel(session.id)).resolves.toBeUndefined()
   })
 
   it('reabre análises do histórico local depois de fechar a janela', async () => {
@@ -72,5 +82,21 @@ describe('porta do aplicativo desktop', () => {
     await expect(port.findHash(' ' + 'a'.repeat(64) + ' ')).resolves.toEqual([])
     expect(mockInvoke.mock.calls.find(([cmd]) => cmd === 'history_find_hash')?.[1]).toEqual({ sha256: 'a'.repeat(64) })
     await vi.waitFor(async () => expect(await port.clearHistory()).toBe(1))
+  })
+  it('cancelar pede ao núcleo e a sessão termina como cancelada', async () => {
+    const port = new TauriScanPort()
+    holdNextScan = true
+    const session = await port.start(['C:/mods/grande.zip'])
+    await vi.waitFor(() => expect(held.release).toBeTypeOf('function'))
+    await port.cancel(session.id)
+    await vi.waitFor(async () => expect((await port.snapshot(session.id)).session.state).toBe('cancelled'))
+    const done = await port.snapshot(session.id)
+    expect(done.events.at(-1)?.title).toBe('Análise cancelada')
+    await expect(port.result(session.id)).rejects.toThrow('cancelada')
+    // cancelar-sem-analise: pedido para sessão que não está rodando não chama o núcleo.
+    const { invoke } = await import('@tauri-apps/api/core')
+    vi.mocked(invoke).mockClear()
+    await port.cancel(session.id)
+    expect(vi.mocked(invoke).mock.calls.some(([c]) => c === 'scan_cancel')).toBe(false)
   })
 })

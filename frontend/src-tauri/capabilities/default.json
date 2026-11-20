@@ -17,6 +17,7 @@
     "allow-knowledge-list",
     "allow-knowledge-ask",
     "allow-scan-options",
+    "allow-scan-cancel",
     "allow-sentinel-snapshot",
     "allow-sentinel-case",
     "allow-sentinel-list",
