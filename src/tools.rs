@@ -384,6 +384,8 @@ pub fn die_findings(
 ) -> (StageRecord, Vec<Evidence>) {
     let run = run(spec, root, bytes);
     let stage = |status, detail| StageRecord {
+        tool_version: Some(spec.version.clone()),
+        duration_ms: Some(run.duration_ms),
         stage: spec.tool_id.clone(),
         status,
         detail,

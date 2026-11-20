@@ -5,7 +5,7 @@ use cerberus::domain::budget::Budget;
 use cerberus::domain::contract::ScanReport;
 use cerberus::eval::{self, Label};
 use cerberus::history::{self, Recorded};
-use cerberus::scan::{Engines, Isolation, ToolSet, load_engines, scan_paths_with_tools};
+use cerberus::scan::{Engines, Isolation, load_engines, scan_paths_with_tools};
 use cerberus::sentinel;
 use cerberus::store::backup;
 use cerberus::store::ledger::LedgerDb;
@@ -25,6 +25,8 @@ const USAGE: &str = "uso:
   cerberus eval import <banco-de-engenharia.sqlite> <rodada.json>...   (separado do histórico)
   cerberus corpus init <pasta> [--label benign|malicious|synthetic] [--origin <texto>] [--out <manifesto.json>] [--depth <n>]
       (padrão: benign, corpus/local/manifest.json)
+  cerberus models install <manifest.json>   (confere o SHA-256 do booster; um modelo por domínio)
+  cerberus models list
   cerberus tools list
   cerberus tools install <ferramenta> <pacote-oficial.zip>   (confere o SHA-256 do manifesto)
   cerberus sentinel snapshot [--db <sentinel.sqlite>]
@@ -146,35 +148,11 @@ fn main() -> ExitCode {
                     .iter()
                     .flat_map(|v| v.split(','))
                     .collect();
-                let manifest = cerberus::tools::manifest();
-                if let Some(bad) = chosen
-                    .iter()
-                    .find(|id| !manifest.iter().any(|t| t.tool_id == **id))
-                {
-                    return Err(format!("ferramenta fora do manifesto: {bad}"));
-                }
                 let profile = values(&options, "--profile")
                     .last()
                     .copied()
                     .unwrap_or("rapido");
-                if !chosen.is_empty() && profile != "personalizado" {
-                    return Err("--tools só vale com --profile personalizado".to_string());
-                }
-                let tools = match profile {
-                    "rapido" => None,
-                    "inteligente" | "completo" | "personalizado" => Some(ToolSet {
-                        root: cerberus::tools::default_root()?,
-                        specs: manifest
-                            .into_iter()
-                            .filter(|t| {
-                                profile != "personalizado" || chosen.contains(&t.tool_id.as_str())
-                            })
-                            .collect(),
-                        smart: profile == "inteligente",
-                        max_routed: cerberus::scan::MAX_ROUTED_PER_SCAN,
-                    }),
-                    other => return Err(format!("perfil desconhecido: {other}")),
-                };
+                let tools = cerberus::scan::tool_set_for(profile, &chosen)?;
                 let report = scan_paths_with_tools(
                     &paths,
                     Budget::default(),
@@ -204,6 +182,36 @@ fn main() -> ExitCode {
                             eprintln!("já estava no histórico: {}", report.scan_id)
                         }
                         Err(e) => return fail(&format!("histórico: {e}")),
+                    }
+                    ExitCode::SUCCESS
+                }
+                Err(e) => fail(&e),
+            }
+        }
+        ["models", "install", manifest] => {
+            let done = cerberus::models::default_root()
+                .and_then(|root| cerberus::models::install(Path::new(manifest), &root));
+            match done {
+                Ok(dir) => {
+                    println!("instalado em {}", dir.display());
+                    ExitCode::SUCCESS
+                }
+                Err(e) => fail(&e),
+            }
+        }
+        ["models", "list"] => {
+            let loaded = cerberus::models::default_root()
+                .and_then(|root| cerberus::models::installed(&root));
+            match loaded {
+                Ok(model) => {
+                    for (domain, id) in model.map(|m| m.boosters()).unwrap_or_default() {
+                        let effect =
+                            if cerberus::domain::policy::VALIDATED_ML.contains(&id.as_str()) {
+                                "decide até suspeito em DLL .NET"
+                            } else {
+                                "shadow"
+                            };
+                        println!("{domain}	{id}	{effect}");
                     }
                     ExitCode::SUCCESS
                 }

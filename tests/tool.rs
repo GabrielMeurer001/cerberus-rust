@@ -360,6 +360,7 @@ fn t_tool_03_perfil_completo_registra_estagio_sem_mudar_avaliacao() {
     let refs: Vec<&Path> = paths.iter().map(PathBuf::as_path).collect();
     let worker = Isolation::Worker(PathBuf::from(env!("CARGO_BIN_EXE_cerberus")));
     let tools = ToolSet {
+        profile: "personalizado",
         root: root.clone(),
         specs: vec![spec("die", &["eco", "{input}"], &hash)],
         smart: false,
@@ -453,6 +454,7 @@ fn t_tool_04_perfil_inteligente_so_aprofunda_com_gatilho_e_teto() {
     let refs: Vec<&Path> = paths.iter().map(PathBuf::as_path).collect();
     let worker = Isolation::Worker(PathBuf::from(env!("CARGO_BIN_EXE_cerberus")));
     let tools = ToolSet {
+        profile: "personalizado",
         root: root.clone(),
         specs: vec![spec("die", &["eco", "{input}"], &hash)],
         smart: true,

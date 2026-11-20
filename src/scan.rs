@@ -45,6 +45,8 @@ pub struct Engines {
 /// Ferramentas externas pedidas pelos perfis inteligente, completo e personalizado (ADR-016,
 /// ADR-018). O perfil rápido não monta um `ToolSet`.
 pub struct ToolSet {
+    /// Perfil que montou o conjunto (`inteligente`, `completo` ou `personalizado`); vai no relatório.
+    pub profile: &'static str,
     /// Pasta onde o usuário instalou as ferramentas.
     pub root: PathBuf,
     pub specs: Vec<crate::tools::ToolSpec>,
@@ -58,6 +60,41 @@ pub struct ToolSet {
 /// Teto padrão do perfil inteligente.
 /// shortcut: valor fixo provisório, medir a taxa de escalonamento nos corpora.
 pub const MAX_ROUTED_PER_SCAN: usize = 100;
+
+/// Perfis aceitos pela CLI e pelo desktop (ADR-018). `rapido` é o padrão.
+pub const PROFILES: [&str; 4] = ["rapido", "inteligente", "completo", "personalizado"];
+
+/// Monta as ferramentas de um perfil. Única tradução perfil → ferramentas, usada pela CLI e pelo
+/// desktop: `rapido` não monta nada; `--tools` (em `chosen`) só vale com `personalizado` e só
+/// com ids do manifesto embutido.
+pub fn tool_set_for(profile: &str, chosen: &[&str]) -> Result<Option<ToolSet>, String> {
+    let manifest = crate::tools::manifest();
+    if let Some(bad) = chosen
+        .iter()
+        .find(|id| !manifest.iter().any(|t| t.tool_id == **id))
+    {
+        return Err(format!("ferramenta fora do manifesto: {bad}"));
+    }
+    let Some(profile) = PROFILES.into_iter().find(|p| *p == profile) else {
+        return Err(format!("perfil desconhecido: {profile}"));
+    };
+    if !chosen.is_empty() && profile != "personalizado" {
+        return Err("--tools só vale com --profile personalizado".to_string());
+    }
+    if profile == "rapido" {
+        return Ok(None);
+    }
+    Ok(Some(ToolSet {
+        profile,
+        root: crate::tools::default_root()?,
+        specs: manifest
+            .into_iter()
+            .filter(|t| profile != "personalizado" || chosen.contains(&t.tool_id.as_str()))
+            .collect(),
+        smart: profile == "inteligente",
+        max_routed: MAX_ROUTED_PER_SCAN,
+    }))
+}
 
 /// Maior lista de hashes aceita; acima disso a configuração é recusada.
 const MAX_HASH_LIST_BYTES: u64 = 512 * 1024 * 1024;
@@ -256,6 +293,7 @@ pub fn scan_paths_with_tools(
     propagate_to_containers(&out.subjects, &mut findings);
     ScanReport {
         schema_version: SCHEMA_VERSION.to_string(),
+        profile: Some(tools.map_or("rapido", |t| t.profile).to_string()),
         scan_id: format!("scan-{started}"),
         tool_version: TOOL_VERSION.to_string(),
         policy_version: POLICY_VERSION.to_string(),
@@ -551,6 +589,8 @@ fn run_tools(
 
 fn stage(name: &str, status: StageStatus, detail: Option<&str>) -> StageRecord {
     StageRecord {
+        tool_version: None,
+        duration_ms: None,
         stage: name.to_string(),
         status,
         detail: detail.map(str::to_string),

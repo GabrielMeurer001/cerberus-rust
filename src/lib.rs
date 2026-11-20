@@ -7,6 +7,8 @@ pub mod engines;
 pub mod eval;
 /// Histórico de análises: casos de uso sobre a porta `domain::history` (F3).
 pub mod history;
+/// Modelos de ML instalados pelo usuário, fora do pacote (ADR-015).
+pub mod models;
 pub mod parsers;
 /// Extração de RAR com o UnRAR numa pasta de rascunho (ADR-013).
 pub mod rar;

@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 /// Versão do esquema do relatório. Mudança de major exige suporte explícito ou erro recuperável.
-pub const SCHEMA_VERSION: &str = "0.10.0";
+pub const SCHEMA_VERSION: &str = "0.11.0";
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -119,6 +119,12 @@ pub struct StageRecord {
     /// Motivo legível do estado; texto do núcleo, nunca do arquivo analisado.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub detail: Option<String>,
+    /// Versão da ferramenta externa que produziu a etapa (ADR-017), desde 0.11.0.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tool_version: Option<String>,
+    /// Duração da etapa em milissegundos (ADR-017), desde 0.11.0.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duration_ms: Option<u64>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -266,6 +272,10 @@ pub struct Finding {
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct ScanReport {
     pub schema_version: String,
+    /// Perfil da análise (`rapido`, `inteligente`, `completo`, `personalizado`; ADR-018), desde
+    /// 0.11.0. Ausente em relatórios anteriores.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile: Option<String>,
     pub scan_id: String,
     pub tool_version: String,
     pub policy_version: String,

@@ -258,6 +258,14 @@ impl Model {
         Ok(self)
     }
 
+    /// `(domínio, engine_id)` de cada booster, na ordem de carga.
+    pub fn boosters(&self) -> Vec<(String, String)> {
+        self.boosters
+            .iter()
+            .map(|b| (format!("{:?}", b.domain).to_lowercase(), b.id.clone()))
+            .collect()
+    }
+
     /// `lightgbm:<nome>@<12 hex do SHA-256 do modelo>` do primeiro booster.
     pub fn engine_id(&self) -> &str {
         &self.boosters[0].id

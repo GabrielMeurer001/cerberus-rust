@@ -15,7 +15,7 @@ updated: 2026-11-20
 Caixas marcadas indicam entregas ou verificações com evidência registrada, dentro do escopo indicado. Caixas abertas mostram trabalho pendente, planejado ou bloqueado. Os gates oficiais e suas condições ficam nos [critérios de aceite](../06-Qualidade/Criterios-de-Aceite.md).
 
 > [!NOTE] Alterações locais em andamento no workspace
-> Há modificações ainda não commitadas na árvore de trabalho atualizando o esquema para `0.10.0` ([Contratos](../03-Arquitetura/Contratos.md)), a política para `0.7.0` (`src/domain/contract.rs`, `src/domain/policy.rs`, `src/engines/ml.rs`) e o catálogo (`T-POL-05`, `T-INF-06`), promovendo o booster `.NET` validado no `GAME-01` para decidir até `Suspicious` exclusivamente em DLLs `.NET` (nos demais casos e domínios, o ML segue em *shadow mode*).
+> Esquema `0.11.0` ([Contratos](../03-Arquitetura/Contratos.md)): o relatório traz o perfil e as etapas de ferramenta trazem versão e duração. Política `0.7.0`: só o booster `.NET` validado no `GAME-01` decide, e só até `Suspicious` em DLL `.NET`; o resto do ML segue em *shadow mode*. Modelos entram no computador por `cerberus models install` (`T-CLI-06`), fora do pacote da release.
 
 ## Visão consolidada dos planos
 

@@ -614,3 +614,111 @@ fn t_cli_05_historico_pela_cli() {
         "T-CLI-05/banco-alheio-no-scan: sem relatório"
     );
 }
+
+#[test]
+fn t_cli_06_perfis_e_modelos_instalados() {
+    let dir = workdir("t-cli-06");
+    let _ = std::fs::remove_dir_all(&dir);
+    let local = dir.join("local");
+    std::fs::create_dir_all(&local).unwrap();
+    let run = |args: &[&str]| -> (Option<i32>, String, String) {
+        let out = Command::new(env!("CARGO_BIN_EXE_cerberus"))
+            .args(args)
+            .env("LOCALAPPDATA", &local)
+            .output()
+            .unwrap();
+        (
+            out.status.code(),
+            String::from_utf8_lossy(&out.stdout).into_owned(),
+            String::from_utf8_lossy(&out.stderr).into_owned(),
+        )
+    };
+    let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/ml");
+    let copy_to = |name: &str| -> PathBuf {
+        let d = dir.join(name);
+        std::fs::create_dir_all(&d).unwrap();
+        for f in ["modelo.json", "modelo.txt"] {
+            std::fs::copy(fixture.join(f), d.join(f)).unwrap();
+        }
+        d.join("modelo.json")
+    };
+
+    // instala-e-lista: o modelo sintético vai para LOCALAPPDATA e aparece em shadow.
+    let manifest = copy_to("sintetico");
+    let (code, _, err) = run(&["models", "install", manifest.to_str().unwrap()]);
+    assert_eq!(code, Some(0), "T-CLI-06/instala: {err}");
+    let installed = local.join("Cerberus").join("models").join("sintetico");
+    assert!(
+        installed.join("manifest.json").is_file(),
+        "T-CLI-06/instala-copia"
+    );
+    let (code, out, _) = run(&["models", "list"]);
+    assert_eq!(code, Some(0), "T-CLI-06/lista");
+    assert!(
+        out.contains("pe64\tlightgbm:fixture-sintetica@") && out.contains("shadow"),
+        "T-CLI-06/lista-shadow: {out}"
+    );
+
+    // ja-instalado e dominio-repetido: nunca sobrescreve nem carrega dois boosters do domínio.
+    let (code, _, _) = run(&["models", "install", manifest.to_str().unwrap()]);
+    assert_eq!(code, Some(2), "T-CLI-06/ja-instalado");
+    let other = copy_to("outro");
+    let (code, _, err) = run(&["models", "install", other.to_str().unwrap()]);
+    assert_eq!(code, Some(2), "T-CLI-06/dominio-repetido");
+    assert!(
+        err.contains("domínio"),
+        "T-CLI-06/dominio-repetido-motivo: {err}"
+    );
+
+    // booster-adulterado e booster-fora-da-pasta: recusados antes de copiar.
+    let tampered = copy_to("adulterado");
+    std::fs::write(tampered.with_file_name("modelo.txt"), b"tree\n").unwrap();
+    let (code, _, _) = run(&["models", "install", tampered.to_str().unwrap()]);
+    assert_eq!(code, Some(2), "T-CLI-06/booster-adulterado");
+    let escape = copy_to("fuga");
+    let text = std::fs::read_to_string(&escape)
+        .unwrap()
+        .replace("\"modelo.txt\"", "\"..\\sintetico\\modelo.txt\"");
+    std::fs::write(&escape, text).unwrap();
+    let (code, _, _) = run(&["models", "install", escape.to_str().unwrap()]);
+    assert_eq!(code, Some(2), "T-CLI-06/booster-fora-da-pasta");
+    assert!(
+        !local.join("Cerberus/models/fuga").exists()
+            && !local.join("Cerberus/models/adulterado").exists(),
+        "T-CLI-06/recusado-sem-rastro"
+    );
+
+    // instalado-adulterado: a lista falha em vez de carregar só parte.
+    std::fs::write(installed.join("modelo.txt"), b"tree\n").unwrap();
+    let (code, _, _) = run(&["models", "list"]);
+    assert_eq!(code, Some(2), "T-CLI-06/instalado-adulterado");
+
+    // perfis: relatório traz o perfil; combinações inválidas recusadas.
+    let sample = dir.join("amostra.txt");
+    std::fs::write(&sample, b"texto inerte").unwrap();
+    let (code, out, _) = run(&["scan", sample.to_str().unwrap()]);
+    assert_eq!(code, Some(0), "T-CLI-06/perfil-padrao");
+    let report = ScanReport::from_json(&out).unwrap();
+    assert_eq!(
+        report.profile.as_deref(),
+        Some("rapido"),
+        "T-CLI-06/perfil-no-relatorio"
+    );
+    for (case, args) in [
+        ("perfil-desconhecido", vec!["--profile", "turbo"]),
+        (
+            "tools-sem-personalizado",
+            vec!["--profile", "completo", "--tools", "die"],
+        ),
+        (
+            "tools-fora-do-manifesto",
+            vec!["--profile", "personalizado", "--tools", "nao-existe"],
+        ),
+    ] {
+        let mut full = vec!["scan"];
+        full.extend(args);
+        full.push(sample.to_str().unwrap());
+        let (code, _, _) = run(&full);
+        assert_eq!(code, Some(2), "T-CLI-06/{case}");
+    }
+}

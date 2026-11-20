@@ -249,6 +249,8 @@ pub fn collect_processes(
             return (
                 processes,
                 StageRecord {
+                    tool_version: None,
+                    duration_ms: None,
                     stage: "process_snapshot".into(),
                     status: StageStatus::Failed,
                     detail: Some("kernel32.dll indisponível".into()),
@@ -275,6 +277,8 @@ pub fn collect_processes(
             return (
                 processes,
                 StageRecord {
+                    tool_version: None,
+                    duration_ms: None,
                     stage: "process_snapshot".into(),
                     status: StageStatus::Failed,
                     detail: Some("APIs Toolhelp32 ausentes em kernel32.dll".into()),
@@ -292,6 +296,8 @@ pub fn collect_processes(
             return (
                 processes,
                 StageRecord {
+                    tool_version: None,
+                    duration_ms: None,
                     stage: "process_snapshot".into(),
                     status: StageStatus::Failed,
                     detail: Some(detail),
@@ -473,6 +479,8 @@ pub fn collect_processes(
     link_process_tree(&mut processes);
     let total = processes.len();
     let stage = StageRecord {
+        tool_version: None,
+        duration_ms: None,
         stage: "process_snapshot".into(),
         status: StageStatus::Completed,
         detail: Some(format!("{total} processos enumerados via Toolhelp32")),
@@ -488,6 +496,8 @@ pub fn collect_processes(
     (
         Vec::new(),
         StageRecord {
+            tool_version: None,
+            duration_ms: None,
             stage: "process_snapshot".into(),
             status: StageStatus::Unavailable,
             detail: Some("coleta Win32 disponível apenas no Windows".into()),
@@ -529,6 +539,8 @@ pub fn collect_services() -> (Vec<ServiceRecord>, StageRecord, Vec<String>) {
             return (
                 services,
                 StageRecord {
+                    tool_version: None,
+                    duration_ms: None,
                     stage: "service_inventory".into(),
                     status: StageStatus::Unavailable,
                     detail: Some("advapi32.dll indisponível".into()),
@@ -544,6 +556,8 @@ pub fn collect_services() -> (Vec<ServiceRecord>, StageRecord, Vec<String>) {
             return (
                 services,
                 StageRecord {
+                    tool_version: None,
+                    duration_ms: None,
                     stage: "service_inventory".into(),
                     status: StageStatus::Unavailable,
                     detail: Some("APIs SCM indisponíveis em advapi32.dll".into()),
@@ -564,6 +578,8 @@ pub fn collect_services() -> (Vec<ServiceRecord>, StageRecord, Vec<String>) {
             return (
                 services,
                 StageRecord {
+                    tool_version: None,
+                    duration_ms: None,
                     stage: "service_inventory".into(),
                     status: StageStatus::Unavailable,
                     detail: Some(detail),
@@ -603,6 +619,8 @@ pub fn collect_services() -> (Vec<ServiceRecord>, StageRecord, Vec<String>) {
             return (
                 services,
                 StageRecord {
+                    tool_version: None,
+                    duration_ms: None,
                     stage: "service_inventory".into(),
                     status,
                     detail: Some(detail),
@@ -634,6 +652,8 @@ pub fn collect_services() -> (Vec<ServiceRecord>, StageRecord, Vec<String>) {
             return (
                 services,
                 StageRecord {
+                    tool_version: None,
+                    duration_ms: None,
                     stage: "service_inventory".into(),
                     status: StageStatus::Failed,
                     detail: Some(detail),
@@ -679,6 +699,8 @@ pub fn collect_services() -> (Vec<ServiceRecord>, StageRecord, Vec<String>) {
     (
         services,
         StageRecord {
+            tool_version: None,
+            duration_ms: None,
             stage: "service_inventory".into(),
             status: StageStatus::Completed,
             detail: Some(format!("{total} serviços Win32 enumerados")),
@@ -706,6 +728,8 @@ pub fn collect_services() -> (Vec<ServiceRecord>, StageRecord, Vec<String>) {
     (
         Vec::new(),
         StageRecord {
+            tool_version: None,
+            duration_ms: None,
             stage: "service_inventory".into(),
             status: StageStatus::Unavailable,
             detail: Some("inventário de serviços disponível apenas no Windows".into()),

@@ -23,6 +23,7 @@ fn subject(id: &str, status: ReadStatus, sha: Option<&str>) -> Subject {
 fn report(subjects: Vec<Subject>, evidence: Vec<Evidence>) -> ScanReport {
     ScanReport {
         schema_version: SCHEMA_VERSION.into(),
+        profile: None,
         scan_id: "scan-teste".into(),
         tool_version: "0.0.0".into(),
         policy_version: "0.0.0".into(),
@@ -79,11 +80,15 @@ fn t_ctr_01_round_trip_preserva_campos() {
     });
     with_pe.stages = vec![
         StageRecord {
+            tool_version: None,
+            duration_ms: None,
             stage: "ml".into(),
             status: StageStatus::NotApplicable,
             detail: Some("fora do domínio".into()),
         },
         StageRecord {
+            tool_version: None,
+            duration_ms: None,
             stage: "signature".into(),
             status: StageStatus::Completed,
             detail: None,
@@ -103,6 +108,19 @@ fn t_ctr_01_round_trip_preserva_campos() {
             "campos-opcionais-nulos",
             report(vec![subject("s0", ReadStatus::IoError, None)], vec![]),
         ),
+        ("perfil-e-etapa-de-ferramenta", {
+            let mut s = subject("s0", ReadStatus::Complete, Some("ab"));
+            s.stages = vec![StageRecord {
+                stage: "die".into(),
+                status: StageStatus::Completed,
+                detail: Some("1 detecção".into()),
+                tool_version: Some("4.0.0".into()),
+                duration_ms: Some(1100),
+            }];
+            let mut r = report(vec![s], vec![]);
+            r.profile = Some("completo".into());
+            r
+        }),
     ];
     for (name, original) in cases {
         let back = ScanReport::from_json(&original.to_json())
@@ -121,9 +139,21 @@ fn t_ctr_02_versao_major_incompativel_recusada() {
         .to_json()
         .replace(SCHEMA_VERSION, "0.1.0");
     assert!(!older_minor.contains("\"pe\":"));
-    let cases: [(&str, &str, bool); 4] = [
+    // Relatório 0.10.0: sem `profile` e com etapa sem `tool_version`/`duration_ms`.
+    let v010 = r#"{"schema_version":"0.10.0","scan_id":"x","tool_version":"0","policy_version":"0",
+        "started_unix_ms":1,"duration_ms":0,"subjects":[{"subject_id":"s0","parent_id":null,
+        "locator":"a","size":null,"sha256":null,"format":"pe","read_status":"complete",
+        "bytes_read":0,"gaps":[],"stages":[{"stage":"die","status":"completed"}]}],
+        "evidence":[],"findings":[]}"#;
+    assert_eq!(
+        ScanReport::from_json(v010).ok().map(|r| r.profile),
+        Some(None),
+        "T-CTR-02/minor-0-10-perfil-ausente"
+    );
+    let cases: [(&str, &str, bool); 5] = [
         ("minor-mais-novo-aceito", &minor_newer, true),
         ("minor-anterior-sem-campo-pe", &older_minor, true),
+        ("minor-0-10-sem-perfil-nem-versao-de-etapa", &v010, true),
         ("major-diferente", &major_newer, false),
         ("sem-schema-version", "{\"scan_id\":\"x\"}", false),
     ];

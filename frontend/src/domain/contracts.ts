@@ -1,4 +1,4 @@
-export const REPORT_VERSION = '0.9.0'
+export const REPORT_VERSION = '0.11.0'
 export const STREAM_VERSION = 1
 
 export const assessmentLabels = {
@@ -71,6 +71,10 @@ export interface StageRecord {
   stage: string
   status: StageStatus
   detail?: string
+  /** Versão da ferramenta externa (desde 0.11.0). */
+  tool_version?: string
+  /** Duração da etapa em ms (desde 0.11.0). */
+  duration_ms?: number
 }
 
 export interface PeSection {
@@ -134,8 +138,15 @@ export interface Finding {
   reason: string
 }
 
+export type Profile = 'rapido' | 'inteligente' | 'completo' | 'personalizado'
+export const profileLabels: Record<Profile, string> = {
+  rapido: 'Rápido', inteligente: 'Inteligente', completo: 'Completo', personalizado: 'Personalizado',
+}
+
 export interface ScanReport {
   schema_version: string
+  /** Perfil da análise (desde 0.11.0); ausente em relatórios anteriores. */
+  profile?: Profile
   scan_id: string
   tool_version: string
   policy_version: string
@@ -173,7 +184,8 @@ const isPe = (value: unknown): value is PeInfo =>
   optional(value.has_rich_header, isFlag) && optional(value.resource_types, isCount) &&
   optional(value.anomalies, (v): v is PeAnomaly[] => isList(v, isAnomaly))
 const isStage = (value: unknown): value is StageRecord =>
-  isRecord(value) && isText(value.stage) && isKey(value.status, stageStatusLabels) && optional(value.detail, isText)
+  isRecord(value) && isText(value.stage) && isKey(value.status, stageStatusLabels) && optional(value.detail, isText) &&
+  optional(value.tool_version, isText) && optional(value.duration_ms, isCount)
 const isSubject = (value: unknown): value is Subject =>
   isRecord(value) && isText(value.subject_id) && (isText(value.parent_id) || value.parent_id === null) &&
   isText(value.locator) && (isCount(value.size) || value.size === null) &&
@@ -197,13 +209,13 @@ export function adaptReport(value: unknown): ScanReport {
   if (value.schema_version.split('.')[0] !== REPORT_VERSION.split('.')[0]) {
     throw new Error('A versão do relatório é incompatível com esta interface.')
   }
-  const { schema_version, scan_id, tool_version, policy_version, started_unix_ms, duration_ms, subjects, evidence, findings } = value
-  if (!isText(scan_id) || !isText(tool_version) || !isText(policy_version) ||
+  const { schema_version, profile, scan_id, tool_version, policy_version, started_unix_ms, duration_ms, subjects, evidence, findings } = value
+  if (!optional(profile, (v): v is Profile => isKey(v, profileLabels)) || !isText(scan_id) || !isText(tool_version) || !isText(policy_version) ||
     !isCount(started_unix_ms) || !isCount(duration_ms) || !isList(subjects, isSubject) ||
     !isList(evidence, isEvidence) || !isList(findings, isFinding)) {
     throw new Error('O relatório está incompleto ou contém campos inválidos.')
   }
-  return { schema_version, scan_id, tool_version, policy_version, started_unix_ms, duration_ms, subjects, evidence, findings }
+  return { schema_version, ...(profile === undefined ? {} : { profile }), scan_id, tool_version, policy_version, started_unix_ms, duration_ms, subjects, evidence, findings }
 }
 
 export type NodeKind = 'file' | 'object' | 'evidence' | 'finding'

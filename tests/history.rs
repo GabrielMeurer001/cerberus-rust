@@ -27,6 +27,7 @@ fn subject(id: &str, parent: Option<&str>, sha: &str) -> Subject {
 fn report(scan_id: &str, started: u64, inner: &str, assessment: Assessment) -> ScanReport {
     ScanReport {
         schema_version: SCHEMA_VERSION.into(),
+        profile: None,
         scan_id: scan_id.into(),
         tool_version: "0.1.0".into(),
         policy_version: "0.3.0".into(),

@@ -92,6 +92,7 @@ fn report(rng: &mut Rng, i: u64) -> ScanReport {
     }];
     ScanReport {
         schema_version: SCHEMA_VERSION.into(),
+        profile: None,
         scan_id: format!("scan-{i:08}"),
         tool_version: "bench".into(),
         policy_version: "0.3.0".into(),

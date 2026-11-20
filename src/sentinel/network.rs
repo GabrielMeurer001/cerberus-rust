@@ -163,6 +163,8 @@ pub fn collect_network_flows(
             return (
                 flows,
                 StageRecord {
+                    tool_version: None,
+                    duration_ms: None,
                     stage: "network_snapshot".into(),
                     status: StageStatus::Unavailable,
                     detail: Some(e),
@@ -314,6 +316,8 @@ pub fn collect_network_flows(
         StageStatus::Completed
     };
     let stage = StageRecord {
+        tool_version: None,
+        duration_ms: None,
         stage: "network_snapshot".into(),
         status,
         detail: Some(format!(
@@ -384,6 +388,8 @@ pub fn collect_network_flows(
     (
         Vec::new(),
         StageRecord {
+            tool_version: None,
+            duration_ms: None,
             stage: "network_snapshot".into(),
             status: StageStatus::Unavailable,
             detail: Some("coleta TCP/UDP disponível apenas no Windows".into()),
