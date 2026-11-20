@@ -154,6 +154,37 @@ Os outros 12 FP são os da rodada 1: os seis PE64 do Heroic e do RivaTuner (tabe
 
 **Risco de superajuste.** Nenhum limiar, regra ou exceção foi ajustado depois de ver estes FPs. Qualquer tratamento futuro dessas classes (PyInstaller, *stubs*, builds de Debug) precisa ser validado numa coleta nova, não nesta.
 
+### Sensibilidade · 2026-11-20 · OSS-01
+
+Análise sem novo dado, treino nem repontuação, sobre o `game01_eval.json` das rodadas 1 e 2 ([OSS-01](../02-Pesquisa/OSS-01-Pesquisa-Comparativa.md), OP-011). O gate continua o mesmo; os números abaixo mostram o quanto ele depende da unidade de independência.
+
+**Por autor.** O critério conta grupos de produto e versão. Pacotes de um mesmo autor tendem a compartilhar toolchain e código. Sem FP, o limite unilateral de 95% (Clopper-Pearson) por autor fica assim:
+
+| Estrato | Grupos | Limite por grupo | Autores | Limite por autor |
+| --- | ---: | ---: | ---: | ---: |
+| Mods .NET | 3.175 | 0,094% | 2.409 | 0,124% |
+| Windows (soma) | 13.421 | 0,022% | 18 | 15,3% |
+| Windows .NET | 966 | 0,31% | 8 | 31,2% |
+
+O PASS dos mods .NET vale pelo critério. Por autor, o limite passa de 0,1%, porque 2.409 autores ficam abaixo dos 2.995 que o alvo exige. No `C:\Windows` o "autor" é o diretório de primeiro nível e quase tudo é Microsoft. Isso confirma que o limite por grupo do Windows é otimista e que o número de referência ali é o por arquivo.
+
+**Fornecedor ausente.** Os modelos foram treinados no EMBER2024, e todo hash presente em algum zip do EMBER2024 sai antes de pontuar. Nenhum fornecedor do GAME-01 entrou no treino como tal, então a avaliação já é de fornecedor ausente. Falta só a versão por autor, acima.
+
+**Atalho por tipo de PE.** Recorte por domínio e extensão (`tools/ml/sensibilidade_game01.py`):
+
+| Recorte | Arquivos | FP | Limite por arquivo | Grupos | FP grupos | Limite por grupo |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| DLL .NET | 26.487 | 0 | 0,011% | 4.112 | 0 | 0,073% |
+| EXE .NET | 624 | 1 | 0,76% | 106 | 1 | 4,4% |
+| DLL PE32 nativa | 8.044 | 0 | 0,037% | 2.887 | 0 | 0,10% |
+| EXE PE32 nativo | 1.323 | 5 | 0,79% | 450 | 3 | 1,7% |
+| DLL PE64 nativa | 17.281 | 1 | 0,027% | 5.239 | 1 | 0,091% |
+| EXE PE64 nativo | 3.688 | 6 | 0,32% | 1.171 | 2 | 0,54% |
+
+Doze dos 13 FPs são executáveis: 0,213% de 5.635 EXE contra 0,0019% de 51.812 DLL (Fisher unilateral, p ≈ 9×10⁻¹²). A única DLL é o template de Debug vazio do `BuyableShotgun0.dll`. O recorte "só DLL .NET" da decisão do dono fica do lado certo dessa diferença. Qualquer promoção futura de executáveis precisa de avaliação própria. A contagem de 4.112 grupos aqui difere em 1 dos 4.113 citados acima porque a extensão vem do nome do membro; a diferença não muda o limite na precisão reportada.
+
+**Pareado (McNemar).** Nos benignos, política com e sem ML só divergem no recorte promovido, e o ML nunca rebaixa avaliação. Nas 26.487 DLLs .NET, os pares discordantes são b = 0 (só com ML alerta) e c = 0 (só sem ML alerta), p exato = 1. Nos malignos, o braço sem ML do `ML-02` é "nenhuma detecção", então um McNemar ali só repetiria o recall. A comparação pareada que importa, com as regras como braço, depende de malware rotulado e segue `BLOCKED` com o `DET-03`.
+
 ## Rodada 3 · winget · adiada
 
 **Estado: pulada por decisão do dono em 20/11/2026, para quando ele estiver com internet boa.** Nada foi baixado. Esta seção guarda o plano e a estimativa para retomar sem refazer a medição.
@@ -216,6 +247,7 @@ uv run cerberus-lab eval-benign --mlflow-uri sqlite:///mlflow.db
 python -I tools/ml/baixar_amostra_thunderstore.py corpus/local/benign_thunderstore --n 6000
 uv run cerberus-lab collect-benign --source mod=../corpus/local/benign_thunderstore@2 --out-dir ../corpus/local/benign_game01 --workers 6
 uv run cerberus-lab eval-game --benign-dir ../corpus/local/benign_gaming --benign-dir ../corpus/local/benign_game01
+uv run python ../tools/ml/sensibilidade_game01.py   # sensibilidade (OSS-01)
 cd ..
 cerberus eval corpus/local/manifest_exp09.json --out corpus/local/runs_exp09 --hashes <lista vazia> --rules rules/cerberus-base.yar
 ```

@@ -7,7 +7,7 @@ mod common;
 use std::path::{Path, PathBuf};
 
 use cerberus::domain::budget::Budget;
-use cerberus::domain::contract::{ScanReport, StageStatus};
+use cerberus::domain::contract::{Assessment, ReadStatus, ScanReport, StageStatus};
 use cerberus::scan::{Engines, Isolation, load_engines, load_model, scan_paths_with};
 use common::{minimal_pe64, own_binary};
 
@@ -132,4 +132,109 @@ fn t_cov_01_estagios_opcionais_tem_estado_explicito() {
         detail.iter().all(|d| !d.is_empty()),
         "T-COV-01/motivo-nao-vazio"
     );
+}
+
+fn assessment(report: &ScanReport, id: &str) -> Assessment {
+    report
+        .findings
+        .iter()
+        .find(|f| f.subject_id == id)
+        .map(|f| f.assessment)
+        .unwrap_or_else(|| panic!("sem achado para {id}"))
+}
+
+/// OSS-01 · OP-001: falha ou limite no plano mínimo nunca vira "ausência de evidências".
+/// Concorrentes devolvem "limpo" para arquivo acima do limite ou regras ausentes.
+#[test]
+fn t_cov_02_limite_erro_e_ausencia_nunca_viram_sem_evidencia() {
+    let dir = std::env::temp_dir().join(format!("cerberus-t-cov-02-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let small = dir.join("minimo.exe");
+    let large = dir.join("grande.bin");
+    let slow = dir.join("lento.bin");
+    std::fs::write(&small, minimal_pe64()).unwrap();
+    std::fs::write(&large, vec![b'a'; 4096]).unwrap();
+    std::fs::write(&slow, vec![0u8; 64 * 1024]).unwrap();
+    let list = dir.join("lista.json");
+    std::fs::write(&list, r#"{"name": "vazia", "version": "1", "entries": []}"#).unwrap();
+    let rules = dir.join("inerte.yar");
+    std::fs::write(&rules, "rule nunca { condition: false }").unwrap();
+    // Laço quadrático sobre 64 KiB: termina só pelo prazo do YARA-X (granularidade de 1 s).
+    // O índice para em filesize - 1: `uint8(filesize)` é indefinido e encerraria o `for all`.
+    let heavy = dir.join("pesada.yar");
+    std::fs::write(
+        &heavy,
+        "rule pesada { condition: for all i in (0..filesize - 1) : \
+         (for all j in (0..filesize - 1) : (uint8(j) != uint8(i) + 1)) }",
+    )
+    .unwrap();
+
+    let hash_only = load_engines(&[list.as_path()], &[]).unwrap();
+    let full = load_engines(&[list.as_path()], &[rules.as_path()]).unwrap();
+    let slow_rules = load_engines(&[list.as_path()], &[heavy.as_path()]).unwrap();
+    let tight = Budget {
+        max_file_bytes: 1024,
+        ..Budget::default()
+    };
+    let quick = Budget {
+        max_item_ms: 1,
+        ..Budget::default()
+    };
+    let scan = |paths: &[&Path], budget: Budget, engines: &Engines| {
+        scan_paths_with(paths, budget, &Isolation::InProcess, engines)
+    };
+    let control = scan(&[small.as_path()], Budget::default(), &full);
+    let no_rules = scan(&[small.as_path()], Budget::default(), &hash_only);
+    let over = scan(&[large.as_path()], tight, &full);
+    let timeout = scan(&[slow.as_path()], quick, &slow_rules);
+    std::fs::remove_dir_all(&dir).ok();
+
+    // Controle: com o plano mínimo satisfeito, o mesmo PE é "ausência de evidências".
+    assert_eq!(
+        assessment(&control, "s0"),
+        Assessment::NoEvidenceDetected,
+        "T-COV-02/controle: {:?} {:?}",
+        control.findings[0].reason,
+        control.subjects[0].scanned_by
+    );
+    assert_eq!(
+        assessment(&no_rules, "s0"),
+        Assessment::Inconclusive,
+        "T-COV-02/sem-regras"
+    );
+    assert_eq!(
+        over.subjects[0].read_status,
+        ReadStatus::BudgetExceeded,
+        "T-COV-02/acima-do-orcamento-leitura"
+    );
+    assert_eq!(
+        assessment(&over, "s0"),
+        Assessment::Inconclusive,
+        "T-COV-02/acima-do-orcamento"
+    );
+    let subject = &timeout.subjects[0];
+    assert!(
+        !subject.scanned_by.iter().any(|e| e.starts_with("yara-x")),
+        "T-COV-02/timeout-sem-motor: {:?} {:?} {:?}",
+        subject.scanned_by,
+        subject.gaps,
+        subject.read_status
+    );
+    assert!(
+        subject
+            .gaps
+            .iter()
+            .any(|g| g.contains("YARA-X não concluiu")),
+        "T-COV-02/timeout-com-motivo: {:?}",
+        subject.gaps
+    );
+    assert_eq!(
+        assessment(&timeout, "s0"),
+        Assessment::Inconclusive,
+        "T-COV-02/timeout"
+    );
+    // Todo inconclusivo traz o motivo escrito pela política.
+    for report in [&no_rules, &over, &timeout] {
+        assert!(!report.findings[0].reason.is_empty(), "T-COV-02/motivo");
+    }
 }
