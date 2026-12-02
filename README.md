@@ -1,6 +1,17 @@
 # Cerberus
 
-Analisador estático local sob demanda em **Rust** para arquivos, mods e instaladores no Windows — com contenção nativa em `AppContainer LPAC`, classificadores `LightGBM` calibrados, explorador local **Sentinel** (100% nativo em Win32/COM, sem agentes externos) e interface desktop **lo-fi 16-bit** em Tauri 2 + React.
+O Cerberus é um projeto pessoal de estudo e testes em **Rust**. Ele explora como analisar arquivos, mods e instaladores no Windows antes de executá-los e como apresentar as evidências e os limites de cada análise.
+
+> [!WARNING]
+> **Primeira prévia experimental.** Esta versão foi publicada para estudo e demonstração do código-fonte. Há testes automatizados e experimentos pontuais, mas a versão ainda não foi testada de ponta a ponta em uma instalação limpa do Windows. A cobertura e a precisão variam por formato. Use arquivos benignos ou sintéticos para experimentar e trate a ausência de alertas como ausência de evidência dentro da cobertura registrada. A prévia é inadequada para uso em produção ou como única base para decidir se um arquivo pode ser executado.
+
+## O que aprendi construindo o núcleo em Rust
+
+- **Parsing binário com limites explícitos.** Analisar PE e arquivos compactados exigiu tratar truncamento, formatos inválidos e estouro de orçamento como resultados esperados da análise. O relatório registra quais etapas conseguiram examinar a entrada. [Baselines e limites](docs/09-Experimentos/Baselines-e-Limites-do-Nucleo.md)
+- **Isolamento no Windows.** Separar o parser em um processo com AppContainer LPAC e Job Object exigiu definir quais dados atravessam a fronteira, como impor limites de recursos e como lidar com falhas do worker. [Arquitetura inicial](docs/03-Arquitetura/Arquitetura-Inicial.md)
+- **Política de risco separada dos detectores.** Regras, hashes e modelos produzem sinais com escopos diferentes. O núcleo em Rust registra evidências, confiança e cobertura, aplica a política de avaliação e usa SQLite para persistir os relatórios. [Contratos](docs/03-Arquitetura/Contratos.md)
+
+A [página de releases](https://github.com/GabrielMeurer001/cerberus-rust/releases) reúne as notas da prévia e os arquivos de código-fonte. Os requisitos para compilar estão abaixo.
 
 > **Links essenciais:** [Portal de engenharia (Obsidian)](docs/00-Inicio/Home.md) · [Acompanhamento de fases e gates](docs/10-Acompanhamento/README.md) · [Arquitetura híbrida](docs/03-Arquitetura/Arquitetura-Hibrida.md) · [Baselines, orçamentos e fuzzing](docs/09-Experimentos/Baselines-e-Limites-do-Nucleo.md) · [Registro de ADRs](docs/08-ADRs/Registro.md) · [Critérios de aceite](docs/06-Qualidade/Criterios-de-Aceite.md)
 
@@ -12,19 +23,19 @@ Analisador estático local sob demanda em **Rust** para arquivos, mods e instala
 
 O Cerberus ajuda jogadores, modders e revisores no Windows a inspecionar **mods** (`BepInEx`, `MelonLoader`, pacotes `Thunderstore`/`Vortex`), **launchers**, **instaladores** e **arquivos compactados** (`.zip`, `.7z`, `.rar`) de origem incerta **antes de executá-los**.
 
-### O que ele entrega na prática
+### Recursos implementados na prévia
 
-- **Leitura inerte em sandbox real no Windows:** nenhum arquivo selecionado é executado no host. Bytes desconhecidos são lidos exclusivamente dentro de um processo worker isolado em `AppContainer LPAC` (sem acesso a disco arbitrário nem rede) e `Job Object` com limite de memória, tempo e processo único.
+- **Análise estática com worker isolado no Windows.** O scanner trata os arquivos selecionados como dados. Os parsers rodam em um worker com `AppContainer LPAC` e `Job Object`, com limites de acesso e recursos.
 - **Inspeção multi-camada:** combina formato por magic bytes, lista de hashes SHA-256, verificação **Authenticode offline** (`WinVerifyTrust`), parser PE32/PE64/.NET, **13 regras YARA-X** originais (`CRB-0001` a `CRB-0013`), descompressão limitada de `ZIP`, `7z` e `RAR`, classificadores **LightGBM** nativos em Rust e ferramentas externas contidas (`Detect It Easy 4.0.0`).
 - **Veredito honesto com cobertura e lacunas explícitas:** separa **Risco** (`Ameaça identificada`, `Suspeito`, `Ausência de evidências detectadas`, `Inconclusiva`), **Confiança** e **Cobertura** por estágio (`StageRecord`). Arquivo cifrado, truncado ou acima do orçamento nunca aparece como "limpo".
 - **Histórico local e Mapa de Evidências:** grava relatórios em `historico.sqlite`, permite busca instantânea por SHA-256 (CLI e UI) e projeta um grafo determinístico (`evidence → subject`, `contains`, `matched_rule`).
 - **Cerberus Sentinel (explorador nativo em Win32/COM, somente leitura):** captura snapshots de processos (`ProcessKey` resistente a reúso de PID), módulos/DLLs e contagem de regiões executáveis privadas por PID, serviços, **drivers (`SERVICE_DRIVER`)**, sockets TCP/UDP e **cache DNS**; verifica postura real de firewall (`INetFwPolicy2`), Defender, **Registro (`Run`/`RunOnce`/`Winlogon`/`IFEO`)**, **Tarefas Agendadas**, **assinaturas WMI (`root\subscription`)**, `SFC`/`DISM` e FIM; lê arquivos `.xml`/`.evtx` e canais do Windows Event Log via `wevtapi.dll`, correlacionando tudo em `InvestigationCase` e `OracleCaseView` sanitizado contra *prompt injection*.
 
-### O que o Cerberus NÃO faz (limites declarados)
+### Limites de escopo
 
-- Não é antivírus em tempo real nem instala driver de kernel (`ksi.sys`, minifiltro, proxy TLS ou serviço residente privilegiado).
-- Não desempacota nem lê internamente instaladores proprietários/NSIS/Inno/MSI como contêineres nativos no parser (lê os bytes como objeto único/regras, salvo extração externa).
-- Não move arquivos sem você pedir: a quarentena automática do desktop vem desligada e, ligada, só move "ameaça identificada" ([ADR-022](docs/08-ADRs/ADR-022-Quarentena-Real.md)).
+- A análise é sob demanda. A proteção em tempo real está fora do escopo.
+- Instaladores proprietários, NSIS, Inno Setup e MSI são examinados como arquivos únicos pelo parser nativo. A inspeção do conteúdo interno depende de extração externa.
+- A quarentena automática do desktop vem desligada. Quando ativada, move apenas arquivos classificados como `Ameaça identificada`. [ADR-022](docs/08-ADRs/ADR-022-Quarentena-Real.md)
 
 ---
 
@@ -38,7 +49,7 @@ O Cerberus une **estética Game HUD 16-bit Lo-Fi** na interface com **disciplina
 
 - **Paleta acolhedora e legível:** tema escuro ameixa/plum (`#150f19` / `#1f1624`) com acentos em rosa pastel (`#f2a7c8`), lilás (`#d6b1ec`), âmbar (`#f2c879`), menta (`#93d9a6`) e coral (`#f08ea1`), chanfros pixelados (`pixel-bevel`) e grade CRT opcional (desligada por padrão).
 - **Tipografia dupla (`Silkscreen` + `Atkinson Hyperlegible`):** títulos e emblemas usam `Silkscreen` para o clima retrô; hashes, caminhos, tabelas e explicações usam `Atkinson Hyperlegible Next` e `Atkinson Hyperlegible Mono` com algarismos tabulares para não confundir `0`/`O` ou `1`/`l`/`I`.
-- **Acessibilidade e privacidade (`SEC-02`):** contraste `WCAG 2.1 AA` verificado por `@axe-core/playwright` (sem substituir validação manual completa), controles de movimento (`Seguir sistema`, `Reduzido`, `Desativado`) e **zero requisições externas**.
+- **Acessibilidade e privacidade.** O frontend tem checagens automatizadas de contraste com `@axe-core/playwright` e controles de movimento. A avaliação manual de acessibilidade segue pendente. Na máquina de referência, o runtime do WebView2 abriu uma conexão com a Microsoft ao iniciar. [Notas da release](NOTAS-DE-RELEASE.md)
 - **Companheiros em pixel art (6 gatos × 6 poses):** sprites próprios em [cats/](frontend/src/assets/cats/momo-wave.png) que reagem ao estado da sessão (`Parado`, `Analisando`, `Achou algo`, `Explicando`, `Repouso`, `Oi!`):
 
 | Companheiro | Sprite | Papel e estilo |
@@ -163,8 +174,8 @@ cargo build --release --locked
 # Abrir App Desktop (Tauri 2 + núcleo Rust) ou usar abrir-cerberus.bat
 cd frontend && npm ci && npx tauri dev
 
-# Analisar um arquivo ou mod com regras base e histórico SQLite
-.\target\release\cerberus.exe scan --rules rules\cerberus-base.yar --history historico.sqlite C:\caminho\do\mod.zip
+# Analisar uma amostra sintética do repositório com regras base e histórico SQLite
+.\target\release\cerberus.exe scan --rules rules\cerberus-base.yar --history historico.sqlite corpus\synthetic\mod-com-texto.zip
 
 # Instalar modelo ML verificado para CLI e Desktop
 .\target\release\cerberus.exe models install models\lgbm-ember2024-dotnet-g1\manifest.json
@@ -208,10 +219,10 @@ pwsh tools\package_release.ps1 -Out dist
 
 | Frente | Estado atual | Principais pendências / bloqueios |
 | :--- | :--- | :--- |
-| **F0 · Fundação & F1 · Worker LPAC** | Concluídas no escopo inicial | Fila concorrente e cancelamento (`AR-02`, `NOT TESTED`) |
+| **F0 · Fundação & F1 · Worker LPAC** | Isolamento e cancelamento avaliados no escopo de uma análise por vez (`AR-02`) | Fila concorrente fora do escopo atual |
 | **F2 · Detecção Estática** | Plano mínimo entregue (`0` FP forte em `8.000` benignos + `1.886` PEs de jogos) | `DET-03` (`BLOCKED`, sem corpus autorizado de malware) e `libFuzzer` em 7z/RAR |
-| **F3 · Histórico & Grafo** | Entregues em SQLite v2 + projeção Rust compartilhada | `PERF-01` ponta a ponta em `scan --history` e queda física de energia (`DB-02` parcial) |
-| **F4 · Desktop & F5 · Release** | App funcional com perfis, modelos instalados, histórico/SHA-256 e Sentinel completo | Arquivos `LICENSE-*` na raiz, teste em Windows limpo (`REL-01` `BLOCKED`), validação manual de acessibilidade (`UX-DESKTOP-01`) e tag `v*` |
+| **F3 · Histórico & Grafo** | SQLite v2 e projeção Rust compartilhada, com latência do histórico avaliada no `PERF-01` | Pico de memória com histórico e recuperação após queda física de energia (`DB-02` parcial) |
+| **F4 · Desktop & F5 · Distribuição** | App desktop experimental e primeira prévia pública do código-fonte | Teste do pacote em Windows limpo (`REL-01` `BLOCKED`) e validação manual de acessibilidade (`UX-DESKTOP-01`) |
 | **P1 / P5 · ML & Híbrida** | `H0–H4` entregues; DLL `.NET` ativa na política `0.7.0` | Volume nativo para `GAME-01`, licença de redistribuição dos pesos EMBER2024, fatias `H5`–`H9` |
 | **P2 · Cerberus Sentinel** | `S0–S4` ampliados em Rust/Win32/COM próprios (`T-SENT-01..07`) | Matriz multi-build Windows 10/11 (`WIN-01` parcial), `S5` (`lab/sentinel/`) e eventual `FerrisETW` (`S6`) |
 | **Cerberus Studio & Knowledge** | Dossiê `R0` + `#/studio` (10 áreas) e `#/knowledge` (protótipo local) | `ADR-019`, catálogo `studio.sqlite`, executor real de DAG; `Knowledge K1–K8` congelados até consolidação da F2 |
