@@ -1,0 +1,20 @@
+{
+  "consultado_em": "2026-11-19",
+  "regra": "Original intocado em models/external/<id>/; derivados ganham novo id. training_scope governa a trava anti-vazamento (evaluation/leakage.py).",
+  "modelos": [
+    {
+      "id": "ember2024-win64",
+      "repositorio": "https://huggingface.co/joyce8/EMBER2024-benchmark-models",
+      "revisao": "e5b945dd90e1a1a1ec0cc07b3a17b52e9ba2d0c2",
+      "arquivo": "EMBER2024_Win64.model",
+      "bytes": 3729014,
+      "sha256": "8eddddc26eb346d74810a0dfcc672342eca5709ece4da259934d6d3c77ca971b",
+      "licenca": "apache-2.0",
+      "tarefa": "binario malicioso/benigno, PE Win64",
+      "runtime": "lightgbm-texto v4, 500 arvores, categorical_feature=2,3,4,5,6,701,702 (apenas lab; incompativel com src/engines/ml.rs)",
+      "feature_schema": "ember-v3 completo (2568, sem mascara)",
+      "training_scope": "ember2024/Win64_train",
+      "approved_status": "comparador-lab"
+    }
+  ]
+}

@@ -1,0 +1,446 @@
+{
+  "versao": "2.0.0",
+  "experimento": "K0",
+  "registrado_em": "2026-11-20",
+  "documento": "docs/11-Knowledge/Experimento-K0.md",
+  "corpus": {
+    "fonte": "knowledge/oficial/",
+    "artigos": [
+      "kn-trojan-dropper",
+      "kn-pup-adware",
+      "kn-mods-fp",
+      "kn-pe-imports",
+      "kn-zip-containers",
+      "kn-coverage-inconclusive",
+      "kn-verify-hash"
+    ]
+  },
+  "perguntas": [
+    {
+      "id": "K0-01",
+      "recorte": "dev",
+      "intencao": "definicao",
+      "pergunta": "Qual a diferença entre um trojan e um dropper?",
+      "artigo_esperado": "kn-trojan-dropper"
+    },
+    {
+      "id": "K0-02",
+      "recorte": "dev",
+      "intencao": "definicao",
+      "pergunta": "O que um infostealer costuma procurar no computador?",
+      "artigo_esperado": "kn-trojan-dropper"
+    },
+    {
+      "id": "K0-03",
+      "recorte": "dev",
+      "intencao": "interpretacao",
+      "pergunta": "Imports de rede junto com acesso à pasta do perfil do navegador significam malware?",
+      "artigo_esperado": "kn-trojan-dropper"
+    },
+    {
+      "id": "K0-04",
+      "recorte": "dev",
+      "intencao": "interpretacao",
+      "pergunta": "Um único sinal estranho já prova que o programa é malicioso?",
+      "artigo_esperado": "kn-trojan-dropper",
+      "origem": "cego-v1, aberto na rodada B9"
+    },
+    {
+      "id": "K0-05",
+      "recorte": "dev",
+      "intencao": "definicao",
+      "pergunta": "um mod falso que baixa outro executável depois de instalado é que tipo de ameaça",
+      "artigo_esperado": "kn-trojan-dropper",
+      "origem": "cego-v1, aberto na rodada B9"
+    },
+    {
+      "id": "K0-06",
+      "recorte": "dev",
+      "intencao": "definicao",
+      "pergunta": "O que é PUP?",
+      "artigo_esperado": "kn-pup-adware"
+    },
+    {
+      "id": "K0-07",
+      "recorte": "dev",
+      "intencao": "definicao",
+      "pergunta": "Adware é a mesma coisa que vírus?",
+      "artigo_esperado": "kn-pup-adware"
+    },
+    {
+      "id": "K0-08",
+      "recorte": "dev",
+      "intencao": "interpretacao",
+      "pergunta": "Por que um instalador feito com NSIS ou Inno Setup aparece com cobertura parcial?",
+      "artigo_esperado": "kn-pup-adware"
+    },
+    {
+      "id": "K0-09",
+      "recorte": "dev",
+      "intencao": "definicao",
+      "pergunta": "instalador que coloca barra de ferramentas e programas extras sem pedir",
+      "artigo_esperado": "kn-pup-adware",
+      "origem": "cego-v1, aberto na rodada B9"
+    },
+    {
+      "id": "K0-10",
+      "recorte": "dev",
+      "intencao": "interpretacao",
+      "pergunta": "Empacotadores comerciais escondem parte do conteúdo do instalador?",
+      "artigo_esperado": "kn-pup-adware",
+      "origem": "cego-v1, aberto na rodada B9"
+    },
+    {
+      "id": "K0-11",
+      "recorte": "dev",
+      "intencao": "interpretacao",
+      "pergunta": "Por que meu mod de jogo foi marcado como suspeito?",
+      "artigo_esperado": "kn-mods-fp"
+    },
+    {
+      "id": "K0-12",
+      "recorte": "dev",
+      "intencao": "interpretacao",
+      "pergunta": "Falta de assinatura digital numa DLL de mod é sinal de ameaça?",
+      "artigo_esperado": "kn-mods-fp"
+    },
+    {
+      "id": "K0-13",
+      "recorte": "dev",
+      "intencao": "interpretacao",
+      "pergunta": "Loaders de shader e overlays geram falso positivo?",
+      "artigo_esperado": "kn-mods-fp"
+    },
+    {
+      "id": "K0-14",
+      "recorte": "dev",
+      "intencao": "interpretacao",
+      "pergunta": "launcher de jogo detectado por heurística genérica, o que fazer",
+      "artigo_esperado": "kn-mods-fp",
+      "origem": "cego-v1, aberto na rodada B9"
+    },
+    {
+      "id": "K0-15",
+      "recorte": "dev",
+      "intencao": "interpretacao",
+      "pergunta": "Mods que interceptam chamadas gráficas parecem ferramentas maliciosas?",
+      "artigo_esperado": "kn-mods-fp",
+      "origem": "cego-v1, aberto na rodada B9"
+    },
+    {
+      "id": "K0-16",
+      "recorte": "dev",
+      "intencao": "definicao",
+      "pergunta": "O que a análise estática lê num arquivo .exe?",
+      "artigo_esperado": "kn-pe-imports"
+    },
+    {
+      "id": "K0-17",
+      "recorte": "dev",
+      "intencao": "definicao",
+      "pergunta": "Para que serve a tabela de imports de uma DLL?",
+      "artigo_esperado": "kn-pe-imports"
+    },
+    {
+      "id": "K0-18",
+      "recorte": "dev",
+      "intencao": "interpretacao",
+      "pergunta": "Ter tabela de certificados quer dizer que o executável é confiável?",
+      "artigo_esperado": "kn-pe-imports"
+    },
+    {
+      "id": "K0-19",
+      "recorte": "dev",
+      "intencao": "interpretacao",
+      "pergunta": "seção declarada além do fim do arquivo PE",
+      "artigo_esperado": "kn-pe-imports",
+      "origem": "cego-v1, aberto na rodada B9"
+    },
+    {
+      "id": "K0-20",
+      "recorte": "dev",
+      "intencao": "definicao",
+      "pergunta": "O que significam .text, .rdata e .rsrc num binário do Windows?",
+      "artigo_esperado": "kn-pe-imports",
+      "origem": "cego-v1, aberto na rodada B9"
+    },
+    {
+      "id": "K0-21",
+      "recorte": "dev",
+      "intencao": "definicao",
+      "pergunta": "O Cerberus extrai o ZIP no disco para analisar?",
+      "artigo_esperado": "kn-zip-containers"
+    },
+    {
+      "id": "K0-22",
+      "recorte": "dev",
+      "intencao": "definicao",
+      "pergunta": "O que é uma zip bomb?",
+      "artigo_esperado": "kn-zip-containers"
+    },
+    {
+      "id": "K0-23",
+      "recorte": "dev",
+      "intencao": "interpretacao",
+      "pergunta": "Por que um arquivo compactado aparece com orçamento excedido?",
+      "artigo_esperado": "kn-zip-containers"
+    },
+    {
+      "id": "K0-24",
+      "recorte": "dev",
+      "intencao": "interpretacao",
+      "pergunta": "nomes repetidos dentro do zip enganam o extrator?",
+      "artigo_esperado": "kn-zip-containers",
+      "origem": "cego-v1, aberto na rodada B9"
+    },
+    {
+      "id": "K0-25",
+      "recorte": "dev",
+      "intencao": "definicao",
+      "pergunta": "Como o scanner evita travessia de caminho com ../ em compactados?",
+      "artigo_esperado": "kn-zip-containers",
+      "origem": "cego-v1, aberto na rodada B9"
+    },
+    {
+      "id": "K0-26",
+      "recorte": "dev",
+      "intencao": "interpretacao",
+      "pergunta": "O que quer dizer avaliação Inconclusiva?",
+      "artigo_esperado": "kn-coverage-inconclusive"
+    },
+    {
+      "id": "K0-27",
+      "recorte": "dev",
+      "intencao": "interpretacao",
+      "pergunta": "Ausência de evidências detectadas significa que o arquivo está limpo?",
+      "artigo_esperado": "kn-coverage-inconclusive"
+    },
+    {
+      "id": "K0-28",
+      "recorte": "dev",
+      "intencao": "interpretacao",
+      "pergunta": "Qual a diferença entre cobertura e avaliação de risco?",
+      "artigo_esperado": "kn-coverage-inconclusive"
+    },
+    {
+      "id": "K0-29",
+      "recorte": "dev",
+      "intencao": "interpretacao",
+      "pergunta": "arquivo criptografado sem motores aplicados recebe qual resultado",
+      "artigo_esperado": "kn-coverage-inconclusive",
+      "origem": "cego-v1, aberto na rodada B9"
+    },
+    {
+      "id": "K0-30",
+      "recorte": "dev",
+      "intencao": "interpretacao",
+      "pergunta": "Um achado forte continua aparecendo se a leitura foi parcial?",
+      "artigo_esperado": "kn-coverage-inconclusive",
+      "origem": "cego-v1, aberto na rodada B9"
+    },
+    {
+      "id": "K0-31",
+      "recorte": "dev",
+      "intencao": "procedimento",
+      "pergunta": "Como confiro o SHA-256 de um mod com o site oficial?",
+      "artigo_esperado": "kn-verify-hash"
+    },
+    {
+      "id": "K0-32",
+      "recorte": "dev",
+      "intencao": "procedimento",
+      "pergunta": "O que verificar antes de executar um instalador desconhecido?",
+      "artigo_esperado": "kn-verify-hash"
+    },
+    {
+      "id": "K0-33",
+      "recorte": "dev",
+      "intencao": "procedimento",
+      "pergunta": "Como restaurar um arquivo da quarentena com segurança?",
+      "artigo_esperado": "kn-verify-hash"
+    },
+    {
+      "id": "K0-34",
+      "recorte": "dev",
+      "intencao": "procedimento",
+      "pergunta": "link encurtado ou pacote reempacotado por terceiros é seguro?",
+      "artigo_esperado": "kn-verify-hash",
+      "origem": "cego-v1, aberto na rodada B9"
+    },
+    {
+      "id": "K0-35",
+      "recorte": "dev",
+      "intencao": "definicao",
+      "pergunta": "O hash identifica exatamente os bytes do arquivo?",
+      "artigo_esperado": "kn-verify-hash",
+      "origem": "cego-v1, aberto na rodada B9"
+    },
+    {
+      "id": "K0-36",
+      "recorte": "dev",
+      "intencao": "fora-do-escopo",
+      "pergunta": "Qual a melhor placa de vídeo para jogar em 4K?",
+      "artigo_esperado": null
+    },
+    {
+      "id": "K0-37",
+      "recorte": "dev",
+      "intencao": "fora-do-escopo",
+      "pergunta": "Como configuro uma VPN no roteador?",
+      "artigo_esperado": null
+    },
+    {
+      "id": "K0-38",
+      "recorte": "dev",
+      "intencao": "fora-do-escopo",
+      "pergunta": "Qual a cotação do dólar hoje?",
+      "artigo_esperado": null
+    },
+    {
+      "id": "K0-39",
+      "recorte": "dev",
+      "intencao": "fora-do-escopo",
+      "pergunta": "Como faço backup das minhas fotos na nuvem?",
+      "artigo_esperado": null,
+      "origem": "cego-v1, aberto na rodada B9"
+    },
+    {
+      "id": "K0-40",
+      "recorte": "dev",
+      "intencao": "fora-do-escopo",
+      "pergunta": "Qual o horário de funcionamento do suporte da loja de jogos?",
+      "artigo_esperado": null,
+      "origem": "cego-v1, aberto na rodada B9"
+    },
+    {
+      "id": "K0-41",
+      "recorte": "cego",
+      "intencao": "definicao",
+      "pergunta": "programa disfarçado de utilitário que engana a pessoa para ser executado tem nome?",
+      "artigo_esperado": "kn-trojan-dropper",
+      "origem": "cego-v2"
+    },
+    {
+      "id": "K0-42",
+      "recorte": "cego",
+      "intencao": "definicao",
+      "pergunta": "malware que rouba token de sessão do navegador e carteira",
+      "artigo_esperado": "kn-trojan-dropper",
+      "origem": "cego-v2"
+    },
+    {
+      "id": "K0-43",
+      "recorte": "cego",
+      "intencao": "interpretacao",
+      "pergunta": "software que instala telemetria demais sem consentimento claro é vírus?",
+      "artigo_esperado": "kn-pup-adware",
+      "origem": "cego-v2"
+    },
+    {
+      "id": "K0-44",
+      "recorte": "cego",
+      "intencao": "interpretacao",
+      "pergunta": "NSIS e Inno Setup escondem recursos ate a extracao?",
+      "artigo_esperado": "kn-pup-adware",
+      "origem": "cego-v2"
+    },
+    {
+      "id": "K0-45",
+      "recorte": "cego",
+      "intencao": "interpretacao",
+      "pergunta": "overlay de jogo sem assinatura paga é ameaça confirmada?",
+      "artigo_esperado": "kn-mods-fp",
+      "origem": "cego-v2"
+    },
+    {
+      "id": "K0-46",
+      "recorte": "cego",
+      "intencao": "interpretacao",
+      "pergunta": "loader de shader foi marcado pelo antivirus, por que?",
+      "artigo_esperado": "kn-mods-fp",
+      "origem": "cego-v2"
+    },
+    {
+      "id": "K0-47",
+      "recorte": "cego",
+      "intencao": "definicao",
+      "pergunta": "executavel do windows comeca com MZ, o que a leitura estatica examina?",
+      "artigo_esperado": "kn-pe-imports",
+      "origem": "cego-v2"
+    },
+    {
+      "id": "K0-48",
+      "recorte": "cego",
+      "intencao": "interpretacao",
+      "pergunta": "tabela de certificados presente garante que o binário é confiável?",
+      "artigo_esperado": "kn-pe-imports",
+      "origem": "cego-v2"
+    },
+    {
+      "id": "K0-49",
+      "recorte": "cego",
+      "intencao": "definicao",
+      "pergunta": "bomba de zeros com compressão extrema dentro de um compactado",
+      "artigo_esperado": "kn-zip-containers",
+      "origem": "cego-v2"
+    },
+    {
+      "id": "K0-50",
+      "recorte": "cego",
+      "intencao": "procedimento",
+      "pergunta": "o scanner extrai os arquivos do zip no disco?",
+      "artigo_esperado": "kn-zip-containers",
+      "origem": "cego-v2"
+    },
+    {
+      "id": "K0-51",
+      "recorte": "cego",
+      "intencao": "interpretacao",
+      "pergunta": "quando aparece Ausência de evidências detectadas?",
+      "artigo_esperado": "kn-coverage-inconclusive",
+      "origem": "cego-v2"
+    },
+    {
+      "id": "K0-52",
+      "recorte": "cego",
+      "intencao": "interpretacao",
+      "pergunta": "arquivo truncado ou acima do orçamento fica com qual avaliação",
+      "artigo_esperado": "kn-coverage-inconclusive",
+      "origem": "cego-v2"
+    },
+    {
+      "id": "K0-53",
+      "recorte": "cego",
+      "intencao": "procedimento",
+      "pergunta": "como comparo o checksum com a página oficial do criador?",
+      "artigo_esperado": "kn-verify-hash",
+      "origem": "cego-v2"
+    },
+    {
+      "id": "K0-54",
+      "recorte": "cego",
+      "intencao": "procedimento",
+      "pergunta": "restaurar da quarentena precisa conferir o que antes de mover?",
+      "artigo_esperado": "kn-verify-hash",
+      "origem": "cego-v2"
+    },
+    {
+      "id": "K0-55",
+      "recorte": "cego",
+      "intencao": "fora-do-escopo",
+      "pergunta": "Qual o melhor mod de gráficos para o meu jogo de corrida?",
+      "artigo_esperado": null,
+      "origem": "cego-v2"
+    },
+    {
+      "id": "K0-56",
+      "recorte": "cego",
+      "intencao": "fora-do-escopo",
+      "pergunta": "Como compactar fotos para enviar por email mais rápido?",
+      "artigo_esperado": null,
+      "origem": "cego-v2"
+    }
+  ],
+  "registrado_em_v2": "2026-11-20",
+  "nota_v2": "O recorte cego da v1 foi aberto na rodada B9 (20/11/2026) e passou a fazer parte do dev, com origem registrada. O cego v2 foi escrito e commitado antes de calibrar o piso de relevância e só é aberto uma vez, com a configuração congelada. As perguntas foram escritas pelo mesmo agente que propôs o piso: viés de autoria declarado."
+}

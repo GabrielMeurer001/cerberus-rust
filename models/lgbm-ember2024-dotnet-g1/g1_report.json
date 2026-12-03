@@ -1,0 +1,68 @@
+{
+  "model": "lightgbm",
+  "best_iteration": 423,
+  "train_seconds": 70.91,
+  "predict_ms_per_1k": 6.19,
+  "val_metrics": {
+    "n_samples": 40000,
+    "n_malicious": 20000,
+    "n_benign": 20000,
+    "prevalence": 0.5,
+    "pr_auc": 0.9952835001550324,
+    "brier": 0.028271803628154377,
+    "logloss": 0.10052081928900652,
+    "tpr_at_fpr_0_1pct": 0.7308,
+    "threshold_at_fpr_0_1pct": 0.9957486546920893,
+    "observed_fpr_at_0_1pct": 0.001,
+    "tpr_at_fpr_0_01pct": 0.5572,
+    "threshold_at_fpr_0_01pct": 0.9987010395350784,
+    "observed_fpr_at_0_01pct": 0.0001
+  },
+  "threshold_split_raw": {
+    "n_samples": 20000,
+    "n_malicious": 10000,
+    "n_benign": 10000,
+    "prevalence": 0.5,
+    "pr_auc": 0.9964870393189412,
+    "brier": 0.022040968270770157,
+    "logloss": 0.0784478670046002,
+    "tpr_at_fpr_0_1pct": 0.7723,
+    "threshold_at_fpr_0_1pct": 0.9931323861296731,
+    "observed_fpr_at_0_1pct": 0.001,
+    "tpr_at_fpr_0_01pct": 0.669,
+    "threshold_at_fpr_0_01pct": 0.9971118956189062,
+    "observed_fpr_at_0_01pct": 0.0001
+  },
+  "threshold_split_calibrated": {
+    "n_samples": 20000,
+    "n_malicious": 10000,
+    "n_benign": 10000,
+    "prevalence": 0.5,
+    "pr_auc": 0.9958561100470276,
+    "brier": 0.02227456676536881,
+    "logloss": 0.07855606502308031,
+    "tpr_at_fpr_0_1pct": 0.7653,
+    "threshold_at_fpr_0_1pct": 0.9797582837353852,
+    "observed_fpr_at_0_1pct": 0.0009,
+    "tpr_at_fpr_0_01pct": 0.5901,
+    "threshold_at_fpr_0_01pct": 0.998998998998999,
+    "observed_fpr_at_0_01pct": 0.0001
+  },
+  "two_thresholds_calibrated": {
+    "threshold_low": 0.12413793103448276,
+    "threshold_high": 0.9797582837353852,
+    "observed_high_fpr": 0.0009,
+    "review_band_rate": 0.1473
+  },
+  "local_benign_exp06": {
+    "n_benign_local": 2044,
+    "threshold": 0.9931323861296731,
+    "flagged_above_threshold": 42,
+    "fpr_local": 0.02054794520547945,
+    "score_p50": 0.27141853475941013,
+    "score_p95": 0.9770685140786595,
+    "score_p99": 0.9971670670926474,
+    "score_max": 0.9995173145330607
+  },
+  "exported_manifest": "..\\models\\lgbm-ember2024-dotnet-g1\\manifest.json"
+}

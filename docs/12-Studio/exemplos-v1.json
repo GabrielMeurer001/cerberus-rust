@@ -1,0 +1,276 @@
+[
+  {
+    "kind": "model",
+    "schema_version": 1,
+    "id": "synthetic",
+    "revision": 1,
+    "presentation": {
+      "name": "Exemplo model"
+    },
+    "spec": {
+      "format": "cerberus-lgbm/1",
+      "manifest": {
+        "id": "synthetic",
+        "revision": 1,
+        "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "booster_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "feature_schema": "ember-v3/cerberus-1",
+      "domain": "PE32+ Win64",
+      "source": "fixture local",
+      "license": "CC0-1.0",
+      "training_scope": "fixture sintética",
+      "calibration": "raw",
+      "lab_result": {
+        "id": "synthetic",
+        "revision": 1,
+        "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    }
+  },
+  {
+    "kind": "tool",
+    "schema_version": 1,
+    "id": "synthetic",
+    "revision": 1,
+    "presentation": {
+      "name": "Exemplo tool"
+    },
+    "spec": {
+      "adapter": {
+        "id": "synthetic",
+        "revision": 1,
+        "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "binary_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "source": "fixture local",
+      "license": "MIT",
+      "formats": [
+        "pe"
+      ],
+      "output_schema": {
+        "id": "synthetic",
+        "revision": 1,
+        "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "capabilities": [
+        "private_input"
+      ],
+      "timeout_ms": 250,
+      "max_output_bytes": 4096
+    }
+  },
+  {
+    "kind": "plugin",
+    "schema_version": 1,
+    "id": "synthetic",
+    "revision": 1,
+    "presentation": {
+      "name": "Exemplo plugin"
+    },
+    "spec": {
+      "adapter": {
+        "id": "synthetic",
+        "revision": 1,
+        "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "binary_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "source": "fixture local",
+      "license": "MIT",
+      "formats": [
+        "pe"
+      ],
+      "output_schema": {
+        "id": "synthetic",
+        "revision": 1,
+        "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "capabilities": [
+        "private_input"
+      ],
+      "timeout_ms": 250,
+      "max_output_bytes": 4096,
+      "mode": "isolated_tool"
+    }
+  },
+  {
+    "kind": "pipeline",
+    "schema_version": 1,
+    "id": "synthetic",
+    "revision": 1,
+    "presentation": {
+      "name": "Exemplo pipeline"
+    },
+    "spec": {
+      "nodes": [
+        {
+          "id": "inspect",
+          "component": {
+            "id": "synthetic",
+            "revision": 1,
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          "input": "bytes",
+          "output": "evidence",
+          "when": "applicable",
+          "on_failure": "record_gap",
+          "timeout_ms": 500
+        }
+      ],
+      "edges": []
+    }
+  },
+  {
+    "kind": "profile",
+    "schema_version": 1,
+    "id": "synthetic",
+    "revision": 1,
+    "presentation": {
+      "name": "Exemplo profile"
+    },
+    "spec": {
+      "pipeline": {
+        "id": "synthetic",
+        "revision": 1,
+        "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "policy": {
+        "id": "synthetic",
+        "revision": 1,
+        "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "resources": {
+        "id": "synthetic",
+        "revision": 1,
+        "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    }
+  },
+  {
+    "kind": "policy",
+    "schema_version": 1,
+    "id": "synthetic",
+    "revision": 1,
+    "presentation": {
+      "name": "Exemplo policy"
+    },
+    "spec": {
+      "calibration": "raw",
+      "review_low": 0.4,
+      "review_high": 0.9,
+      "abstention": "outside_domain",
+      "fusion": "deterministic"
+    }
+  },
+  {
+    "kind": "resources",
+    "schema_version": 1,
+    "id": "synthetic",
+    "revision": 1,
+    "presentation": {
+      "name": "Exemplo resources"
+    },
+    "spec": {
+      "cpu_percent": 50,
+      "ram_mib": 256,
+      "parallelism": 1,
+      "timeout_ms": 1000,
+      "cache_mib": 0,
+      "disk_mib": 512,
+      "priority": "low",
+      "backend": "cpu"
+    }
+  },
+  {
+    "kind": "knowledge",
+    "schema_version": 1,
+    "id": "synthetic",
+    "revision": 1,
+    "presentation": {
+      "name": "Exemplo knowledge"
+    },
+    "spec": {
+      "source": "Manual sintético",
+      "license": "CC0-1.0",
+      "source_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "authorization": "local-fixture",
+      "extractor": {
+        "id": "synthetic",
+        "revision": 1,
+        "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "embedding": {
+        "id": "synthetic",
+        "revision": 1,
+        "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "top_k": 3
+    }
+  },
+  {
+    "kind": "report",
+    "schema_version": 1,
+    "id": "synthetic",
+    "revision": 1,
+    "presentation": {
+      "name": "Exemplo report"
+    },
+    "spec": {
+      "format": "markdown",
+      "optional_sections": [
+        "inventory"
+      ]
+    }
+  },
+  {
+    "kind": "theme",
+    "schema_version": 1,
+    "id": "synthetic",
+    "revision": 1,
+    "presentation": {
+      "name": "Exemplo theme"
+    },
+    "spec": {
+      "palette": {
+        "background": "#202020",
+        "foreground": "#FFFFFF"
+      },
+      "font": "atkinson",
+      "density": "comfortable",
+      "motion": "system",
+      "sound": false
+    }
+  },
+  {
+    "kind": "benchmark",
+    "schema_version": 1,
+    "id": "synthetic",
+    "revision": 1,
+    "presentation": {
+      "name": "Exemplo benchmark"
+    },
+    "spec": {
+      "config_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "corpus": {
+        "id": "synthetic",
+        "revision": 1,
+        "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "split": "validation",
+      "population": "fixture sintética",
+      "window": "2026-01",
+      "run": "fixture",
+      "environment": "CPU sintética",
+      "calibration": "raw",
+      "benign_count": 100,
+      "malicious_count": 100,
+      "operating_points": [
+        {
+          "threshold": 0.5,
+          "tpr": 0.9,
+          "fpr": 0.01
+        }
+      ]
+    }
+  }
+]

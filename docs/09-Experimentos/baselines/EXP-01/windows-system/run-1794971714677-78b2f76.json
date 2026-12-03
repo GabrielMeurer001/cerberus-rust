@@ -1,0 +1,212 @@
+{
+  "ledger_version": "0.2.0",
+  "run_id": "run-1794971714677-78b2f76",
+  "started_unix_ms": 1794971714677,
+  "tool_version": "0.1.0",
+  "schema_version": "0.3.0",
+  "policy_version": "0.1.0",
+  "git_commit": "78b2f76",
+  "git_dirty": true,
+  "host": {
+    "arch": "x86_64",
+    "cpus": "24",
+    "os": "windows"
+  },
+  "budget": {
+    "max_depth": 3,
+    "max_entries": 10000,
+    "max_expanded_bytes": 268435456,
+    "max_file_bytes": 536870912,
+    "max_imports": 10000,
+    "max_item_ms": 30000,
+    "max_parse_bytes": 67108864,
+    "max_worker_memory": 1073741824
+  },
+  "manifest_sha256": "81fe659f428046b4c7b52ba450f12d64b0760b332d653631189aeab00b224ce2",
+  "cases": [
+    {
+      "id": "C-PE-02",
+      "label": "benign",
+      "sha256_ok": null,
+      "expected": {
+        "read_status": "complete",
+        "format": "pe",
+        "assessment": "inconclusive"
+      },
+      "actual": {
+        "read_status": "complete",
+        "format": "pe",
+        "assessment": "inconclusive",
+        "objects": 1,
+        "objects_complete": 1,
+        "gaps": 0,
+        "peak_memory_bytes": 1744896
+      },
+      "matches": true,
+      "duration_us": 20446
+    },
+    {
+      "id": "C-PE-03",
+      "label": "benign",
+      "sha256_ok": null,
+      "expected": {
+        "read_status": "complete",
+        "format": "pe",
+        "assessment": "inconclusive"
+      },
+      "actual": {
+        "read_status": "complete",
+        "format": "pe",
+        "assessment": "inconclusive",
+        "objects": 1,
+        "objects_complete": 1,
+        "gaps": 0,
+        "peak_memory_bytes": 2797568
+      },
+      "matches": true,
+      "duration_us": 26555
+    },
+    {
+      "id": "C-PE-04",
+      "label": "benign",
+      "sha256_ok": null,
+      "expected": {
+        "read_status": "complete",
+        "format": "pe",
+        "assessment": "inconclusive"
+      },
+      "actual": {
+        "read_status": "complete",
+        "format": "pe",
+        "assessment": "inconclusive",
+        "objects": 1,
+        "objects_complete": 1,
+        "gaps": 0,
+        "peak_memory_bytes": 8073216
+      },
+      "matches": true,
+      "duration_us": 19050
+    },
+    {
+      "id": "C-PE-05",
+      "label": "benign",
+      "sha256_ok": null,
+      "expected": {
+        "read_status": "complete",
+        "format": "pe",
+        "assessment": "inconclusive"
+      },
+      "actual": {
+        "read_status": "complete",
+        "format": "pe",
+        "assessment": "inconclusive",
+        "objects": 1,
+        "objects_complete": 1,
+        "gaps": 0,
+        "peak_memory_bytes": 14348288
+      },
+      "matches": true,
+      "duration_us": 30049
+    },
+    {
+      "id": "C-PE-06",
+      "label": "benign",
+      "sha256_ok": null,
+      "expected": {
+        "read_status": "complete",
+        "format": "pe",
+        "assessment": "inconclusive"
+      },
+      "actual": {
+        "read_status": "complete",
+        "format": "pe",
+        "assessment": "inconclusive",
+        "objects": 1,
+        "objects_complete": 1,
+        "gaps": 0,
+        "peak_memory_bytes": 4894720
+      },
+      "matches": true,
+      "duration_us": 25040
+    },
+    {
+      "id": "C-PE-07",
+      "label": "benign",
+      "sha256_ok": null,
+      "expected": {
+        "read_status": "complete",
+        "format": "pe",
+        "assessment": "inconclusive"
+      },
+      "actual": {
+        "read_status": "complete",
+        "format": "pe",
+        "assessment": "inconclusive",
+        "objects": 1,
+        "objects_complete": 1,
+        "gaps": 0,
+        "peak_memory_bytes": 1744896
+      },
+      "matches": true,
+      "duration_us": 36570
+    },
+    {
+      "id": "C-PE-08",
+      "label": "benign",
+      "sha256_ok": null,
+      "expected": {
+        "read_status": "complete",
+        "format": "pe",
+        "assessment": "inconclusive"
+      },
+      "actual": {
+        "read_status": "complete",
+        "format": "pe",
+        "assessment": "inconclusive",
+        "objects": 1,
+        "objects_complete": 1,
+        "gaps": 0,
+        "peak_memory_bytes": 2809856
+      },
+      "matches": true,
+      "duration_us": 23358
+    },
+    {
+      "id": "C-PE-09",
+      "label": "benign",
+      "sha256_ok": null,
+      "expected": {
+        "read_status": "complete",
+        "format": "pe",
+        "assessment": "inconclusive"
+      },
+      "actual": {
+        "read_status": "complete",
+        "format": "pe",
+        "assessment": "inconclusive",
+        "objects": 1,
+        "objects_complete": 1,
+        "gaps": 0,
+        "peak_memory_bytes": 8028160
+      },
+      "matches": true,
+      "duration_us": 27197
+    }
+  ],
+  "summary": {
+    "cases": 8,
+    "matches": 8,
+    "match_rate": 1.0,
+    "inconclusive": 8,
+    "false_positives": 0,
+    "false_negatives": 0,
+    "objects": 8,
+    "objects_complete": 8,
+    "coverage_rate": 1.0,
+    "gaps": 0,
+    "p50_us": 25040,
+    "p95_us": 36570,
+    "peak_memory_bytes": 14348288,
+    "total_us": 208265
+  }
+}

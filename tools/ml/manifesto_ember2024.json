@@ -1,0 +1,91 @@
+{
+  "dataset": "EMBER2024",
+  "escopo": "Win64, Win32 e Dot_Net (features e rótulos já extraídos; nenhum binário)",
+  "consultado_em": "2026-11-18",
+  "fonte": {
+    "repositorio_dados": "https://huggingface.co/datasets/joyce8/EMBER2024",
+    "revisao": "3d23efef7c0f0b702c5024400cfff4c3744a3832",
+    "licenca_declarada": "apache-2.0",
+    "arquivos": [
+      {
+        "nome": "Win64_train.zip",
+        "bytes": 5853142901,
+        "sha256": "7b050100ce7bd87149bbfca442de3e02d4bf97d51251566caec2581eebe799fd",
+        "uso": "treino (52 semanas) e validação temporal (últimas semanas do treino)",
+        "subconjunto": "Win64"
+      },
+      {
+        "nome": "Win64_test.zip",
+        "bytes": 1176459716,
+        "sha256": "52a5a05c1bfa5bb021bb8b44c2e0afcf8983dfa1c6c0a9d76db393e5c682ce10",
+        "uso": "teste reservado (12 semanas seguintes), avaliado uma única vez",
+        "subconjunto": "Win64"
+      },
+      {
+        "nome": "challenge.zip",
+        "bytes": 32144161,
+        "sha256": "dd215997b10596e4397d2b305d54afe9678e91e3051918262f0172b36e40baf1",
+        "uso": "challenge set (malware evasivo, só vetores); apenas avaliação de robustez dos registros Win64, nunca treino",
+        "subconjunto": "Win64"
+      },
+      {
+        "nome": "Win32_train.zip",
+        "bytes": 12321281336,
+        "sha256": "6cf9dea847960115f65d405d38b6b09d38c87225c8288dafedf00fed2512b1d4",
+        "uso": "treino Win32 (H4): mesma divisão temporal do Win64",
+        "subconjunto": "Win32"
+      },
+      {
+        "nome": "Win32_test.zip",
+        "bytes": 2593425203,
+        "sha256": "c05f6562dee3ace4195087be918eb00181e33bc31464c671fb5ba00c9dd5dfdb",
+        "uso": "teste reservado Win32, avaliado uma única vez",
+        "subconjunto": "Win32"
+      },
+      {
+        "nome": "Dot_Net_train.zip",
+        "bytes": 937108923,
+        "sha256": "b9f6e90ab75293a7ceb9339700586dd033a03d19766282755ee31dfa0836e625",
+        "uso": "treino .NET (H4): mesma divisão temporal do Win64",
+        "subconjunto": "Dot_Net"
+      },
+      {
+        "nome": "Dot_Net_test.zip",
+        "bytes": 220481493,
+        "sha256": "b74c4181dbd77565fce16ba47c8ab0f7c7044ae6d880d859ec2c27365dea6299",
+        "uso": "teste reservado .NET, avaliado uma única vez",
+        "subconjunto": "Dot_Net"
+      }
+    ],
+    "fora_do_escopo": [
+      "APK",
+      "ELF",
+      "PDF"
+    ]
+  },
+  "extrator_de_referencia": {
+    "repositorio": "https://github.com/FutureComputing4AI/EMBER2024",
+    "commit": "0ef753e81d98bf209f71b03cd331dfc190b5b54d",
+    "licenca": "Apache-2.0",
+    "arquivo": "src/thrember/features.py (EMBER feature version 3)",
+    "ambiente_do_oraculo": {
+      "pefile": "2024.8.26",
+      "signify": "0.7.1",
+      "numpy": "2.5.5",
+      "scikit-learn": "1.9.1"
+    }
+  },
+  "esquema_rust": {
+    "versao": "ember-v3/cerberus-1",
+    "dimensao": 2568,
+    "codigo": "src/parsers/pe_features.rs",
+    "colunas_ausentes": "constante MISSING (174 colunas como NaN)"
+  },
+  "armazenamento": "corpus/local/ember2024/ (fora do git)",
+  "pendencias": [
+    "SHA-256 de Win64_train.zip e Win64_test.zip conferidos em 2026-11-18.",
+    "Licença apache-2.0 confirmada no README.md do cartão na revisão 3d23efef7c0f0b702c5024400cfff4c3744a3832 em 2026-11-18.",
+    "SHA-256 de Win32_train.zip e Win32_test.zip publicados pelo Hugging Face (LFS) na revisão fixada, conferidos no download em 2026-11-19.",
+    "SHA-256 de Dot_Net_train.zip e Dot_Net_test.zip publicados pelo Hugging Face (LFS) na revisão fixada, conferidos no download em 2026-11-19. Cada registro aparece duas vezes nesses zips; a auditoria ML-01 deduplica por SHA-256."
+  ]
+}

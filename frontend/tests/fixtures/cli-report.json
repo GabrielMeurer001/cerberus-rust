@@ -1,0 +1,135 @@
+{
+  "schema_version": "0.7.0",
+  "scan_id": "scan-1795032827652",
+  "tool_version": "0.1.0",
+  "policy_version": "0.4.0",
+  "started_unix_ms": 1795032827652,
+  "duration_ms": 146,
+  "subjects": [
+    {
+      "subject_id": "s0",
+      "parent_id": null,
+      "locator": "mod.rar",
+      "size": 167,
+      "sha256": "439355674996d3379dbbfc73993139017f4a2ea53af6f5c6b187d4fc89a5ceaf",
+      "format": "rar",
+      "read_status": "partial",
+      "bytes_read": 167,
+      "gaps": [
+        "1 de 2 entradas com leitura incompleta; ver objetos filhos"
+      ],
+      "worker": {
+        "peak_memory_bytes": 9789440,
+        "duration_ms": 87,
+        "exit_code": 0
+      },
+      "scanned_by": [
+        "yara-x:regras@c565bb032a2d"
+      ]
+    },
+    {
+      "subject_id": "s0/0",
+      "parent_id": "s0",
+      "locator": "mod.rar!/leia.txt",
+      "size": 23,
+      "sha256": "aa25f1d3c63c6f419f30614a5ec48d30304b5296f1ac8e08ad6b7e74068409a5",
+      "format": "unknown",
+      "read_status": "unsupported",
+      "bytes_read": 23,
+      "gaps": [
+        "formato não suportado"
+      ],
+      "scanned_by": [
+        "yara-x:regras@c565bb032a2d"
+      ]
+    },
+    {
+      "subject_id": "s0/1",
+      "parent_id": "s0",
+      "locator": "mod.rar!/bin\\tool.exe",
+      "size": 64,
+      "sha256": "014b8ce9fed0aaf124de966f635da95bf7025bee91d1a1c12d6ff5854eba3307",
+      "format": "pe",
+      "read_status": "parser_error",
+      "bytes_read": 64,
+      "gaps": [
+        "PE inválido: Malformed entity: PE header is malformed (signature 0x5a4d)"
+      ],
+      "scanned_by": [
+        "yara-x:regras@c565bb032a2d"
+      ]
+    },
+    {
+      "subject_id": "s1",
+      "parent_id": null,
+      "locator": "notas.txt",
+      "size": 15,
+      "sha256": "544d47108b0db5e7998e5e9390a962f2b3d669884fa446cf6c7df327eb1f0851",
+      "format": "unknown",
+      "read_status": "unsupported",
+      "bytes_read": 15,
+      "gaps": [
+        "formato não suportado"
+      ],
+      "worker": {
+        "peak_memory_bytes": 5193728,
+        "duration_ms": 51,
+        "exit_code": 0
+      },
+      "scanned_by": [
+        "yara-x:regras@c565bb032a2d"
+      ]
+    }
+  ],
+  "evidence": [],
+  "findings": [
+    {
+      "finding_id": "finding-s0",
+      "subject_id": "s0",
+      "policy_version": "0.4.0",
+      "assessment": "inconclusive",
+      "engines_applied": [
+        "hash-list:vazia@2026-11-18",
+        "yara-x:regras@c565bb032a2d"
+      ],
+      "evidence_refs": [],
+      "reason": "leitura Partial: cobertura incompleta e nenhuma evidência forte"
+    },
+    {
+      "finding_id": "finding-s0/0",
+      "subject_id": "s0/0",
+      "policy_version": "0.4.0",
+      "assessment": "inconclusive",
+      "engines_applied": [
+        "hash-list:vazia@2026-11-18",
+        "yara-x:regras@c565bb032a2d"
+      ],
+      "evidence_refs": [],
+      "reason": "leitura Unsupported: cobertura incompleta e nenhuma evidência forte"
+    },
+    {
+      "finding_id": "finding-s0/1",
+      "subject_id": "s0/1",
+      "policy_version": "0.4.0",
+      "assessment": "inconclusive",
+      "engines_applied": [
+        "hash-list:vazia@2026-11-18",
+        "yara-x:regras@c565bb032a2d"
+      ],
+      "evidence_refs": [],
+      "reason": "leitura ParserError: cobertura incompleta e nenhuma evidência forte"
+    },
+    {
+      "finding_id": "finding-s1",
+      "subject_id": "s1",
+      "policy_version": "0.4.0",
+      "assessment": "inconclusive",
+      "engines_applied": [
+        "hash-list:vazia@2026-11-18",
+        "yara-x:regras@c565bb032a2d"
+      ],
+      "evidence_refs": [],
+      "reason": "leitura Unsupported: cobertura incompleta e nenhuma evidência forte"
+    }
+  ]
+}

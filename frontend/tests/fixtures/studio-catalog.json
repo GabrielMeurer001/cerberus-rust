@@ -1,0 +1,126 @@
+[
+  {
+    "kind": "model",
+    "schema_version": 1,
+    "id": "ember2024-dotnet-lgbm",
+    "revision": 1,
+    "presentation": {
+      "name": "ember2024-dotnet-lgbm",
+      "description": "domínio dotnet · decide até suspeito em DLL .NET"
+    },
+    "spec": {
+      "format": "cerberus-lgbm/1",
+      "manifest": {
+        "id": "ember2024-dotnet-lgbm",
+        "revision": 1,
+        "sha256": "d2867586db9b268cd192114e987e019fe419042199adc095d2416c22754d2475"
+      },
+      "booster_sha256": "023ec91b8a42f327ca24e00f49839c3b5ccdd29c14e60d1de78e24143e01bbd6",
+      "feature_schema": "ember-v3/cerberus-1",
+      "domain": "dotnet",
+      "source": "lgbm-ember2024-dotnet-g1",
+      "license": "não declarada no manifesto do modelo",
+      "training_scope": "ember2024/Dot_Net_train",
+      "calibration": "isotonic",
+      "lab_result": {
+        "id": "ember2024-dotnet-lgbm.g1",
+        "revision": 1,
+        "sha256": "1938c8b8d8af8a5ee6b1fe89eb077383b02110a98a9d151ca3474917373e2124"
+      }
+    }
+  },
+  {
+    "kind": "model",
+    "schema_version": 1,
+    "id": "ember2024-lgbm-full",
+    "revision": 1,
+    "presentation": {
+      "name": "ember2024-lgbm-full",
+      "description": "domínio pe64 · shadow"
+    },
+    "spec": {
+      "format": "cerberus-lgbm/1",
+      "manifest": {
+        "id": "ember2024-lgbm-full",
+        "revision": 1,
+        "sha256": "6ea2c8c3451d8f50f13da25303bbec5011b5adecfafc0469c0a053c473376b6c"
+      },
+      "booster_sha256": "fbc6b867547681288b28c1c0d0ba53940579320a543f835363a96dade7b2aeb9",
+      "feature_schema": "ember-v3/cerberus-1",
+      "domain": "pe64",
+      "source": "lgbm-ember2024-g1",
+      "license": "não declarada no manifesto do modelo",
+      "training_scope": "ember2024/Win64_train",
+      "calibration": "isotonic",
+      "lab_result": {
+        "id": "ember2024-lgbm-full.g1",
+        "revision": 1,
+        "sha256": "2be0681738d35b1186a870d1afce5d65b026120f0b913dbe8802c30acad176df"
+      }
+    }
+  },
+  {
+    "kind": "model",
+    "schema_version": 1,
+    "id": "ember2024-win32-lgbm",
+    "revision": 1,
+    "presentation": {
+      "name": "ember2024-win32-lgbm",
+      "description": "domínio pe32 · shadow"
+    },
+    "spec": {
+      "format": "cerberus-lgbm/1",
+      "manifest": {
+        "id": "ember2024-win32-lgbm",
+        "revision": 1,
+        "sha256": "593b669536ad6e1ef4b4331b6724b2cc1ac80d7fcd2775434a43a7fda9ff821e"
+      },
+      "booster_sha256": "c541548ee981bbdd6167afb38b93bcbf57cbd94078f66d31dfde607473196427",
+      "feature_schema": "ember-v3/cerberus-1",
+      "domain": "pe32",
+      "source": "lgbm-ember2024-win32-g1",
+      "license": "não declarada no manifesto do modelo",
+      "training_scope": "ember2024/Win32_train",
+      "calibration": "isotonic",
+      "lab_result": {
+        "id": "ember2024-win32-lgbm.g1",
+        "revision": 1,
+        "sha256": "6086232d710be7dca7d63ae5a8f621b4ecf4d51a42137730d5dc7d9c5742dcfd"
+      }
+    }
+  },
+  {
+    "kind": "tool",
+    "schema_version": 1,
+    "id": "die",
+    "revision": 1,
+    "presentation": {
+      "name": "Detect It Easy",
+      "description": "versão 4.0.0 · shadow"
+    },
+    "spec": {
+      "adapter": {
+        "id": "die",
+        "revision": 1,
+        "sha256": "f13e2894253f4050a5a6735a5ab4d73bccb42fcdc60981ac271baaae8a330968"
+      },
+      "binary_sha256": "60e2383d89a9880a520c753b027e8178154077af1883384c3a819c0a89ded8eb",
+      "source": "https://github.com/horsicq/DIE-engine/releases/download/4.0.0/die_win64_4.0.0.zip",
+      "license": "MIT",
+      "formats": [
+        "pe"
+      ],
+      "output_schema": {
+        "id": "die-json-4",
+        "revision": 1,
+        "sha256": "f13e2894253f4050a5a6735a5ab4d73bccb42fcdc60981ac271baaae8a330968"
+      },
+      "capabilities": [
+        "private_input",
+        "bounded_stdout"
+      ],
+      "timeout_ms": 30000,
+      "max_output_bytes": 16777216
+    }
+  }
+]

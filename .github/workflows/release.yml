@@ -1,0 +1,76 @@
+name: Release
+
+# Tag `v*`: monta o pacote e cria a release como RASCUNHO; o mantenedor revisa e publica.
+# Execução manual: só monta o pacote e o guarda como artefato, sem publicar nada.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  package:
+    name: Pacote Windows
+    runs-on: windows-latest
+    timeout-minutes: 90
+    permissions:
+      contents: write # rascunho da release (só com tag)
+      id-token: write # atestação de proveniência
+      attestations: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Ferramenta de SBOM
+        shell: pwsh
+        run: cargo install cargo-cyclonedx --locked --version 0.5.10
+
+      - name: Montar o pacote (binários, regras, avisos, SBOMs, SHA256SUMS)
+        shell: pwsh
+        run: ./tools/package_release.ps1 -Out dist
+
+      - name: Conferir o pacote (arquivos, somas, SBOMs, CLI)
+        shell: pwsh
+        run: ./tools/verificar_pacote.ps1 -Pacote dist
+
+      # O GitHub só grava atestação em repositório público (ou de organização). Enquanto o
+      # repositório for privado, o passo é pulado e o resumo registra o motivo.
+      - name: Atestação indisponível (repositório privado)
+        if: ${{ github.event.repository.private }}
+        shell: pwsh
+        run: '"Atestação de proveniência pulada: repositório privado de conta pessoal." >> $env:GITHUB_STEP_SUMMARY'
+
+      - name: Atestação de proveniência dos binários
+        if: ${{ !github.event.repository.private }}
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            dist/cerberus.exe
+            dist/cerberus-desktop.exe
+            dist/cerberus-base.yar
+
+      - name: Rascunho da release (tag)
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$env:GITHUB_REF_NAME" dist/* --draft --verify-tag `
+            --title "Cerberus $env:GITHUB_REF_NAME" `
+            --notes-file NOTAS-DE-RELEASE.md
+
+      - name: Pacote como artefato (execução manual)
+        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cerberus-windows
+          path: dist/
+          if-no-files-found: error

@@ -1,0 +1,14 @@
+/target
+/runs
+/corpus/local/
+.obsidian/
+/lab/.venv/
+/lab/mlruns/
+/lab/mlflow.db
+/lab/artifacts/
+/lab/.pytest_cache/
+/models/*/*.txt
+/models/*/*.onnx
+/models/*/*.pt
+/models/external/
+__pycache__/

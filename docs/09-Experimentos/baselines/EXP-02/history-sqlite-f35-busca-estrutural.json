@@ -1,0 +1,192 @@
+{
+  "experiment": "EXP-02",
+  "slice": "F3.5",
+  "engine": "SQLite 3.54.1",
+  "seed": 104375464485381,
+  "host": {
+    "os": "windows",
+    "arch": "x86_64"
+  },
+  "scenario_a": [],
+  "scenario_b": {
+    "reports": 100000,
+    "objects": 2115981,
+    "load_total_s": 540.5895342,
+    "record_scan": {
+      "n": 100000,
+      "p50_ms": 1.375,
+      "p95_ms": 19.017,
+      "p99_ms": 82.798,
+      "max_ms": 1563.52
+    },
+    "disk_bytes": 1211207680,
+    "bytes_per_object": 572.4095254163435,
+    "rounds": [
+      {
+        "round": 0,
+        "reopen_ms": 1.5935000000000001,
+        "show": {
+          "n": 1000,
+          "p50_ms": 0.043,
+          "p95_ms": 0.146,
+          "p99_ms": 0.549,
+          "max_ms": 0.815
+        },
+        "find_by_sha256": {
+          "n": 1000,
+          "p50_ms": 1.664,
+          "p95_ms": 2.498,
+          "p99_ms": 2.794,
+          "max_ms": 3.367
+        },
+        "sightings_per_query": 42.254,
+        "list_first_page": {
+          "n": 1000,
+          "p50_ms": 0.228,
+          "p95_ms": 0.253,
+          "p99_ms": 0.277,
+          "max_ms": 0.412
+        },
+        "list_random_offset": {
+          "n": 1000,
+          "p50_ms": 5.904,
+          "p95_ms": 13.454,
+          "p99_ms": 15.854,
+          "max_ms": 17.447
+        }
+      },
+      {
+        "round": 1,
+        "reopen_ms": 1.631,
+        "show": {
+          "n": 1000,
+          "p50_ms": 0.039,
+          "p95_ms": 0.148,
+          "p99_ms": 0.423,
+          "max_ms": 0.772
+        },
+        "find_by_sha256": {
+          "n": 1000,
+          "p50_ms": 1.624,
+          "p95_ms": 2.495,
+          "p99_ms": 2.799,
+          "max_ms": 2.984
+        },
+        "sightings_per_query": 42.387,
+        "list_first_page": {
+          "n": 1000,
+          "p50_ms": 0.134,
+          "p95_ms": 0.226,
+          "p99_ms": 0.27,
+          "max_ms": 0.431
+        },
+        "list_random_offset": {
+          "n": 1000,
+          "p50_ms": 5.899,
+          "p95_ms": 13.374,
+          "p99_ms": 15.074,
+          "max_ms": 17.498
+        }
+      },
+      {
+        "round": 2,
+        "reopen_ms": 1.9497,
+        "show": {
+          "n": 1000,
+          "p50_ms": 0.05,
+          "p95_ms": 0.178,
+          "p99_ms": 0.732,
+          "max_ms": 0.864
+        },
+        "find_by_sha256": {
+          "n": 1000,
+          "p50_ms": 1.872,
+          "p95_ms": 2.611,
+          "p99_ms": 2.839,
+          "max_ms": 3.358
+        },
+        "sightings_per_query": 42.577,
+        "list_first_page": {
+          "n": 1000,
+          "p50_ms": 0.221,
+          "p95_ms": 0.278,
+          "p99_ms": 0.291,
+          "max_ms": 0.439
+        },
+        "list_random_offset": {
+          "n": 1000,
+          "p50_ms": 5.661,
+          "p95_ms": 12.456,
+          "p99_ms": 14.521,
+          "max_ms": 15.817
+        }
+      },
+      {
+        "round": 3,
+        "reopen_ms": 1.4702000000000002,
+        "show": {
+          "n": 1000,
+          "p50_ms": 0.032,
+          "p95_ms": 0.128,
+          "p99_ms": 0.433,
+          "max_ms": 0.65
+        },
+        "find_by_sha256": {
+          "n": 1000,
+          "p50_ms": 1.804,
+          "p95_ms": 2.688,
+          "p99_ms": 3.024,
+          "max_ms": 3.573
+        },
+        "sightings_per_query": 41.99,
+        "list_first_page": {
+          "n": 1000,
+          "p50_ms": 0.183,
+          "p95_ms": 0.247,
+          "p99_ms": 0.288,
+          "max_ms": 0.384
+        },
+        "list_random_offset": {
+          "n": 1000,
+          "p50_ms": 5.871,
+          "p95_ms": 12.63,
+          "p99_ms": 14.905,
+          "max_ms": 18.204
+        }
+      },
+      {
+        "round": 4,
+        "reopen_ms": 2.0768,
+        "show": {
+          "n": 1000,
+          "p50_ms": 0.042,
+          "p95_ms": 0.165,
+          "p99_ms": 0.539,
+          "max_ms": 0.969
+        },
+        "find_by_sha256": {
+          "n": 1000,
+          "p50_ms": 1.764,
+          "p95_ms": 2.496,
+          "p99_ms": 2.837,
+          "max_ms": 3.017
+        },
+        "sightings_per_query": 42.46,
+        "list_first_page": {
+          "n": 1000,
+          "p50_ms": 0.189,
+          "p95_ms": 0.241,
+          "p99_ms": 0.274,
+          "max_ms": 0.533
+        },
+        "list_random_offset": {
+          "n": 1000,
+          "p50_ms": 5.641,
+          "p95_ms": 12.65,
+          "p99_ms": 15.082,
+          "max_ms": 16.989
+        }
+      }
+    ]
+  }
+}
